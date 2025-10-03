@@ -9,8 +9,8 @@ const connectDB = async () => {
     )
   try {
     await mongoose.connect(MONGODB_URI, {
-      appName: "hrisV3",
-      dbName: "hrisV3",
+      appName: "websiteV2",
+      dbName: "websiteV2",
     })
     console.log("🍃 MongoDB connected...")
   } catch (error) {

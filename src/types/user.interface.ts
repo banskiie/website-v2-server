@@ -1,13 +1,23 @@
 import type { ObjectId } from "mongoose"
 import { Document } from "mongoose"
 
-enum Role {
+export enum Role {
   ADMIN = "ADMIN",
   ORGANIZER = "ORGANIZER",
-  USER = "USER",
   APPROVER = "APPROVER",
   SUPPORT = "SUPPORT",
   ACCOUNTING = "ACCOUNTING",
+}
+
+export interface IDevice {
+  ip: string
+  browser: string
+  os: string
+  device: string
+  userAgent: string
+  refreshToken: string | null
+  lastLogin: Date
+  lastLogout: Date | null
 }
 
 export interface IUser extends Document {
@@ -18,6 +28,7 @@ export interface IUser extends Document {
   username: string
   password: string
   role: Role
+  devices: IDevice[]
   isActive: boolean
 }
 
@@ -29,5 +40,6 @@ export interface IBranchInput extends Request {
   username: string
   password: string
   role: Role
+  devices: IDevice[]
   isActive: boolean
 }

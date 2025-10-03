@@ -5,18 +5,17 @@ import cors from "cors"
 import cookieParser from "cookie-parser"
 // Middlewares
 import { expressMiddleware } from "@as-integrations/express5"
-// import { apiLimiter } from "./middlewares/rateLimiter.middleware.js"
+import { apiLimiter } from "./middlewares/rateLimiter.middleware.js"
 // Env
 import { IP_ADDRESS, PORT, CLIENT_URL, NODE_ENV } from "./conf/env.js"
 // DB
 import connectDB from "./db/mongodb.js"
 // Apollo
 import { createApolloServer } from "./conf/apollo.js"
-// import authorize from "./middlewares/auth.middleware.js"
+import authorize from "./middlewares/auth.middleware.js"
 import type { IContext } from "./types/shared.interface.js"
 
 const app = express()
-
 const httpServer = http.createServer(app)
 
 async function startServer() {
@@ -34,14 +33,16 @@ async function startServer() {
     express.json(),
     express.urlencoded({ extended: false }),
     cookieParser(),
-    // apiLimiter,
-    // authorize,
+    apiLimiter,
+    authorize,
     expressMiddleware(server, {
-      context: async ({ req, res }: { req: IContext & any; res: any }) => ({
-        user: req.user || null,
-        req,
-        res,
-      }),
+      context: async ({ req, res }: { req: IContext & any; res: any }) => {
+        return {
+          user: req.user || null,
+          req,
+          res,
+        }
+      },
     })
   )
 
