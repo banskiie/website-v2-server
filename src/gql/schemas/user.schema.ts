@@ -17,6 +17,7 @@ export default gql`
     contactNumber: String!
     username: String!
     role: Role!
+    isActive: Boolean!
     createdAt: String!
     updatedAt: String!
   }

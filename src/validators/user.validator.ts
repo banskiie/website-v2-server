@@ -1,6 +1,6 @@
 import { z } from "zod"
-import { Role } from "../types/user.interface.js"
 import User from "../models/user.model.js"
+import { Role } from "../types/user.interface.js"
 
 export const CreateUserSchema = z
   .object({
@@ -18,6 +18,7 @@ export const CreateUserSchema = z
     if (await User.exists({ email: val.email })) {
       ctx.addIssue({
         code: "custom",
+        path: ["email"],
         message: "Email address already exists",
       })
     }
@@ -25,6 +26,7 @@ export const CreateUserSchema = z
     if (await User.exists({ username: val.username })) {
       ctx.addIssue({
         code: "custom",
+        path: ["username"],
         message: "Username already exists",
       })
     }
@@ -48,6 +50,7 @@ export const UpdateUserSchema = z
     ) {
       ctx.addIssue({
         code: "custom",
+        path: ["email"],
         message: "Email address already exists",
       })
     }
@@ -58,6 +61,7 @@ export const UpdateUserSchema = z
     ) {
       ctx.addIssue({
         code: "custom",
+        path: ["username"],
         message: "Username already exists",
       })
     }

@@ -1,0 +1,138 @@
+import { gql } from "graphql-tag"
+
+export default gql`
+  type TournamentSettings {
+    hasEarlyBird: Boolean!
+    hasFreeJersey: Boolean!
+    ticket: String!
+  }
+
+  type TournamentDates {
+    registrationStart: DateTime!
+    registrationEnd: DateTime!
+    earlyBirdRegistrationEnd: DateTime
+    earlyBirdPaymentEnd: DateTime
+    registrationPaymentEnd: DateTime!
+    tournamentStart: DateTime!
+    tournamentEnd: DateTime!
+  }
+
+  type TournamentBanks {
+    name: String!
+    accountNumber: String!
+    image: String
+  }
+
+  type Tournament {
+    _id: ID!
+    name: String!
+    settings: TournamentSettings!
+    dates: TournamentDates!
+    banks: [TournamentBanks!]
+    isActive: Boolean!
+  }
+
+  type TournamentConnection {
+    total: Int!
+    pages: Int!
+    edges: [TournamentEdge!]!
+    pageInfo: PageInfo!
+  }
+
+  type TournamentEdge {
+    node: Tournament!
+    cursor: String!
+  }
+
+  input CreateTournamentSettingsInput {
+    hasEarlyBird: Boolean!
+    hasFreeJersey: Boolean!
+    ticket: String!
+  }
+
+  input CreateTournamentDatesInput {
+    registrationStart: DateTime!
+    registrationEnd: DateTime!
+    earlyBirdRegistrationEnd: DateTime
+    earlyBirdPaymentEnd: DateTime
+    registrationPaymentEnd: DateTime!
+    tournamentStart: DateTime!
+    tournamentEnd: DateTime!
+  }
+
+  input CreateTournamentBanksInput {
+    name: String!
+    accountNumber: String!
+    image: String
+  }
+
+  input CreateTournamentInput {
+    name: String!
+    settings: CreateTournamentSettingsInput!
+    dates: CreateTournamentDatesInput!
+    banks: [CreateTournamentBanksInput!]
+  }
+
+  input UpdateTournamentSettingsInput {
+    hasEarlyBird: Boolean
+    hasFreeJersey: Boolean
+    ticket: String
+  }
+
+  input UpdateTournamentDatesInput {
+    registrationStart: DateTime
+    registrationEnd: DateTime
+    earlyBirdRegistrationEnd: DateTime
+    earlyBirdPaymentEnd: DateTime
+    registrationPaymentEnd: DateTime
+    tournamentStart: DateTime
+    tournamentEnd: DateTime
+  }
+
+  input UpdateTournamentBanksInput {
+    name: String
+    accountNumber: String
+    image: String
+  }
+
+  input UpdateTournamentInput {
+    _id: ID!
+    name: String
+    settings: UpdateTournamentSettingsInput
+    dates: UpdateTournamentDatesInput
+    banks: [UpdateTournamentBanksInput]
+  }
+
+  type Query {
+    tournament(_id: ID!): Tournament!
+    tournaments(
+      first: Int
+      after: String
+      search: String
+      filter: [Filter]
+      sort: Sort
+    ): TournamentConnection!
+    tournamentOptions: [Option!]!
+  }
+
+  type Mutation {
+    createTournament(input: CreateTournamentInput!): Response!
+    updateTournament(input: UpdateTournamentInput!): Response!
+    deleteTournament(_id: ID!): Response!
+  }
+
+  enum TournamentEventType {
+    CREATE
+    UPDATE
+    DELETE
+  }
+
+  type TournamentEvent {
+    type: TournamentEventType!
+    tournament: Tournament!
+  }
+
+  type Subscription {
+    tournamentChanged: TournamentEvent!
+  }
+`

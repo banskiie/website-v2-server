@@ -1,16 +1,16 @@
+import { endOfDay, startOfDay } from "date-fns"
 import { GraphQLError } from "graphql"
+import { Types, type PipelineStage } from "mongoose"
+import { pubsub } from "../../conf/pubsub.js"
+import { fromCursor, toCursor } from "../../helpers/cursor.js"
 import { compose, validateAuth, validateInput } from "../../helpers/validate.js"
 import User from "../../models/user.model.js"
+import type { IDataTableInput } from "../../types/shared.interface.js"
 import { Role, type IBranchInput } from "../../types/user.interface.js"
-import { pubsub } from "../../conf/pubsub.js"
 import {
   CreateUserSchema,
   UpdateUserSchema,
 } from "../../validators/user.validator.js"
-import type { IDataTableInput } from "../../types/shared.interface.js"
-import { endOfDay, startOfDay } from "date-fns"
-import { fromCursor, toCursor } from "../../helpers/cursor.js"
-import { Types, type PipelineStage } from "mongoose"
 
 const SUB_TRIGGER = "USER_CHANGED"
 

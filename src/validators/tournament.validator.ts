@@ -1,0 +1,303 @@
+import { z } from "zod"
+import Tournament from "../models/tournament.model.js"
+
+export const CreateTournamentSchema = z
+  .object({
+    name: z
+      .string()
+      .nonempty("Name is required")
+      .min(2, "Name must be at least 2 character long")
+      .max(50, "Name must be at most 50 character long")
+      .trim(),
+    settings: z.object({
+      hasEarlyBird: z.boolean().default(false),
+      hasFreeJersey: z.boolean().default(false),
+      ticket: z
+        .string()
+        .min(2, "Name must be at least 2 character long")
+        .max(5, "Name must be at most 5 character long")
+        .trim(),
+    }),
+    dates: z.object({
+      registrationStart: z.coerce.date(
+        "Registration Start must be a valid date"
+      ),
+      registrationEnd: z.coerce.date("Registration End must be a valid date"),
+      earlyBirdRegistrationEnd: z.coerce.date().optional(),
+      earlyBirdPaymentEnd: z.coerce.date().optional(),
+      registrationPaymentEnd: z.coerce.date(
+        "Registration Payment End must be a valid date"
+      ),
+      tournamentStart: z.coerce.date("Tournament Start must be a valid date"),
+      tournamentEnd: z.coerce.date("Tournament End must be a valid date"),
+    }),
+    banks: z
+      .array(
+        z.object({
+          name: z
+            .string()
+            .nonempty("Bank name is required")
+            .min(2, "Name must be at least 2 character long")
+            .max(50, "Name must be at most 50 character long")
+            .trim(),
+          accountNumber: z
+            .string()
+            .nonempty("Name is required")
+            .min(2, "Name must be at least 2 character long")
+            .max(50, "Name must be at most 50 character long")
+            .trim(),
+          image: z.string().trim().optional(),
+        })
+      )
+      .min(1, "At least one bank is required"),
+  })
+  .superRefine(async (val, ctx) => {
+    // Check if tournament name exist
+    const tournamentExist = await Tournament.exists({ name: val.name })
+
+    if (tournamentExist) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["name"],
+        message: "Tournament name already exists",
+      })
+    }
+
+    // Check if ticket already exist
+    const ticketExist = await Tournament.exists({
+      "settings.ticket": val.settings.ticket,
+    })
+    if (ticketExist) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["settings.ticket"],
+        message: "Tournament Ticket name already exists",
+      })
+    }
+
+    //dates validation
+    const {
+      registrationStart,
+      registrationEnd,
+      earlyBirdRegistrationEnd,
+      earlyBirdPaymentEnd,
+      registrationPaymentEnd,
+      tournamentStart,
+      tournamentEnd,
+    } = val.dates
+    const hasEB = val.settings.hasEarlyBird
+
+    if (registrationStart > registrationEnd) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["dates.registrationEnd"],
+        message:
+          "Registration starting date must not be later than registration ending date",
+      })
+    }
+
+    if (hasEB) {
+      if (!earlyBirdRegistrationEnd) {
+        ctx.addIssue({
+          code: "custom",
+          path: ["dates.earlyBirdRegistrationEnd"],
+          message:
+            "Early Bird Registration End date is required when Early Bird is enabled.",
+        })
+      }
+
+      if (!earlyBirdPaymentEnd) {
+        ctx.addIssue({
+          code: "custom",
+          path: ["dates.earlyBirdPaymentEnd"],
+          message:
+            "Early Bird Payment End date is required when Early Bird is enabled.",
+        })
+      }
+    }
+
+    if (tournamentStart > tournamentEnd) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["dates.tournamentEnd"],
+        message:
+          "Tournament start date must not be later than tournament end date",
+      })
+    }
+    //never mag else kai mulabay permi
+
+    if (
+      registrationStart > tournamentStart ||
+      registrationEnd > tournamentStart ||
+      earlyBirdRegistrationEnd! > tournamentStart ||
+      earlyBirdPaymentEnd! > tournamentStart ||
+      registrationPaymentEnd > tournamentStart
+    ) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["dates.tournamentStart"],
+        message:
+          "Tournament start date must not overlap with any registration or payment dates",
+      })
+    }
+  })
+
+export const UpdateTournamentSchema = z
+  .object({
+    _id: z.string().nonempty("Tournament ID is required"),
+    name: z
+      .string()
+      .nonempty("Name is required")
+      .min(2, "Name must be at least 2 character long")
+      .max(50, "Name must be at most 50 character long")
+      .trim()
+      .optional(),
+    settings: z.object({
+      hasEarlyBird: z.boolean().default(false),
+      hasFreeJersey: z.boolean().default(false),
+      ticket: z
+        .string()
+        .min(2, "Name must be at least 2 character long")
+        .max(5, "Name must be at most 5 character long")
+        .trim()
+        .optional(),
+    }),
+    dates: z
+      .object({
+        registrationStart: z.coerce
+          .date("Registration Start must be a valid date")
+          .optional(),
+        registrationEnd: z.coerce
+          .date("Registration End must be a valid date")
+          .optional(),
+        earlyBirdRegistrationEnd: z.coerce.date().optional(),
+        earlyBirdPaymentEnd: z.coerce.date().optional(),
+        registrationPaymentEnd: z.coerce
+          .date("Registration Payment End must be a valid date")
+          .optional(),
+        tournamentStart: z.coerce
+          .date("Tournament Start must be a valid date")
+          .optional(),
+        tournamentEnd: z.coerce
+          .date("Tournament End must be a valid date")
+          .optional(),
+      })
+      .optional(),
+    banks: z
+      .array(
+        z.object({
+          name: z
+            .string()
+            .nonempty("Bank name is required")
+            .min(2, "Name must be at least 2 character long")
+            .max(50, "Name must be at most 50 character long")
+            .trim()
+            .optional(),
+          accountNumber: z
+            .string()
+            .nonempty("Name is required")
+            .min(2, "Name must be at least 2 character long")
+            .max(50, "Name must be at most 50 character long")
+            .trim()
+            .optional(),
+          image: z.string().trim().optional(),
+        })
+      )
+      .min(1, "At least one bank is required")
+      .optional(),
+  })
+  .superRefine(async (val, ctx) => {
+    //check if self
+    const tournament = await Tournament.findById(val._id)
+
+    // Check if tournament name exist
+    const tournamentExist = await Tournament.exists({ name: val.name })
+
+    if (tournamentExist && val.name !== tournament?.name) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["name"],
+        message: "Tournament name already exists",
+      })
+    }
+
+    // Check if ticket already exist
+    const ticketExist = await Tournament.exists({
+      "settings.ticket": val.settings.ticket,
+    })
+    if (ticketExist && val.settings.ticket !== tournament?.settings?.ticket) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["settings.ticket"],
+        message: "Tournament Ticket name already exists",
+      })
+    }
+
+    //dates validation
+    // const registrationStart = val?.dates?.registrationStart
+
+    const {
+      registrationStart,
+      registrationEnd,
+      earlyBirdRegistrationEnd,
+      earlyBirdPaymentEnd,
+      registrationPaymentEnd,
+      tournamentStart,
+      tournamentEnd,
+    } = val?.dates!
+    const hasEB = val.settings.hasEarlyBird
+
+    if (registrationStart! > registrationEnd!) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["dates.registrationEnd"],
+        message:
+          "Registration starting date must not be later than registration ending date",
+      })
+    }
+
+    if (hasEB) {
+      if (!earlyBirdRegistrationEnd) {
+        ctx.addIssue({
+          code: "custom",
+          path: ["dates.earlyBirdRegistrationEnd"],
+          message:
+            "Early Bird Registration End date is required when Early Bird is enabled.",
+        })
+      }
+
+      if (!earlyBirdPaymentEnd) {
+        ctx.addIssue({
+          code: "custom",
+          path: ["dates.earlyBirdPaymentEnd"],
+          message:
+            "Early Bird Payment End date is required when Early Bird is enabled.",
+        })
+      }
+    }
+
+    if (tournamentStart! > tournamentEnd!) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["dates.tournamentEnd"],
+        message:
+          "Tournament start date must not be later than tournament end date",
+      })
+    }
+    //never mag else kai mulabay permi
+
+    if (
+      registrationStart! > tournamentStart! ||
+      registrationEnd! > tournamentStart! ||
+      earlyBirdRegistrationEnd! > tournamentStart! ||
+      earlyBirdPaymentEnd! > tournamentStart! ||
+      registrationPaymentEnd! > tournamentStart!
+    ) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["dates.tournamentStart"],
+        message:
+          "Tournament start date must not overlap with any registration or payment dates",
+      })
+    }
+  })
