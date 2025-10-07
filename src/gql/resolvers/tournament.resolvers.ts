@@ -114,13 +114,9 @@ export default {
                 name: 1,
                 "settings.hasEarlyBird": 1,
                 "settings.hasFreeJersey": 1,
-                "dates.registrationStart": 1,
-                "dates.registrationEnd": 1,
-                "dates.registrationPaymentEnd": 1,
                 "dates.tournamentStart": 1,
                 "dates.tournamentEnd": 1,
                 createdAt: 1,
-                updatedAt: 1,
               },
             },
           ]
