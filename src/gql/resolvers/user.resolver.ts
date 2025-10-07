@@ -167,7 +167,7 @@ export default {
             extensions: { code: "NOT_FOUND" },
           })
 
-        return users.map((u) => ({ label: u.name, value: u._id }))
+        return users.map((val) => ({ label: val.name, value: val._id }))
       } catch (error) {
         throw error
       }

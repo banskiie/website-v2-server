@@ -152,7 +152,7 @@ export const CreateTournamentSchema = z
             .min(2, "Name must be at least 2 character long")
             .max(50, "Name must be at most 50 character long")
             .trim(),
-          image: z.string().trim().optional(),
+          imageURL: z.string().trim().optional(),
         })
       )
       .min(1, "At least one bank is required"),
@@ -217,7 +217,7 @@ export const UpdateTournamentSchema = z
             .max(50, "Name must be at most 50 character long")
             .trim()
             .optional(),
-          image: z.string().trim().optional(),
+          imageURL: z.string().trim().optional(),
         })
       )
       .min(1, "At least one bank is required")

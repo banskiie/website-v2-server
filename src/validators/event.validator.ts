@@ -32,7 +32,7 @@ const refine = async ({
   if (
     data.minValidBirthday &&
     data.maxValidBirthday &&
-    data.minValidBirthday >= data.maxValidBirthday
+    data.minValidBirthday > data.maxValidBirthday
   ) {
     ctx.addIssue({
       code: "custom",
@@ -42,8 +42,7 @@ const refine = async ({
   }
 
   // Check if tournament exists
-  const tournamentExist = await Tournament.exists({ _id: data.tournament })
-  if (!tournamentExist) {
+  if (!(await Tournament.exists({ _id: data.tournament }))) {
     ctx.addIssue({
       code: "custom",
       path: ["tournament"],

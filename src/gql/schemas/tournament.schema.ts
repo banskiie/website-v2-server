@@ -20,7 +20,7 @@ export default gql`
   type TournamentBanks {
     name: String!
     accountNumber: String!
-    image: String
+    imageURL: String
   }
 
   type Tournament {
@@ -30,6 +30,8 @@ export default gql`
     dates: TournamentDates!
     banks: [TournamentBanks!]
     isActive: Boolean!
+    createdAt: DateTime!
+    updatedAt: DateTime!
   }
 
   type TournamentConnection {
@@ -73,7 +75,7 @@ export default gql`
   input CreateTournamentBanksInput {
     name: String!
     accountNumber: String!
-    image: String
+    imageURL: String
   }
 
   input CreateTournamentInput {
@@ -102,7 +104,7 @@ export default gql`
   input UpdateTournamentBanksInput {
     name: String
     accountNumber: String
-    image: String
+    imageURL: String
   }
 
   input UpdateTournamentInput {

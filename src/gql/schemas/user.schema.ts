@@ -18,8 +18,8 @@ export default gql`
     username: String!
     role: Role!
     isActive: Boolean!
-    createdAt: String!
-    updatedAt: String!
+    createdAt: DateTime!
+    updatedAt: DateTime!
   }
 
   type UserConnection {

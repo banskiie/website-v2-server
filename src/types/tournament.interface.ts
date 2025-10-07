@@ -20,7 +20,7 @@ export interface ITournamentDates {
 export interface ITournamentBanks {
   name: string
   accountNumber: string
-  image?: string
+  imageURL?: string
 }
 
 export interface ITournament extends Document {

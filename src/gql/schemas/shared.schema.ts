@@ -45,4 +45,10 @@ export default gql`
     key: String!
     order: SortOrder!
   }
+
+  # Enums
+  enum Gender {
+    MALE
+    FEMALE
+  }
 `

@@ -170,7 +170,7 @@ export default {
             extensions: { code: "NOT_FOUND" },
           })
 
-        return tournaments.map((u) => ({ label: u.name, value: u._id }))
+        return tournaments.map((val) => ({ label: val.name, value: val._id }))
       } catch (error) {
         throw error
       }

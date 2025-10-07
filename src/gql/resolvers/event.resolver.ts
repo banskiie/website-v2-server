@@ -48,7 +48,13 @@ export default {
 
           // Handle global search
           if (search)
-            matchStage.$or = [{ name: { $regex: search, $options: "i" } }]
+            matchStage.$or = [
+              { name: { $regex: search, $options: "i" } },
+              { gender: { $regex: search, $options: "i" } },
+              { type: { $regex: search, $options: "i" } },
+              { location: { $regex: search, $options: "i" } },
+              { tournamentName: { $regex: search, $options: "i" } }, // This will now work after the $lookup stage
+            ]
 
           // Handle filters
           if (filter && filter.length)
@@ -99,15 +105,7 @@ export default {
 
           // Aggregation Pipeline
           const pipeline: PipelineStage[] = [
-            { $match: matchStage },
-            {
-              $sort: {
-                ...(sort
-                  ? { [sort.key]: sort.order === "ASC" ? 1 : -1 }
-                  : { _id: -1 }), // Default to sorting by latest _id if no sort is provided
-              },
-            },
-            { $limit: first + 1 },
+            // Populate tournament name
             {
               $lookup: {
                 from: "tournaments",
@@ -119,16 +117,31 @@ export default {
             {
               $unwind: {
                 path: "$tournament",
+                preserveNullAndEmptyArrays: true,
               },
             },
+            {
+              $addFields: {
+                tournamentName: "$tournament.name",
+              },
+            },
+            { $match: matchStage },
+            {
+              $sort: {
+                ...(sort
+                  ? { [sort.key]: sort.order === "ASC" ? 1 : -1 }
+                  : { _id: -1 }), // Default to sorting by latest _id if no sort is provided
+              },
+            },
+            { $limit: first + 1 },
             {
               $project: {
                 name: 1,
                 gender: 1,
                 type: 1,
                 location: 1,
-                isDissolved: 1,
                 tournamentName: "$tournament.name",
+                isDissolved: 1,
                 isActive: 1,
               },
             },

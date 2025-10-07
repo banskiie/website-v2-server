@@ -49,3 +49,9 @@ export interface IOption {
   label: string
   value: string
 }
+
+// Enums
+export enum Gender {
+  MALE = "MALE",
+  FEMALE = "FEMALE",
+}
