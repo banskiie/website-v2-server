@@ -1,3 +1,4 @@
+import type { ObjectId } from "mongoose"
 import type { IUser } from "./user.interface.js"
 import type { Response, Request } from "express"
 
@@ -48,6 +49,18 @@ export interface IDataTableInput {
 export interface IOption {
   label: string
   value: string
+}
+
+export interface IRemark {
+  remark: string
+  date: Date
+  by: IUser
+}
+
+export interface IRemarkInput {
+  remark: string
+  date: Date
+  by: ObjectId
 }
 
 // Enums

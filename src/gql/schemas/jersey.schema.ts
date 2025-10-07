@@ -21,7 +21,7 @@ export default gql`
     XXXXXL
   }
 
-  type JerseyStatuses {
+  type JerseyStatusLog {
     status: JerseyStatus!
     dateUpdated: DateTime!
   }
@@ -29,7 +29,7 @@ export default gql`
   type Jersey {
     _id: ID!
     size: JerseySize!
-    statuses: [JerseyStatuses!]!
+    statuses: [JerseyStatusLog!]!
     player: Player!
     tournament: Tournament!
     createdAt: DateTime!
@@ -56,19 +56,19 @@ export default gql`
     cursor: String!
   }
 
-  input CreateJerseyStatusesInput {
+  input CreateJerseyStatusLogInput {
     status: JerseyStatus!
     dateUpdated: DateTime!
   }
 
   input CreateJerseyInput {
     size: JerseySize!
-    statuses: [CreateJerseyStatusesInput]
+    statuses: [CreateJerseyStatusLogInput]
     player: ID!
     tournament: ID!
   }
 
-  input UpdateJerseyStatusesInput {
+  input UpdateJerseyStatusLogInput {
     status: JerseyStatus
     dateUpdated: DateTime
   }
@@ -76,7 +76,7 @@ export default gql`
   input UpdateJerseyInput {
     _id: ID!
     size: JerseySize
-    statuses: [UpdateJerseyStatusesInput]
+    statuses: [UpdateJerseyStatusLogInput]
     player: ID
     tournament: ID
   }

@@ -3,10 +3,10 @@ import {
   JerseyStatus,
   JerseySize,
   type IJersey,
-  type IJerseyStatuses,
+  type IJerseyStatusLog,
 } from "../types/jersey.interface.js"
 
-const JerseyStatusesSchema = new Schema<IJerseyStatuses>(
+const JerseyStatusLogSchema = new Schema<IJerseyStatusLog>(
   {
     status: {
       type: String,
@@ -28,7 +28,7 @@ const Jersey = new Schema<IJersey>(
       enum: Object.values(JerseySize),
       required: true,
     },
-    statuses: [JerseyStatusesSchema],
+    statuses: [JerseyStatusLogSchema],
     player: { type: Schema.Types.ObjectId, ref: "Player", required: true },
     tournament: {
       type: Schema.Types.ObjectId,

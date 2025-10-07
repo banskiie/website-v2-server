@@ -23,7 +23,7 @@ export enum JerseySize {
   XXXXXL = "XXXXXL",
 }
 
-export interface IJerseyStatuses {
+export interface IJerseyStatusLog {
   status: JerseyStatus
   dateUpdated: Date
 }
@@ -31,7 +31,7 @@ export interface IJerseyStatuses {
 export interface IJersey extends Document {
   _id: ObjectId
   size: JerseySize
-  statuses: IJerseyStatuses[]
+  statuses: IJerseyStatusLog[]
   player: IPlayer
   tournament: ITournament
 }
@@ -39,7 +39,7 @@ export interface IJersey extends Document {
 export interface IJerseyInput extends Request {
   _id?: ObjectId
   size: JerseySize
-  status: JerseyStatus
+  statuses: IJerseyStatusLog[]
   player: ObjectId
   tournament: ObjectId
 }
