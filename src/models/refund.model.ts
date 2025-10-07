@@ -1,5 +1,5 @@
 import { model, Schema } from "mongoose"
-import { PaymentMethod, type IPayment } from "../types/payment.interface.js"
+import { PaymentMethod } from "../types/payment.interface.js"
 import { Remark } from "./shared.model.js"
 import type { IRefund } from "../types/refund.interface.js"
 
