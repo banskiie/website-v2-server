@@ -32,7 +32,7 @@ export interface IUser extends Document {
   isActive: boolean
 }
 
-export interface IBranchInput extends Request {
+export interface IUserInput extends Request {
   _id?: ObjectId
   name: string
   email: string

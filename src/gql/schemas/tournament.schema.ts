@@ -39,8 +39,18 @@ export default gql`
     pageInfo: PageInfo!
   }
 
+  type TournamentNode {
+    _id: ID!
+    name: String!
+    hasEarlyBird: Boolean!
+    hasFreeJersey: Boolean!
+    tournamentStart: DateTime!
+    tournamentEnd: DateTime!
+    isActive: Boolean!
+  }
+
   type TournamentEdge {
-    node: Tournament!
+    node: TournamentNode!
     cursor: String!
   }
 

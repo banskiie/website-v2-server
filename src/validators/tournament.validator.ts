@@ -1,6 +1,112 @@
 import { z } from "zod"
 import Tournament from "../models/tournament.model.js"
 
+const refine = async ({
+  data,
+  ctx,
+  type,
+}: {
+  data: any
+  ctx: any
+  type: "create" | "update"
+}) => {
+  const isUpdate = type === "update"
+  let tournament = null
+  if (isUpdate) tournament = await Tournament.findById(data._id)
+
+  // Check if tournament name exist
+  const tournamentNameExists = await Tournament.exists({ name: data.name })
+  if (tournamentNameExists && (!isUpdate || data.name !== tournament?.name)) {
+    // If creating, check if name is not taken else if updating, check if name is not taken by others
+    ctx.addIssue({
+      code: "custom",
+      path: ["name"],
+      message: "Tournament name already exists",
+    })
+  }
+
+  // Check if ticket already exist
+  const ticketExists = await Tournament.exists({
+    "settings.ticket": data.settings.ticket,
+  })
+  if (
+    ticketExists &&
+    (!isUpdate || data.settings.ticket !== tournament?.settings?.ticket)
+  ) {
+    // If creating, check if ticket is not taken else if updating, check if ticket is not taken by others
+    ctx.addIssue({
+      code: "custom",
+      path: ["settings.ticket"],
+      message: "Tournament Ticket name already exists",
+    })
+  }
+
+  // Date Validation
+  const {
+    registrationStart,
+    registrationEnd,
+    earlyBirdRegistrationEnd,
+    earlyBirdPaymentEnd,
+    registrationPaymentEnd,
+    tournamentStart,
+    tournamentEnd,
+  } = data.dates!
+  const { hasEarlyBird } = data?.settings
+
+  if (registrationStart > registrationEnd) {
+    ctx.addIssue({
+      code: "custom",
+      path: ["dates.registrationEnd"],
+      message:
+        "Registration starting date must not be later than registration ending date",
+    })
+  }
+
+  if (hasEarlyBird) {
+    if (!earlyBirdRegistrationEnd) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["dates.earlyBirdRegistrationEnd"],
+        message:
+          "Early Bird Registration End date is required when Early Bird is enabled.",
+      })
+    }
+
+    if (!earlyBirdPaymentEnd) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["dates.earlyBirdPaymentEnd"],
+        message:
+          "Early Bird Payment End date is required when Early Bird is enabled.",
+      })
+    }
+  }
+
+  if (tournamentStart > tournamentEnd) {
+    ctx.addIssue({
+      code: "custom",
+      path: ["dates.tournamentEnd"],
+      message:
+        "Tournament start date must not be later than tournament end date",
+    })
+  }
+
+  if (
+    registrationStart > tournamentStart ||
+    registrationEnd > tournamentStart ||
+    earlyBirdRegistrationEnd! > tournamentStart ||
+    earlyBirdPaymentEnd! > tournamentStart ||
+    registrationPaymentEnd > tournamentStart
+  ) {
+    ctx.addIssue({
+      code: "custom",
+      path: ["dates.tournamentStart"],
+      message:
+        "Tournament start date must not overlap with any registration or payment dates",
+    })
+  }
+}
+
 export const CreateTournamentSchema = z
   .object({
     name: z
@@ -51,96 +157,7 @@ export const CreateTournamentSchema = z
       )
       .min(1, "At least one bank is required"),
   })
-  .superRefine(async (val, ctx) => {
-    // Check if tournament name exist
-    const tournamentExist = await Tournament.exists({ name: val.name })
-
-    if (tournamentExist) {
-      ctx.addIssue({
-        code: "custom",
-        path: ["name"],
-        message: "Tournament name already exists",
-      })
-    }
-
-    // Check if ticket already exist
-    const ticketExist = await Tournament.exists({
-      "settings.ticket": val.settings.ticket,
-    })
-    if (ticketExist) {
-      ctx.addIssue({
-        code: "custom",
-        path: ["settings.ticket"],
-        message: "Tournament Ticket name already exists",
-      })
-    }
-
-    //dates validation
-    const {
-      registrationStart,
-      registrationEnd,
-      earlyBirdRegistrationEnd,
-      earlyBirdPaymentEnd,
-      registrationPaymentEnd,
-      tournamentStart,
-      tournamentEnd,
-    } = val.dates
-    const hasEB = val.settings.hasEarlyBird
-
-    if (registrationStart > registrationEnd) {
-      ctx.addIssue({
-        code: "custom",
-        path: ["dates.registrationEnd"],
-        message:
-          "Registration starting date must not be later than registration ending date",
-      })
-    }
-
-    if (hasEB) {
-      if (!earlyBirdRegistrationEnd) {
-        ctx.addIssue({
-          code: "custom",
-          path: ["dates.earlyBirdRegistrationEnd"],
-          message:
-            "Early Bird Registration End date is required when Early Bird is enabled.",
-        })
-      }
-
-      if (!earlyBirdPaymentEnd) {
-        ctx.addIssue({
-          code: "custom",
-          path: ["dates.earlyBirdPaymentEnd"],
-          message:
-            "Early Bird Payment End date is required when Early Bird is enabled.",
-        })
-      }
-    }
-
-    if (tournamentStart > tournamentEnd) {
-      ctx.addIssue({
-        code: "custom",
-        path: ["dates.tournamentEnd"],
-        message:
-          "Tournament start date must not be later than tournament end date",
-      })
-    }
-    //never mag else kai mulabay permi
-
-    if (
-      registrationStart > tournamentStart ||
-      registrationEnd > tournamentStart ||
-      earlyBirdRegistrationEnd! > tournamentStart ||
-      earlyBirdPaymentEnd! > tournamentStart ||
-      registrationPaymentEnd > tournamentStart
-    ) {
-      ctx.addIssue({
-        code: "custom",
-        path: ["dates.tournamentStart"],
-        message:
-          "Tournament start date must not overlap with any registration or payment dates",
-      })
-    }
-  })
+  .superRefine(async (data, ctx) => await refine({ data, ctx, type: "create" }))
 
 export const UpdateTournamentSchema = z
   .object({
@@ -206,98 +223,99 @@ export const UpdateTournamentSchema = z
       .min(1, "At least one bank is required")
       .optional(),
   })
-  .superRefine(async (val, ctx) => {
-    //check if self
-    const tournament = await Tournament.findById(val._id)
+  .superRefine(async (data, ctx) => await refine({ data, ctx, type: "update" }))
+// .superRefine(async (data, ctx) => {
+//   //check if self
+//   const tournament = await Tournament.findById(data._id)
 
-    // Check if tournament name exist
-    const tournamentExist = await Tournament.exists({ name: val.name })
+//   // Check if tournament name exist
+//   const tournamentExist = await Tournament.exists({ name: data.name })
 
-    if (tournamentExist && val.name !== tournament?.name) {
-      ctx.addIssue({
-        code: "custom",
-        path: ["name"],
-        message: "Tournament name already exists",
-      })
-    }
+//   if (tournamentExist && data.name !== tournament?.name) {
+//     ctx.addIssue({
+//       code: "custom",
+//       path: ["name"],
+//       message: "Tournament name already exists",
+//     })
+//   }
 
-    // Check if ticket already exist
-    const ticketExist = await Tournament.exists({
-      "settings.ticket": val.settings.ticket,
-    })
-    if (ticketExist && val.settings.ticket !== tournament?.settings?.ticket) {
-      ctx.addIssue({
-        code: "custom",
-        path: ["settings.ticket"],
-        message: "Tournament Ticket name already exists",
-      })
-    }
+//   // Check if ticket already exist
+//   const ticketExist = await Tournament.exists({
+//     "settings.ticket": data.settings.ticket,
+//   })
+//   if (ticketExist && data.settings.ticket !== tournament?.settings?.ticket) {
+//     ctx.addIssue({
+//       code: "custom",
+//       path: ["settings.ticket"],
+//       message: "Tournament Ticket name already exists",
+//     })
+//   }
 
-    //dates validation
-    // const registrationStart = val?.dates?.registrationStart
+//   //dates validation
+//   // const registrationStart = val?.dates?.registrationStart
 
-    const {
-      registrationStart,
-      registrationEnd,
-      earlyBirdRegistrationEnd,
-      earlyBirdPaymentEnd,
-      registrationPaymentEnd,
-      tournamentStart,
-      tournamentEnd,
-    } = val?.dates!
-    const hasEB = val.settings.hasEarlyBird
+//   const {
+//     registrationStart,
+//     registrationEnd,
+//     earlyBirdRegistrationEnd,
+//     earlyBirdPaymentEnd,
+//     registrationPaymentEnd,
+//     tournamentStart,
+//     tournamentEnd,
+//   } = data?.dates!
+//   const hasEB = data.settings.hasEarlyBird
 
-    if (registrationStart! > registrationEnd!) {
-      ctx.addIssue({
-        code: "custom",
-        path: ["dates.registrationEnd"],
-        message:
-          "Registration starting date must not be later than registration ending date",
-      })
-    }
+//   if (registrationStart! > registrationEnd!) {
+//     ctx.addIssue({
+//       code: "custom",
+//       path: ["dates.registrationEnd"],
+//       message:
+//         "Registration starting date must not be later than registration ending date",
+//     })
+//   }
 
-    if (hasEB) {
-      if (!earlyBirdRegistrationEnd) {
-        ctx.addIssue({
-          code: "custom",
-          path: ["dates.earlyBirdRegistrationEnd"],
-          message:
-            "Early Bird Registration End date is required when Early Bird is enabled.",
-        })
-      }
+//   if (hasEB) {
+//     if (!earlyBirdRegistrationEnd) {
+//       ctx.addIssue({
+//         code: "custom",
+//         path: ["dates.earlyBirdRegistrationEnd"],
+//         message:
+//           "Early Bird Registration End date is required when Early Bird is enabled.",
+//       })
+//     }
 
-      if (!earlyBirdPaymentEnd) {
-        ctx.addIssue({
-          code: "custom",
-          path: ["dates.earlyBirdPaymentEnd"],
-          message:
-            "Early Bird Payment End date is required when Early Bird is enabled.",
-        })
-      }
-    }
+//     if (!earlyBirdPaymentEnd) {
+//       ctx.addIssue({
+//         code: "custom",
+//         path: ["dates.earlyBirdPaymentEnd"],
+//         message:
+//           "Early Bird Payment End date is required when Early Bird is enabled.",
+//       })
+//     }
+//   }
 
-    if (tournamentStart! > tournamentEnd!) {
-      ctx.addIssue({
-        code: "custom",
-        path: ["dates.tournamentEnd"],
-        message:
-          "Tournament start date must not be later than tournament end date",
-      })
-    }
-    //never mag else kai mulabay permi
+//   if (tournamentStart! > tournamentEnd!) {
+//     ctx.addIssue({
+//       code: "custom",
+//       path: ["dates.tournamentEnd"],
+//       message:
+//         "Tournament start date must not be later than tournament end date",
+//     })
+//   }
+//   //never mag else kai mulabay permi
 
-    if (
-      registrationStart! > tournamentStart! ||
-      registrationEnd! > tournamentStart! ||
-      earlyBirdRegistrationEnd! > tournamentStart! ||
-      earlyBirdPaymentEnd! > tournamentStart! ||
-      registrationPaymentEnd! > tournamentStart!
-    ) {
-      ctx.addIssue({
-        code: "custom",
-        path: ["dates.tournamentStart"],
-        message:
-          "Tournament start date must not overlap with any registration or payment dates",
-      })
-    }
-  })
+//   if (
+//     registrationStart! > tournamentStart! ||
+//     registrationEnd! > tournamentStart! ||
+//     earlyBirdRegistrationEnd! > tournamentStart! ||
+//     earlyBirdPaymentEnd! > tournamentStart! ||
+//     registrationPaymentEnd! > tournamentStart!
+//   ) {
+//     ctx.addIssue({
+//       code: "custom",
+//       path: ["dates.tournamentStart"],
+//       message:
+//         "Tournament start date must not overlap with any registration or payment dates",
+//     })
+//   }
+// })

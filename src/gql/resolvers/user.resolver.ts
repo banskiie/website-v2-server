@@ -6,7 +6,7 @@ import { fromCursor, toCursor } from "../../helpers/cursor.js"
 import { compose, validateAuth, validateInput } from "../../helpers/validate.js"
 import User from "../../models/user.model.js"
 import type { IDataTableInput } from "../../types/shared.interface.js"
-import { Role, type IBranchInput } from "../../types/user.interface.js"
+import { Role, type IUserInput } from "../../types/user.interface.js"
 import {
   CreateUserSchema,
   UpdateUserSchema,
@@ -92,7 +92,7 @@ export default {
           if (after) {
             // Decode the cursor
             const { type, id } = fromCursor(after)
-            if (type !== "branch") throw new Error("Invalid cursor")
+            if (type !== "user") throw new Error("Invalid cursor")
             matchStage._id = {
               // If sort is provided, use it to determine the direction of pagination
               ...(sort && sort?.order === "ASC"
@@ -115,12 +115,10 @@ export default {
             {
               $project: {
                 name: 1,
-                email: 1,
-                contactNumber: 1,
                 username: 1,
+                email: 1,
                 role: 1,
-                createdAt: 1,
-                updatedAt: 1,
+                isActive: 1,
               },
             },
           ]
@@ -181,7 +179,7 @@ export default {
         allowedRoles: [Role.ADMIN],
       }),
       validateInput(CreateUserSchema)
-    )(async (_: any, args: { input: IBranchInput }) => {
+    )(async (_: any, args: { input: IUserInput }) => {
       try {
         const user = await User.create(args.input)
         pubsub.publish(SUB_TRIGGER, { userChanged: { type: "CREATE", user } })
@@ -198,7 +196,7 @@ export default {
         allowedRoles: [Role.ADMIN],
       }),
       validateInput(UpdateUserSchema)
-    )(async (_: any, args: { input: IBranchInput }) => {
+    )(async (_: any, args: { input: IUserInput }) => {
       try {
         const user = await User.findByIdAndUpdate(args.input._id, args.input, {
           new: true,

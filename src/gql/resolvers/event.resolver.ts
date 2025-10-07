@@ -4,38 +4,37 @@ import { Types, type PipelineStage } from "mongoose"
 import { pubsub } from "../../conf/pubsub.js"
 import { fromCursor, toCursor } from "../../helpers/cursor.js"
 import { compose, validateAuth, validateInput } from "../../helpers/validate.js"
-import Tournament from "../../models/tournament.model.js"
+import Event from "../../models/event.model.js"
 import type { IDataTableInput } from "../../types/shared.interface.js"
-import { type ITournament } from "../../types/tournament.interface.js"
 import { Role } from "../../types/user.interface.js"
 import {
-  CreateTournamentSchema,
-  UpdateTournamentSchema,
-} from "./../../validators/tournament.validator.js"
+  CreateEventSchema,
+  UpdateEventSchema,
+} from "../../validators/event.validator.js"
+import type { IEventInput } from "../../types/event.interface.js"
 
-const SUB_TRIGGER = "TOURNAMENT_CHANGED"
+const SUB_TRIGGER = "EVENT_CHANGED"
 
 export default {
   Query: {
-    tournament: compose(
+    event: compose(
       validateAuth({
         allowedRoles: [Role.ADMIN, Role.ORGANIZER, Role.SUPPORT],
       })
     )(async (_: any, args: { _id: string }) => {
       try {
-        const tournament = await Tournament.findById(args._id)
+        const event = await Event.findById(args._id)
 
-        if (!tournament)
-          throw new GraphQLError("Tournament not found", {
+        if (!event)
+          throw new GraphQLError("Event not found", {
             extensions: { code: "NOT_FOUND" },
           })
-
-        return tournament
+        return event
       } catch (error) {
         throw error
       }
     }),
-    tournaments: compose(
+    events: compose(
       validateAuth({
         allowedRoles: [Role.ADMIN, Role.ORGANIZER, Role.SUPPORT],
       })
@@ -89,7 +88,7 @@ export default {
           if (after) {
             // Decode the cursor
             const { type, id } = fromCursor(after)
-            if (type !== "name") throw new Error("Invalid cursor")
+            if (type !== "event") throw new Error("Invalid cursor")
             matchStage._id = {
               // If sort is provided, use it to determine the direction of pagination
               ...(sort && sort?.order === "ASC"
@@ -110,28 +109,42 @@ export default {
             },
             { $limit: first + 1 },
             {
+              $lookup: {
+                from: "tournaments",
+                localField: "tournament",
+                foreignField: "_id",
+                as: "tournament",
+              },
+            },
+            {
+              $unwind: {
+                path: "$tournament",
+              },
+            },
+            {
               $project: {
                 name: 1,
-                "settings.hasEarlyBird": 1,
-                "settings.hasFreeJersey": 1,
-                "dates.tournamentStart": 1,
-                "dates.tournamentEnd": 1,
-                createdAt: 1,
+                gender: 1,
+                type: 1,
+                location: 1,
+                dissolved: 1,
+                tournamentName: "$tournament.name",
+                isActive: 1,
               },
             },
           ]
 
           // Fetch from DB
-          let data = await Tournament.aggregate(pipeline)
+          let data = await Event.aggregate(pipeline)
 
           const edges = data.slice(0, first).map((edge) => ({
             node: edge,
             // Encode the cursor
-            cursor: toCursor("tournament", edge._id.toString()),
+            cursor: toCursor("event", edge._id.toString()),
           }))
 
           // Get total count (remove id and count all documents that match other criteria)
-          const total = await Tournament.aggregate([
+          const total = await Event.aggregate([
             {
               $match: (() => {
                 const { _id, ...rest } = matchStage
@@ -157,86 +170,80 @@ export default {
         }
       }
     ),
-    tournamentOptions: compose(validateAuth())(async () => {
+    eventOptions: compose(validateAuth())(async () => {
       try {
-        const tournaments = await Tournament.find({ isActive: true }).select(
-          "_id name"
-        )
-        if (!tournaments)
-          throw new GraphQLError("Tournaments not found", {
+        const events = await Event.find({ isActive: true }).select("_id name")
+        if (!events)
+          throw new GraphQLError("Events not found", {
             extensions: { code: "NOT_FOUND" },
           })
 
-        return tournaments.map((u) => ({ label: u.name, value: u._id }))
+        return events.map((u) => ({ label: u.name, value: u._id }))
       } catch (error) {
         throw error
       }
     }),
   },
   Mutation: {
-    createTournament: compose(
+    createEvent: compose(
       validateAuth({
         allowedRoles: [Role.ADMIN],
       }),
-      validateInput(CreateTournamentSchema)
-    )(async (_: any, args: { input: ITournament }) => {
+      validateInput(CreateEventSchema)
+    )(async (_: any, args: { input: IEventInput }) => {
       try {
-        const tournament = await Tournament.create(args.input)
-        pubsub.publish(SUB_TRIGGER, {
-          tournamentChanged: { type: "CREATE", tournament },
-        })
+        const event = await Event.create(args.input)
+        pubsub.publish(SUB_TRIGGER, { eventChanged: { type: "CREATE", event } })
         return {
           ok: true,
-          message: "Tournament created successfully",
+          message: "Event created successfully",
         }
       } catch (error) {
         throw error
       }
     }),
-    updateTournament: compose(
+    updateEvent: compose(
       validateAuth({
         allowedRoles: [Role.ADMIN],
       }),
-      validateInput(UpdateTournamentSchema)
-    )(async (_: any, args: { input: ITournament }) => {
+      validateInput(UpdateEventSchema)
+    )(async (_: any, args: { input: IEventInput }) => {
       try {
-        const tournament = await Tournament.findByIdAndUpdate(
+        const event = await Event.findByIdAndUpdate(
           args.input._id,
           args.input,
-          { new: true }
+          {
+            new: true,
+          }
         )
-        if (!tournament)
-          throw new GraphQLError("Tournament not found", {
+        if (!event)
+          throw new GraphQLError("Event not found", {
             extensions: { code: "NOT_FOUND" },
           })
-        pubsub.publish(SUB_TRIGGER, {
-          tournamentChanged: { type: "UPDATE", tournament },
-        })
+        pubsub.publish(SUB_TRIGGER, { eventChanged: { type: "UPDATE", event } })
         return {
           ok: true,
-          message: "Tournament updated successfully",
+          message: "Event updated successfully",
         }
       } catch (error) {
         throw error
       }
     }),
-    deleteTournament: compose(
+    deleteEvent: compose(
       validateAuth({
         allowedRoles: [Role.ADMIN],
       })
     )(async (_: any, args: { _id: string }) => {
       try {
-        const tournament = Tournament.findByIdAndDelete(args._id)
-        if (!tournament)
-          throw new GraphQLError("Tournament not found", {
+        const event = await Event.findByIdAndDelete(args._id)
+        if (!event)
+          throw new GraphQLError("Event not found", {
             extensions: { code: "NOT_FOUND" },
           })
-        pubsub.publish(SUB_TRIGGER, {
-          tournamentChanged: { type: "DELETE", tournament },
-        })
+        pubsub.publish(SUB_TRIGGER, { eventChanged: { type: "DELETE", event } })
         return {
           ok: true,
-          message: "Tournament deleted successfully",
+          message: "Event deleted successfully",
         }
       } catch (error) {
         throw error
@@ -244,7 +251,7 @@ export default {
     }),
   },
   Subscription: {
-    tournamentChanged: {
+    eventChanged: {
       subscribe: () => pubsub.asyncIterableIterator(SUB_TRIGGER),
     },
   },

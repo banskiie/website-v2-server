@@ -29,8 +29,17 @@ export default gql`
     pageInfo: PageInfo!
   }
 
+  type UserNode {
+    _id: ID!
+    name: String!
+    username: String!
+    email: String!
+    role: Role!
+    isActive: Boolean!
+  }
+
   type UserEdge {
-    node: User!
+    node: UserNode!
     cursor: String!
   }
 
