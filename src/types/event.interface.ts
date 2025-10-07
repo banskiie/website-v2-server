@@ -38,7 +38,7 @@ export interface IEvent extends Document {
   maxValidBirthday?: Date
   minValidBirthday?: Date
   tournament: ITournament
-  dissolved: boolean
+  isDissolved: boolean
   isActive: boolean
 }
 
@@ -54,7 +54,7 @@ export interface IEventInput extends Request {
   maxValidBirthday?: Date
   minValidBirthday?: Date
   tournament: ObjectId
-  dissolved: boolean
+  isDissolved: boolean
   maxEntries: number
   isActive: boolean
 }

@@ -87,7 +87,7 @@ export const CreateEventSchema = z
     maxValidBirthday: z.coerce.date().optional(),
     minValidBirthday: z.coerce.date().optional(),
     tournament: z.string().nonempty("Tournament ID is required"),
-    dissolved: z.boolean().default(false),
+    isDissolved: z.boolean().default(false),
     maxEntries: z
       .number()
       .min(0, "Max entries must not be less than 0.")
@@ -128,7 +128,7 @@ export const UpdateEventSchema = z
     maxValidBirthday: z.coerce.date().optional(),
     minValidBirthday: z.coerce.date().optional(),
     tournament: z.string().optional(),
-    dissolved: z.boolean().default(false).optional(),
+    isDissolved: z.boolean().default(false).optional(),
     maxEntries: z
       .number()
       .min(0, "Max entries must not be less than 0.")

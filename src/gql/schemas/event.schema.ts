@@ -37,7 +37,7 @@ export default gql`
     maxValidBirthday: String
     minValidBirthday: String
     tournament: Tournament!
-    dissolved: Boolean!
+    isDissolved: Boolean!
     isActive: Boolean!
     createdAt: String!
     updatedAt: String!
@@ -57,7 +57,7 @@ export default gql`
     type: EventType!
     location: EventLocation!
     tournamentName: String!
-    dissolved: Boolean!
+    isDissolved: Boolean!
     isActive: Boolean!
   }
 
@@ -78,7 +78,7 @@ export default gql`
     minValidBirthday: String
     tournament: ID!
     maxEntries: Int!
-    dissolved: Boolean
+    isDissolved: Boolean
   }
 
   input UpdateEventInput {
@@ -94,7 +94,7 @@ export default gql`
     minValidBirthday: String
     tournament: ID
     maxEntries: Int
-    dissolved: Boolean
+    isDissolved: Boolean
     isActive: Boolean
   }
 

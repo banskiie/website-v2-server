@@ -44,7 +44,7 @@ const eventSchema = new Schema<IEvent>({
     ref: "Tournament",
     required: true,
   },
-  dissolved: { type: Boolean, default: false },
+  isDissolved: { type: Boolean, default: false },
   maxEntries: { type: Number, min: 0, required: true },
   isActive: { type: Boolean, default: true },
 })

@@ -127,7 +127,7 @@ export default {
                 gender: 1,
                 type: 1,
                 location: 1,
-                dissolved: 1,
+                isDissolved: 1,
                 tournamentName: "$tournament.name",
                 isActive: 1,
               },
