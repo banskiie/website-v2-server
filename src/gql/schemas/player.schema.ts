@@ -48,7 +48,7 @@ export default gql`
     lastName: String!
     suffix: String
     gender: Gender!
-    birthdate: DateTime!
+    birthDate: DateTime!
     email: String
     phoneNumber: String
     levels: [Level!]!
@@ -69,7 +69,7 @@ export default gql`
     name: String!
     currentLevel: PlayerLevel
     gender: Gender!
-    birthdate: DateTime!
+    birthDate: DateTime!
   }
 
   type PlayerEdge {
@@ -94,7 +94,7 @@ export default gql`
     lastName: String!
     suffix: String
     gender: Gender!
-    birthdate: DateTime!
+    birthDate: DateTime!
     email: String
     phoneNumber: String
     levels: [CreateLevelInput!]
@@ -119,7 +119,7 @@ export default gql`
     lastName: String
     suffix: String
     gender: Gender
-    birthdate: DateTime
+    birthDate: DateTime
     email: String
     phoneNumber: String
     levels: [CreateLevelInput]

@@ -11,6 +11,7 @@ const TournamentSettings = new Schema<ITournamentSettings>(
     hasEarlyBird: { type: Boolean, default: false },
     hasFreeJersey: { type: Boolean, default: false },
     ticket: { type: String, required: true, unique: true },
+    maxEntriesPerPlayer: { type: Number, required: true, default: 0 },
   },
   {
     _id: false,
@@ -44,9 +45,9 @@ const TournamentBanks = new Schema<ITournamentBanks>(
 const Tournament = new Schema<ITournament>(
   {
     name: { type: String, required: true, unique: true },
-    settings: TournamentSettings,
-    dates: TournamentDates,
-    banks: [TournamentBanks],
+    settings: { type: TournamentSettings, required: true },
+    dates: { type: TournamentDates, required: true },
+    banks: { type: [TournamentBanks], required: true },
     isActive: { type: Boolean, default: true },
   },
   {

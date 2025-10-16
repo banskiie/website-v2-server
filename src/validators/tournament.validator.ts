@@ -42,68 +42,74 @@ const refine = async ({
   }
 
   // Date Validation
-  const {
-    registrationStart,
-    registrationEnd,
-    earlyBirdRegistrationEnd,
-    earlyBirdPaymentEnd,
-    registrationPaymentEnd,
-    tournamentStart,
-    tournamentEnd,
-  } = data.dates!
-  const { hasEarlyBird } = data?.settings
+  if (data.dates && data.settings) {
+    const {
+      registrationStart,
+      registrationEnd,
+      earlyBirdRegistrationEnd,
+      earlyBirdPaymentEnd,
+      registrationPaymentEnd,
+      tournamentStart,
+      tournamentEnd,
+    } = data.dates!
+    const { hasEarlyBird } = data?.settings
 
-  if (registrationStart > registrationEnd) {
-    ctx.addIssue({
-      code: "custom",
-      path: ["dates.registrationEnd"],
-      message:
-        "Registration starting date must not be later than registration ending date",
-    })
-  }
+    // Validate Early Bird dates if Early Bird is enabled
+    if (hasEarlyBird) {
+      if (!earlyBirdRegistrationEnd) {
+        ctx.addIssue({
+          code: "custom",
+          path: ["dates.earlyBirdRegistrationEnd"],
+          message:
+            "Early Bird Registration End date is required when Early Bird is enabled.",
+        })
+      }
 
-  if (hasEarlyBird) {
-    if (!earlyBirdRegistrationEnd) {
+      if (!earlyBirdPaymentEnd) {
+        ctx.addIssue({
+          code: "custom",
+          path: ["dates.earlyBirdPaymentEnd"],
+          message:
+            "Early Bird Payment End date is required when Early Bird is enabled.",
+        })
+      }
+    }
+
+    // Registration Start must not be later than Registration End
+    if (registrationStart > registrationEnd) {
       ctx.addIssue({
         code: "custom",
-        path: ["dates.earlyBirdRegistrationEnd"],
+        path: ["dates.registrationEnd"],
         message:
-          "Early Bird Registration End date is required when Early Bird is enabled.",
+          "Registration starting date must not be later than registration ending date",
       })
     }
 
-    if (!earlyBirdPaymentEnd) {
+    // Tournament Start must not be later than Tournament End
+    if (tournamentStart > tournamentEnd) {
       ctx.addIssue({
         code: "custom",
-        path: ["dates.earlyBirdPaymentEnd"],
+        path: ["dates.tournamentEnd"],
         message:
-          "Early Bird Payment End date is required when Early Bird is enabled.",
+          "Tournament start date must not be later than tournament end date",
       })
     }
-  }
 
-  if (tournamentStart > tournamentEnd) {
-    ctx.addIssue({
-      code: "custom",
-      path: ["dates.tournamentEnd"],
-      message:
-        "Tournament start date must not be later than tournament end date",
-    })
-  }
-
-  if (
-    registrationStart > tournamentStart ||
-    registrationEnd > tournamentStart ||
-    earlyBirdRegistrationEnd! > tournamentStart ||
-    earlyBirdPaymentEnd! > tournamentStart ||
-    registrationPaymentEnd > tournamentStart
-  ) {
-    ctx.addIssue({
-      code: "custom",
-      path: ["dates.tournamentStart"],
-      message:
-        "Tournament start date must not overlap with any registration or payment dates",
-    })
+    // General validation to ensure no date overlaps with Tournament Start
+    if (
+      registrationStart > tournamentStart ||
+      registrationEnd > tournamentStart ||
+      earlyBirdRegistrationEnd! > tournamentStart ||
+      earlyBirdPaymentEnd! > tournamentStart ||
+      registrationPaymentEnd > tournamentStart
+    ) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["dates.tournamentStart"],
+        message:
+          "Tournament start date must not overlap with any registration or payment dates",
+      })
+    }
   }
 }
 
@@ -123,6 +129,10 @@ export const CreateTournamentSchema = z
         .min(2, "Name must be at least 2 character long")
         .max(5, "Name must be at most 5 character long")
         .trim(),
+      maxEntriesPerPlayer: z
+        .number()
+        .min(0, "Max Entries Per Player must be at least 0")
+        .max(100, "Max Entries Per Player must be at most 100"),
     }),
     dates: z.object({
       registrationStart: z.coerce.date(
@@ -169,16 +179,18 @@ export const UpdateTournamentSchema = z
       .max(50, "Name must be at most 50 character long")
       .trim()
       .optional(),
-    settings: z.object({
-      hasEarlyBird: z.boolean().default(false),
-      hasFreeJersey: z.boolean().default(false),
-      ticket: z
-        .string()
-        .min(2, "Name must be at least 2 character long")
-        .max(5, "Name must be at most 5 character long")
-        .trim()
-        .optional(),
-    }),
+    settings: z
+      .object({
+        hasEarlyBird: z.boolean().default(false),
+        hasFreeJersey: z.boolean().default(false),
+        ticket: z
+          .string()
+          .min(2, "Name must be at least 2 character long")
+          .max(5, "Name must be at most 5 character long")
+          .trim()
+          .optional(),
+      })
+      .optional(),
     dates: z
       .object({
         registrationStart: z.coerce

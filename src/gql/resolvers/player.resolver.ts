@@ -132,7 +132,7 @@ export default {
                 name: 1,
                 currentLevel: { $arrayElemAt: ["$levels.level", -1] },
                 gender: 1,
-                birthdate: 1,
+                birthDate: 1,
               },
             },
           ]

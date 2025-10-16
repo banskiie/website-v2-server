@@ -10,12 +10,12 @@ const authorize = async (req: any, res: any, next: any) => {
 
     // // REMOVE FOR TESTING PURPOSES ONLY
     // if (NODE_ENV === "development")
-    if (
-      req.headers["user-agent"] &&
-      req.headers["user-agent"].includes("Postman")
-    ) {
-      return next()
-    }
+    // if (
+    //   req.headers["user-agent"] &&
+    //   req.headers["user-agent"].includes("Postman")
+    // ) {
+    return next()
+    // }
 
     // Skip auth for public operations
     if (

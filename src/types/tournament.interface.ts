@@ -5,6 +5,7 @@ export interface ITournamentSettings {
   hasEarlyBird: boolean
   hasFreeJersey: boolean
   ticket: string // Example: "V8"
+  maxEntriesPerPlayer: number
 }
 
 export interface ITournamentDates {
@@ -32,11 +33,20 @@ export interface ITournament extends Document {
   isActive: boolean
 }
 
-export interface ITournamentInput extends Request {
+export interface ICreateTournamentInput extends Request {
   _id?: ObjectId
   name: string
   settings: ITournamentSettings
   dates: ITournamentDates
   banks: ITournamentBanks[]
   isActive: boolean
+}
+
+export interface IUpdateTournamentInput extends Request {
+  _id: ObjectId
+  name?: string
+  settings?: Partial<ITournamentSettings>
+  dates?: Partial<ITournamentDates>
+  banks?: ITournamentBanks[]
+  isActive?: boolean
 }

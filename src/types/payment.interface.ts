@@ -29,7 +29,7 @@ export interface IPaymentStatusLog {
 export interface IPayment extends Document {
   _id: ObjectId
   payerName: string
-  referenceNumber: string
+  referenceNumber?: string
   amount: number
   entry: IEntry
   method: PaymentMethod
@@ -48,7 +48,7 @@ export interface IPaymentStatusLogInput {
 export interface IPaymentInput extends Request {
   _id: ObjectId
   payerName: string
-  referenceNumber: string
+  referenceNumber?: string
   amount: number
   entry: IEntry
   method: PaymentMethod

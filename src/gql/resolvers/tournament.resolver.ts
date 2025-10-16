@@ -8,7 +8,8 @@ import Tournament from "../../models/tournament.model.js"
 import type { IDataTableInput } from "../../types/shared.interface.js"
 import {
   type ITournament,
-  type ITournamentInput,
+  type ICreateTournamentInput,
+  type IUpdateTournamentInput,
 } from "../../types/tournament.interface.js"
 import { Role } from "../../types/user.interface.js"
 import {
@@ -182,7 +183,7 @@ export default {
         allowedRoles: [Role.ADMIN],
       }),
       validateInput(CreateTournamentSchema)
-    )(async (_: any, args: { input: ITournamentInput }) => {
+    )(async (_: any, args: { input: ICreateTournamentInput }) => {
       try {
         const tournament = await Tournament.create(args.input)
         pubsub.publish(SUB_TRIGGER, {
@@ -201,7 +202,7 @@ export default {
         allowedRoles: [Role.ADMIN],
       }),
       validateInput(UpdateTournamentSchema)
-    )(async (_: any, args: { input: ITournamentInput }) => {
+    )(async (_: any, args: { input: IUpdateTournamentInput }) => {
       try {
         const tournament = await Tournament.findByIdAndUpdate(
           args.input._id,

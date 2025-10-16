@@ -21,7 +21,7 @@ export const CreatePlayerSchema = z.object({
     .enum(Object.values(Gender))
     .nonoptional("Gender is required")
     .default(Gender.MALE),
-  birthdate: z.coerce.date().nonoptional("Birthdate is required"),
+  birthDate: z.coerce.date().nonoptional("birthDate is required"),
   email: z.email("Invalid email address").optional(),
   phoneNumber: z
     .string()
@@ -73,7 +73,7 @@ export const UpdatePlayerSchema = z.object({
     .optional(),
   suffix: z.string().trim().optional(),
   gender: z.enum(Object.values(Gender)).default(Gender.MALE).optional(),
-  birthdate: z.coerce.date().optional(),
+  birthDate: z.coerce.date().optional(),
   email: z.email("Invalid email address").optional(),
   phoneNumber: z
     .string()

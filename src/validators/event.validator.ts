@@ -42,7 +42,7 @@ const refine = async ({
   }
 
   // Check if tournament exists
-  if (!(await Tournament.exists({ _id: data.tournament }))) {
+  if (data.tournament && !(await Tournament.exists({ _id: data.tournament }))) {
     ctx.addIssue({
       code: "custom",
       path: ["tournament"],

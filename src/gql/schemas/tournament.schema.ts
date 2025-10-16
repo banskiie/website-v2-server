@@ -5,6 +5,7 @@ export default gql`
     hasEarlyBird: Boolean!
     hasFreeJersey: Boolean!
     ticket: String!
+    maxEntriesPerPlayer: Int!
   }
 
   type TournamentDates {
@@ -60,6 +61,7 @@ export default gql`
     hasEarlyBird: Boolean!
     hasFreeJersey: Boolean!
     ticket: String!
+    maxEntriesPerPlayer: Int!
   }
 
   input CreateTournamentDatesInput {
@@ -89,6 +91,7 @@ export default gql`
     hasEarlyBird: Boolean
     hasFreeJersey: Boolean
     ticket: String
+    maxEntriesPerPlayer: Int
   }
 
   input UpdateTournamentDatesInput {

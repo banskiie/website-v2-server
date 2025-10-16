@@ -46,7 +46,7 @@ const Player = new Schema<IPlayer>(
     suffix: { type: String },
     email: { type: String },
     phoneNumber: { type: String },
-    birthdate: { type: Date, required: true },
+    birthDate: { type: Date, required: true },
     levels: [Level],
     validDocuments: [ValidDocument],
   },

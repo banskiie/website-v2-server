@@ -49,7 +49,7 @@ export interface IPlayer extends Document {
   lastName: string
   suffix?: string
   gender: Gender
-  birthdate: Date
+  birthDate: Date
   email?: string
   phoneNumber?: string
   levels: ILevel[]
@@ -63,7 +63,7 @@ export interface IPlayerInput extends Request {
   lastName: string
   suffix?: string
   gender: Gender
-  birthdate: Date
+  birthDate: Date
   email?: string
   phoneNumber?: string
   levels: ILevel[]

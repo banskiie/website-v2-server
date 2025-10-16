@@ -1,0 +1,186 @@
+import { model, Schema } from "mongoose"
+import {
+  EntryStatus,
+  type IEntry,
+  type IPlayerEntry,
+  type IEntryStatusLog,
+} from "../types/entry.interface.js"
+import { Gender } from "../types/shared.interface.js"
+import { JerseySize } from "../types/jersey.interface.js"
+import { Remark } from "./shared.model.js"
+import Event from "./event.model.js"
+import Tournament from "./tournament.model.js"
+
+const playerEntrySchema = new Schema<IPlayerEntry>(
+  {
+    firstName: {
+      type: String,
+      required: true,
+    },
+    middleName: {
+      type: String,
+      required: false,
+    },
+    lastName: {
+      type: String,
+      required: true,
+    },
+    suffix: {
+      type: String,
+      required: false,
+    },
+    gender: {
+      type: String,
+      enum: Object.values(Gender),
+      required: true,
+    },
+    birthDate: {
+      type: Date,
+      required: true,
+    },
+    email: {
+      type: String,
+      required: false,
+    },
+    jerseySize: {
+      type: String,
+      enum: Object.values(JerseySize),
+      required: false,
+    },
+  },
+  { _id: false }
+)
+
+const entryStatusLogSchema = new Schema<IEntryStatusLog>(
+  {
+    status: {
+      type: String,
+      enum: Object.values(EntryStatus),
+      required: true,
+    },
+    date: {
+      type: Date,
+      required: true,
+      default: Date.now,
+    },
+    reason: {
+      type: String,
+      required: false,
+    },
+    by: {
+      type: Schema.Types.ObjectId,
+      ref: "User",
+      required: false,
+    },
+  },
+  { _id: false }
+)
+
+const entrySchema = new Schema<IEntry>(
+  {
+    entryNumber: {
+      type: String,
+      required: false,
+      unique: true,
+    },
+    entryKey: {
+      type: String,
+      required: false,
+      unique: true,
+    },
+    event: {
+      type: Schema.Types.ObjectId,
+      ref: "Event",
+      required: true,
+    },
+    club: {
+      type: String,
+      required: false,
+    },
+    player1Entry: {
+      type: playerEntrySchema,
+      required: true,
+    },
+    player2Entry: {
+      type: playerEntrySchema,
+      required: false,
+    },
+    connectedPlayer1: {
+      type: Schema.Types.ObjectId,
+      ref: "Player",
+      required: false,
+    },
+    connectedPlayer2: {
+      type: Schema.Types.ObjectId,
+      ref: "Player",
+      required: false,
+    },
+    isInSoftware: {
+      type: Boolean,
+      required: true,
+      default: false,
+    },
+    isEarlyBird: {
+      type: Boolean,
+      required: true,
+      default: false,
+    },
+    statuses: {
+      type: [entryStatusLogSchema],
+      required: true,
+      default: [],
+    },
+    remarks: {
+      type: [Remark],
+      required: false,
+      default: [],
+    },
+  },
+  {
+    timestamps: true,
+  }
+)
+
+entrySchema.pre("save", async function (next) {
+  // Generate entryNumber and entryKey if not present
+  if (!this.entryNumber && !this.entryKey) {
+    try {
+      const event = await Event.findById(this.event)
+      if (!event) {
+        throw new Error("Event not found")
+      }
+
+      const tournament = await Tournament.findById(event.tournament)
+      if (!tournament) {
+        throw new Error("Tournament not found")
+      }
+
+      const entryCount = await Entry.countDocuments({
+        entryNumber: { $regex: tournament.settings.ticket, $options: "i" },
+      })
+
+      this.entryNumber = `${tournament.settings.ticket}-${(entryCount + 1)
+        .toString()
+        .padStart(5, "0")}`
+
+      // Ensure entryKey is unique
+      let isUniqueEntryKey = false
+      while (!isUniqueEntryKey) {
+        this.entryKey = Math.random()
+          .toString(36)
+          .substring(2, 10)
+          .toUpperCase()
+        const checkEntryKey = await Entry.findOne({ entryKey: this.entryKey })
+        if (!checkEntryKey) isUniqueEntryKey = true
+      }
+    } catch (error) {
+      throw error
+    }
+  }
+
+  next()
+})
+
+const Entry = model<IEntry>("Entry", entrySchema)
+
+export default Entry

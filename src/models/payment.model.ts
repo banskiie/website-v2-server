@@ -23,7 +23,7 @@ const PaymentStatusLog = new Schema<IPaymentStatusLog>(
 const Payment = new Schema<IPayment>(
   {
     payerName: { type: String, required: true },
-    referenceNumber: { type: String, required: true, unique: true },
+    referenceNumber: { type: String, unique: true },
     amount: { type: Number, required: true },
     entry: { type: Schema.Types.ObjectId, ref: "Entry", required: true },
     method: {

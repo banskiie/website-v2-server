@@ -19,6 +19,19 @@ export default gql`
     endCursor: String
   }
 
+  # Remarks
+  type Remark {
+    remark: String!
+    date: DateTime!
+    by: User!
+  }
+
+  input RemarkInput {
+    remark: String!
+    date: DateTime!
+    by: ID!
+  }
+
   # Table Filtering
   enum FilterType {
     TEXT

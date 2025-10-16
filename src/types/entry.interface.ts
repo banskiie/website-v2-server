@@ -3,7 +3,6 @@ import { Document } from "mongoose"
 import type { IEvent } from "./event.interface.js"
 import type { Gender, IRemark, IRemarkInput } from "./shared.interface.js"
 import type { JerseySize } from "./jersey.interface.js"
-import type { IPayment } from "./payment.interface.js"
 import type { IUser } from "./user.interface.js"
 import type { IPlayer } from "./player.interface.js"
 
@@ -28,17 +27,17 @@ export interface IPlayerEntry {
   lastName: string
   suffix?: string
   gender: Gender
-  birthdate: Date
-  email?: string
+  birthDate: Date
+  email: string
+  phoneNumber: string
   jerseySize?: JerseySize
-  address?: string
 }
 
 export interface IEntryStatusLog {
   status: EntryStatus
   date: Date
   reason?: string
-  by: IUser
+  by?: IUser
 }
 
 export interface IEntry extends Document {
@@ -46,12 +45,11 @@ export interface IEntry extends Document {
   entryNumber: string
   entryKey: string
   event: IEvent
-  club: string
+  club?: string
   player1Entry: IPlayerEntry
   player2Entry?: IPlayerEntry
   connectedPlayer1?: IPlayer
   connectedPlayer2?: IPlayer
-  payments: IPayment[]
   isInSoftware: boolean
   isEarlyBird: boolean
   statuses: IEntryStatusLog[]
@@ -62,7 +60,7 @@ export interface IEntryStatusLogInput {
   status: EntryStatus
   date: Date
   reason?: string
-  by: ObjectId
+  by?: ObjectId
 }
 
 export interface IEntryInput extends Request {
@@ -75,7 +73,6 @@ export interface IEntryInput extends Request {
   player2Entry?: IPlayerEntry
   connectedPlayer1?: ObjectId
   connectedPlayer2?: ObjectId
-  payments: ObjectId[]
   isInSoftware: boolean
   isEarlyBird: boolean
   statuses: IEntryStatusLogInput[]
