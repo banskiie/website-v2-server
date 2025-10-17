@@ -21,7 +21,7 @@ import { transporter } from "../../lib/mailer.js"
 import Tournament from "../../models/tournament.model.js"
 import Event from "../../models/event.model.js"
 import { render } from "@react-email/components"
-import TestEmail from "../../../emails/registration-email.js"
+import RegistrationConfirmationEmail from "../../../emails/registration-email.js"
 import { createElement } from "react"
 import Player from "../../models/player.model.js"
 
@@ -232,7 +232,7 @@ const entryResolvers = {
           cc: [process.env.SMTP_USER, "development@c-one.ph"].join(", "),
           subject: `${tournament.name} | Registration Under Review`,
           html: await render(
-            createElement(TestEmail, {
+            createElement(RegistrationConfirmationEmail, {
               entry,
               event,
               tournament,
@@ -294,7 +294,7 @@ const entryResolvers = {
           cc: [process.env.SMTP_USER, "development@c-one.ph"].join(", "),
           subject: `${tournament.name} | Registration Under Review`,
           html: await render(
-            createElement(TestEmail, {
+            createElement(RegistrationConfirmationEmail, {
               entry,
               event,
               tournament,
@@ -348,6 +348,10 @@ const entryResolvers = {
     )(async (_: any, args: { input: IAssignPlayersInput }, ctx: IContext) => {
       try {
         const entry = await Entry.findById(args.input.entry)
+        if (!entry)
+          throw new GraphQLError("Entry not found", {
+            extensions: { code: "NOT_FOUND" },
+          })
 
         // Assign Player 1
         if (args.input.isPlayer1New && entry?.player1Entry) {
@@ -443,10 +447,6 @@ const entryResolvers = {
         ])
         await entry?.save()
 
-        if (!entry)
-          throw new GraphQLError("Entry not found", {
-            extensions: { code: "NOT_FOUND" },
-          })
         pubsub.publish(SUB_TRIGGER, { entryChanged: { type: "ASSIGN", entry } })
         return {
           ok: true,
@@ -456,7 +456,6 @@ const entryResolvers = {
         throw error
       }
     }),
-
     deleteEntry: compose(
       validateAuth({
         allowedRoles: [Role.ADMIN],
