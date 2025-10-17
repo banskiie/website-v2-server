@@ -27,7 +27,7 @@ import Player from "../../models/player.model.js"
 
 const SUB_TRIGGER = "ENTRY_CHANGED"
 
-export default {
+const entryResolvers = {
   Query: {
     entry: compose(
       validateAuth({
@@ -204,16 +204,7 @@ export default {
       validateInput(RegisterEntrySchema)
     )(async (_: any, args: { input: IEntryInput }, ctx: IContext) => {
       try {
-        const entry = await Entry.create({
-          ...args.input,
-          statuses: [
-            {
-              status: "PENDING",
-              date: new Date(),
-              by: ctx.user ? ctx.user._id : null,
-            },
-          ],
-        })
+        const entry = await Entry.create(args.input)
 
         // Notify via subscription
         pubsub.publish(SUB_TRIGGER, {
@@ -264,29 +255,23 @@ export default {
       validateInput(CreateEntrySchema)
     )(async (_: any, args: { input: IEntryInput }, ctx: IContext) => {
       try {
-        const entry = await Entry.create({
-          ...args.input,
-          statuses: [
-            {
-              status: "ASSIGNED",
-              date: new Date(),
-              by: ctx.user ? ctx.user._id : null,
+        const entry = await Entry.create(args.input)
+
+        await entryResolvers.Mutation.assignPlayers(
+          _,
+          {
+            input: {
+              entry: entry._id.toString(),
+              isPlayer1New: !!args.input.isPlayer1New,
+              isPlayer2New: !!args.input.isPlayer2New,
+              connectedPlayer1: args.input.connectedPlayer1,
+              connectedPlayer2: args.input.connectedPlayer2,
+              migratePlayer1Data: args.input.migratePlayer1Data,
+              migratePlayer2Data: args.input.migratePlayer2Data,
             },
-          ],
-        })
-
-        // If player entries are provided but not connected, create new Player documents
-        if (args.input.player1Entry && !args.input.connectedPlayer1) {
-          const newPlayer1 = await Player.create(args.input.player1Entry)
-          entry.set("connectedPlayer1", newPlayer1._id)
-          await entry.save()
-        }
-
-        if (args.input.player2Entry && !args.input.connectedPlayer2) {
-          const newPlayer2 = await Player.create(args.input.player2Entry)
-          entry.set("connectedPlayer2", newPlayer2._id)
-          await entry.save()
-        }
+          },
+          ctx
+        )
 
         const event = await Event.findById(args.input.event)
         if (!event)
@@ -499,3 +484,5 @@ export default {
     },
   },
 }
+
+export default entryResolvers

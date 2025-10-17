@@ -103,10 +103,14 @@ export default gql`
     club: String
     player1Entry: NewPlayerEntryInput!
     player2Entry: NewPlayerEntryInput
-    connectedPlayer1: ID
-    connectedPlayer2: ID
     isInSoftware: Boolean!
     isEarlyBird: Boolean!
+    connectedPlayer1: ID
+    connectedPlayer2: ID
+    isPlayer1New: Boolean!
+    isPlayer2New: Boolean
+    migratePlayer1Data: migratePlayerDataInput
+    migratePlayer2Data: migratePlayerDataInput
   }
 
   input UpdatePlayerEntryInput {
@@ -127,10 +131,14 @@ export default gql`
     club: String
     player1Entry: UpdatePlayerEntryInput
     player2Entry: UpdatePlayerEntryInput
-    connectedPlayer1: ID
-    connectedPlayer2: ID
     isInSoftware: Boolean
     isEarlyBird: Boolean
+    connectedPlayer1: ID
+    connectedPlayer2: ID
+    isPlayer1New: Boolean!
+    isPlayer2New: Boolean
+    migratePlayer1Data: migratePlayerDataInput
+    migratePlayer2Data: migratePlayerDataInput
   }
 
   input migratePlayerDataInput {
