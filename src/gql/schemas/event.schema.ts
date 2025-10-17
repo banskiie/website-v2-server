@@ -34,8 +34,8 @@ export default gql`
     earlyBirdPricePerPlayer: Float
     currency: EventCurrency!
     location: EventLocation!
-    maxValidBirthday: DateTime
-    minValidBirthday: DateTime
+    maxAge: Int
+    minAge: Int
     tournament: Tournament!
     isDissolved: Boolean!
     isActive: Boolean!
@@ -74,8 +74,8 @@ export default gql`
     earlyBirdPricePerPlayer: Float
     currency: EventCurrency!
     location: EventLocation!
-    maxValidBirthday: DateTime
-    minValidBirthday: DateTime
+    maxAge: Int
+    minAge: Int
     tournament: ID!
     maxEntries: Int!
     isDissolved: Boolean
@@ -90,8 +90,8 @@ export default gql`
     earlyBirdPricePerPlayer: Float
     currency: EventCurrency
     location: EventLocation
-    maxValidBirthday: DateTime
-    minValidBirthday: DateTime
+    maxAge: Int
+    minAge: Int
     tournament: ID
     maxEntries: Int
     isDissolved: Boolean

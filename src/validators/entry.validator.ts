@@ -4,6 +4,9 @@ import { JerseySize } from "../types/jersey.interface.js"
 import Player from "../models/player.model.js"
 import Event from "../models/event.model.js"
 import { EventGender, EventType } from "../types/event.interface.js"
+import Entry from "../models/entry.model.js"
+import { getYear } from "date-fns"
+import Tournament from "../models/tournament.model.js"
 
 const refine = async ({
   data,
@@ -12,24 +15,46 @@ const refine = async ({
 }: {
   data: any
   ctx: any
-  type: "create" | "update"
+  type: "create" | "update" | "register"
 }) => {
   const isUpdate = type === "update"
 
-  // Check if tournament exists
-  if (data.event && !(await Event.exists({ _id: data.event }))) {
+  // Check if even exists
+  const event = await Event.findById(data.event)
+    .select("type gender minAge maxAge tournament isDissolved")
+    .lean()
+  if (!event)
     ctx.addIssue({
       code: "custom",
       path: ["event"],
       message: "Event does not exist",
     })
+
+  // Check if tournament exists
+  const eventTournament = await Tournament.findById(event?.tournament)
+    .select("dates.tournamentStart")
+    .lean()
+  if (!eventTournament)
+    ctx.addIssue({
+      code: "custom",
+      path: ["event"],
+      message: "Event does not exist",
+    })
+
+  if (event?.isDissolved) {
+    ctx.addIssue({
+      code: "custom",
+      path: ["isDissolved"],
+      message: "Event is already dissolved",
+    })
+    return
   }
 
   if (data.event) {
-    const event = await Event.findById(data.event).select("type gender").lean()
     // Check if doubles or singles event
     switch (event?.type) {
       case EventType.SINGLES:
+        // In singles, only 1 player entry is allowed
         if (data.player2Entry || data.connectedPlayer2) {
           ctx.addIssue({
             code: "custom",
@@ -37,7 +62,12 @@ const refine = async ({
             message: "Only 1 Player entry is allowed in singles events",
           })
         }
-        if (data.player1Entry.gender !== event?.gender) {
+
+        // Check if player 1 gender matches event gender
+        if (
+          event?.gender !== EventGender.MIXED &&
+          data.player1Entry.gender !== event?.gender
+        ) {
           ctx.addIssue({
             code: "custom",
             path: ["player1Entry", "gender"],
@@ -95,8 +125,61 @@ const refine = async ({
                 message: "Player 1 and Player 2 must be of different genders",
               })
             }
+            break
         }
         break
+    }
+
+    // Maximum age checks
+    if (!!event?.maxAge) {
+      const maxBirthYearAllowed =
+        getYear(eventTournament?.dates.tournamentStart as Date) - event.maxAge
+      const player1birthYear = getYear(new Date(data.player1Entry.birthDate))
+
+      // Player 1 max age check
+      if (player1birthYear < maxBirthYearAllowed)
+        ctx.addIssue({
+          code: "custom",
+          path: ["player1Entry", "birthdate"],
+          message: `Player 1 must have his/her birth year on or before ${maxBirthYearAllowed}`,
+        })
+
+      // Player 2 max age check if doubles
+      if (event.type === EventType.DOUBLES && data.player2Entry) {
+        const player2birthYear = getYear(new Date(data.player2Entry.birthDate))
+        if (player2birthYear < maxBirthYearAllowed)
+          ctx.addIssue({
+            code: "custom",
+            path: ["player2Entry", "birthdate"],
+            message: `Player 2 must have his/her birth year on or before ${maxBirthYearAllowed}`,
+          })
+      }
+    }
+
+    // Minimum age checks
+    if (!!event?.minAge) {
+      const minBirthYearAllowed =
+        getYear(eventTournament?.dates.tournamentStart as Date) - event.minAge
+      const player1birthYear = getYear(new Date(data.player1Entry.birthDate))
+
+      // Player 1 min age check
+      if (player1birthYear > minBirthYearAllowed)
+        ctx.addIssue({
+          code: "custom",
+          path: ["player1Entry", "birthdate"],
+          message: `Player 1 must have his/her birth year on or after ${minBirthYearAllowed}`,
+        })
+
+      // Player 2 min age check if doubles
+      if (event.type === EventType.DOUBLES && data.player2Entry) {
+        const player2birthYear = getYear(new Date(data.player2Entry.birthDate))
+        if (player2birthYear > minBirthYearAllowed)
+          ctx.addIssue({
+            code: "custom",
+            path: ["player2Entry", "birthdate"],
+            message: `Player 2 must have his/her birth year on or after ${minBirthYearAllowed}`,
+          })
+      }
     }
   }
 
@@ -168,12 +251,16 @@ export const NewPlayerEntrySchema = z.object({
   jerseySize: z.enum(Object.values(JerseySize)).optional().nullable(),
 })
 
-export const RegisterEntrySchema = z.object({
-  event: z.string().nonempty("Event ID is required"),
-  club: z.string().optional(),
-  player1Entry: NewPlayerEntrySchema,
-  player2Entry: NewPlayerEntrySchema.optional().nullable(),
-})
+export const RegisterEntrySchema = z
+  .object({
+    event: z.string().nonempty("Event ID is required"),
+    club: z.string().optional(),
+    player1Entry: NewPlayerEntrySchema,
+    player2Entry: NewPlayerEntrySchema.optional().nullable(),
+  })
+  .superRefine(
+    async (data, ctx) => await refine({ data, ctx, type: "register" })
+  )
 
 export const CreateEntrySchema = z
   .object({
@@ -236,3 +323,86 @@ export const UpdateEntrySchema = z
     isEarlyBird: z.boolean().default(false).optional(),
   })
   .superRefine(async (data, ctx) => await refine({ data, ctx, type: "update" }))
+
+export const AssignPlayersSchema = z
+  .object({
+    entry: z.string().nonempty("Entry ID is required"),
+    isPlayer1New: z.boolean().default(false),
+    isPlayer2New: z.boolean().default(false).nullable(),
+    connectedPlayer1: z.string().optional().nullable(),
+    connectedPlayer2: z.string().optional().nullable(),
+  })
+  .superRefine(async (data, ctx) => {
+    const entry = await Entry.findById(data.entry)
+    if (!entry)
+      ctx.addIssue({
+        code: "custom",
+        path: ["entry"],
+        message: "Entry does not exits",
+      })
+
+    const event = await Event.findById(entry?.event).select("type").lean()
+    if (!event)
+      ctx.addIssue({
+        code: "custom",
+        path: ["event"],
+        message: "Event does not exits",
+      })
+
+    // Player 1 is false, and no connected player 1
+    if (!data.isPlayer1New && !data.connectedPlayer1) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["connectedPlayer1"],
+        message: "If player 1 is not new, please provide a connected player 1.",
+      })
+    }
+
+    // Validate connected player 1
+    if (
+      data.connectedPlayer1 &&
+      !(await Player.exists({ _id: data.connectedPlayer1 }))
+    ) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["connectedPlayer1"],
+        message: "Please connect a valid player 1.",
+      })
+    }
+
+    // If doubles, validate player 2 details
+    if (event?.type === EventType.DOUBLES) {
+      // Player 2 is false, and no connected player 2
+      if (!data.isPlayer2New && !data.connectedPlayer2) {
+        ctx.addIssue({
+          code: "custom",
+          path: ["connectedPlayer2"],
+          message:
+            "If player 2 is not new, please provide a connected player 2.",
+        })
+      }
+      // Validate connected player 2
+      if (
+        data.connectedPlayer2 &&
+        !(await Player.exists({ _id: data.connectedPlayer2 }))
+      ) {
+        ctx.addIssue({
+          code: "custom",
+          path: ["connectedPlayer2"],
+          message: "Please connect a valid player 2.",
+        })
+      }
+      // player 1 and 2 must not be equal
+      if (
+        data.connectedPlayer1 &&
+        data.connectedPlayer2 &&
+        data.connectedPlayer1 === data.connectedPlayer2
+      ) {
+        ctx.addIssue({
+          code: "custom",
+          path: ["connectedPlayer2"],
+          message: "Cannot connect the same player",
+        })
+      }
+    }
+  })

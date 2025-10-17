@@ -35,8 +35,8 @@ export interface IEvent extends Document {
   earlyBirdPricePerPlayer?: number
   currency: EventCurrency
   location: EventLocation
-  maxValidBirthday?: Date
-  minValidBirthday?: Date
+  maxAge?: number
+  minAge?: number
   tournament: ITournament
   isDissolved: boolean
   isActive: boolean
@@ -51,8 +51,8 @@ export interface IEventInput extends Request {
   earlyBirdPricePerPlayer?: number
   currency: EventCurrency
   location: EventLocation
-  maxValidBirthday?: Date
-  minValidBirthday?: Date
+  maxAge?: number
+  minAge?: number
   tournament: ObjectId
   isDissolved: boolean
   maxEntries: number

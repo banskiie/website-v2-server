@@ -38,8 +38,8 @@ const Event = new Schema<IEvent>(
       enum: Object.values(EventLocation),
       default: EventLocation.NATIONAL,
     },
-    maxValidBirthday: { type: Date },
-    minValidBirthday: { type: Date },
+    maxAge: { type: Number, min: 0, required: false },
+    minAge: { type: Number, min: 0, required: false },
     tournament: {
       type: Schema.Types.ObjectId,
       ref: "Tournament",

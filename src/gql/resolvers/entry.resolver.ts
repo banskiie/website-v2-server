@@ -8,11 +8,15 @@ import Entry from "../../models/entry.model.js"
 import type { IContext, IDataTableInput } from "../../types/shared.interface.js"
 import { Role } from "../../types/user.interface.js"
 import {
+  AssignPlayersSchema,
   CreateEntrySchema,
   RegisterEntrySchema,
   UpdateEntrySchema,
 } from "../../validators/entry.validator.js"
-import type { IEntryInput } from "../../types/entry.interface.js"
+import type {
+  IAssignPlayersInput,
+  IEntryInput,
+} from "../../types/entry.interface.js"
 import { transporter } from "../../lib/mailer.js"
 import Tournament from "../../models/tournament.model.js"
 import Event from "../../models/event.model.js"
@@ -264,7 +268,7 @@ export default {
           ...args.input,
           statuses: [
             {
-              status: "PENDING",
+              status: "ASSIGNED",
               date: new Date(),
               by: ctx.user ? ctx.user._id : null,
             },
@@ -346,6 +350,122 @@ export default {
         return {
           ok: true,
           message: "Entry updated successfully",
+        }
+      } catch (error) {
+        throw error
+      }
+    }),
+    assignPlayers: compose(
+      validateAuth({
+        allowedRoles: [Role.ADMIN, Role.ORGANIZER, Role.SUPPORT],
+      }),
+      validateInput(AssignPlayersSchema)
+    )(async (_: any, args: { input: IAssignPlayersInput }, ctx: IContext) => {
+      try {
+        const entry = await Entry.findById(args.input.entry)
+
+        // Assign Player 1
+        if (args.input.isPlayer1New && entry?.player1Entry) {
+          const newPlayer1 = await Player.create({
+            firstName: entry?.player1Entry.firstName,
+            middleName: entry?.player1Entry.middleName || "",
+            lastName: entry?.player1Entry.lastName,
+            suffix: entry?.player1Entry.suffix || "",
+            gender: entry?.player1Entry.gender,
+            birthDate: entry?.player1Entry.birthDate,
+            email: entry?.player1Entry.email,
+          })
+          entry?.set("connectedPlayer1", newPlayer1._id)
+        } else if (!args.input.isPlayer1New && args.input.connectedPlayer1) {
+          entry?.set("connectedPlayer1", args.input.connectedPlayer1)
+        }
+
+        // Migrate New Player 1 Data
+        if (args.input.migratePlayer1Data && args.input.connectedPlayer1) {
+          const player1 = await Player.findById(args.input.connectedPlayer1)
+          if (!player1)
+            throw new GraphQLError("Player 1 not found", {
+              extensions: { code: "NOT_FOUND" },
+            })
+          const migrationPlayer1Data = Object.entries(
+            args.input.migratePlayer1Data
+          ).reduce(
+            (acc, [key, value]) => {
+              if (value) {
+                acc[key] =
+                  entry?.player1Entry[key as keyof typeof entry.player1Entry]
+              }
+              return acc
+            },
+            {} as Record<string, any>
+          )
+          console.log("Test")
+          player1.set({ ...migrationPlayer1Data })
+          await player1.save()
+        }
+
+        // Assign Player 2
+        if (args.input.isPlayer2New && entry?.player2Entry) {
+          const newPlayer2 = await Player.create({
+            firstName: entry?.player2Entry.firstName,
+            middleName: entry?.player2Entry.middleName || "",
+            lastName: entry?.player2Entry.lastName,
+            suffix: entry?.player2Entry.suffix || "",
+            gender: entry?.player2Entry.gender,
+            birthDate: entry?.player2Entry.birthDate,
+            email: entry?.player2Entry.email,
+          })
+          entry?.set("connectedPlayer2", newPlayer2._id)
+        } else if (!args.input.isPlayer2New && args.input.connectedPlayer2) {
+          entry?.set("connectedPlayer2", args.input.connectedPlayer2)
+        }
+
+        // Migrate New Player 2 Data
+        if (
+          args.input.migratePlayer2Data &&
+          args.input.connectedPlayer2 &&
+          entry?.player2Entry
+        ) {
+          const player2 = await Player.findById(args.input.connectedPlayer2)
+          if (!player2)
+            throw new GraphQLError("Player 2 not found", {
+              extensions: { code: "NOT_FOUND" },
+            })
+          const migrationPlayer2Data = Object.entries(
+            args.input.migratePlayer2Data
+          ).reduce(
+            (acc, [key, value]) => {
+              if (value && entry.player2Entry) {
+                acc[key] =
+                  entry.player2Entry[key as keyof typeof entry.player2Entry]
+              }
+              return acc
+            },
+            {} as Record<string, any>
+          )
+          console.log("Test")
+          player2.set({ ...migrationPlayer2Data })
+          await player2.save()
+        }
+
+        entry?.set("statuses", [
+          ...entry.statuses,
+          {
+            status: "ASSIGNED",
+            date: new Date(),
+            by: ctx.user ? ctx.user._id : null,
+          },
+        ])
+        await entry?.save()
+
+        if (!entry)
+          throw new GraphQLError("Entry not found", {
+            extensions: { code: "NOT_FOUND" },
+          })
+        pubsub.publish(SUB_TRIGGER, { entryChanged: { type: "ASSIGN", entry } })
+        return {
+          ok: true,
+          message: "Players assigned successfully",
         }
       } catch (error) {
         throw error

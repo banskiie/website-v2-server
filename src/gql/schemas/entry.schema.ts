@@ -133,12 +133,25 @@ export default gql`
     isEarlyBird: Boolean
   }
 
+  input migratePlayerDataInput {
+    firstName: Boolean
+    middleName: Boolean
+    lastName: Boolean
+    gender: Boolean
+    suffix: Boolean
+    birthDate: Boolean
+    email: Boolean
+    phoneNumber: Boolean
+  }
+
   input assignPlayersInput {
     entry: ID!
     isPlayer1New: Boolean!
     isPlayer2New: Boolean
-    player1: ID
-    player2: ID
+    connectedPlayer1: ID
+    connectedPlayer2: ID
+    migratePlayer1Data: migratePlayerDataInput
+    migratePlayer2Data: migratePlayerDataInput
   }
 
   type Query {
@@ -165,7 +178,7 @@ export default gql`
     CREATE
     UPDATE
     DELETE
-    ASSIGN_PLAYER
+    ASSIGN
   }
 
   type EntryEntry {

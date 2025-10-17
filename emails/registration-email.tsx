@@ -43,7 +43,7 @@ const RegistrationConfirmationEmail = ({
         },
       }}
     >
-      <Html lang="en">
+      <Html lang="en" className="bg-white">
         <Head>
           <Font
             fontFamily="Roboto"
@@ -56,8 +56,8 @@ const RegistrationConfirmationEmail = ({
             fontStyle="normal"
           />
         </Head>
-        <Body className="bg-yellow-400 p-1">
-          <Container className="bg-slate-50 p-4">
+        <Body className="bg-yellow-50 p-1">
+          <Container className="bg-slate-50 p-4 max-w-[640px]">
             <Section className="flex">
               <Row className="w-full">
                 <Column className="text-center">

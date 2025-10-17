@@ -28,16 +28,13 @@ const refine = async ({
       message: "Early bird price must be less than regular price",
     })
   }
-  // Check if min valid birthday is less than max valid birthday
-  if (
-    data.minValidBirthday &&
-    data.maxValidBirthday &&
-    data.minValidBirthday > data.maxValidBirthday
-  ) {
+
+  // Check if minAge is less than maxAge
+  if (!!(data.minAge && data.maxAge) && data.minAge > data.maxAge) {
     ctx.addIssue({
       code: "custom",
-      path: ["minValidBirthday"],
-      message: "Min valid birthday must be less than max valid birthday",
+      path: ["minAge"],
+      message: "Minimum age must be less than maximum age",
     })
   }
 
@@ -74,7 +71,8 @@ export const CreateEventSchema = z
     earlyBirdPricePerPlayer: z
       .number()
       .min(0, "Early bird price per player must be at least 0")
-      .optional(),
+      .optional()
+      .nullable(),
     currency: z
       .enum(Object.values(EventCurrency))
       .nonoptional("Currency is required")
@@ -83,8 +81,16 @@ export const CreateEventSchema = z
       .enum(Object.values(EventLocation))
       .nonoptional("Location is required")
       .default(EventLocation.NATIONAL),
-    maxValidBirthday: z.coerce.date().optional(),
-    minValidBirthday: z.coerce.date().optional(),
+    maxAge: z
+      .number()
+      .min(0, "Max age must be at least 0")
+      .optional()
+      .nullable(),
+    minAge: z
+      .number()
+      .min(0, "Min age must be at least 0")
+      .optional()
+      .nullable(),
     tournament: z.string().nonempty("Tournament ID is required"),
     isDissolved: z.boolean().default(false),
     maxEntries: z
@@ -102,7 +108,8 @@ export const UpdateEventSchema = z
       .min(2, "Name must be at least 2 character long")
       .max(50, "Name must be at most 50 character long")
       .trim()
-      .optional(),
+      .optional()
+      .nullable(),
     gender: z
       .enum(Object.values(EventGender))
       .default(EventGender.MALE)
@@ -114,23 +121,35 @@ export const UpdateEventSchema = z
     pricePerPlayer: z
       .number()
       .min(0, "Price per player must be at least 0")
-      .optional(),
+      .optional()
+      .nullable(),
     earlyBirdPricePerPlayer: z
       .number()
       .min(0, "Early bird price per player must be at least 0")
-      .optional(),
+      .optional()
+      .nullable(),
     currency: z
       .enum(Object.values(EventCurrency))
       .default(EventCurrency.PHP)
-      .optional(),
-    location: z.enum(Object.values(EventLocation)).optional(),
-    maxValidBirthday: z.coerce.date().optional(),
-    minValidBirthday: z.coerce.date().optional(),
-    tournament: z.string().optional(),
-    isDissolved: z.boolean().default(false).optional(),
+      .optional()
+      .nullable(),
+    location: z.enum(Object.values(EventLocation)).optional().nullable(),
+    maxAge: z
+      .number()
+      .min(0, "Max age must be at least 0")
+      .optional()
+      .nullable(),
+    minAge: z
+      .number()
+      .min(0, "Min age must be at least 0")
+      .optional()
+      .nullable(),
+    tournament: z.string().optional().nullable(),
+    isDissolved: z.boolean().default(false).optional().nullable(),
     maxEntries: z
       .number()
       .min(0, "Max entries must not be less than 0.")
-      .optional(),
+      .optional()
+      .nullable(),
   })
   .superRefine(async (data, ctx) => await refine({ data, ctx, type: "update" }))
