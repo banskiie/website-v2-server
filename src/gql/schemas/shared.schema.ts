@@ -19,7 +19,7 @@ export default gql`
     endCursor: String
   }
 
-  # Remarks
+  # Entry Remarks
   type Remark {
     remark: String!
     date: DateTime!

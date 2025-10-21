@@ -223,28 +223,12 @@ const entryResolvers = {
             extensions: { code: "NOT_FOUND" },
           })
 
-        // Email user and admin about new entry 1
-        await transporter.sendMail({
-          from: `"${tournament.name}" <${process.env.SMTP_USER}>`,
-          to: [entry.player1Entry.email, entry.player2Entry?.email]
-            .filter(Boolean)
-            .join(", "),
-          cc: [process.env.SMTP_USER, "development@c-one.ph"].join(", "),
-          subject: `${tournament.name} | Registration Under Review`,
-          html: await render(
-            createElement(RegistrationConfirmationEmail, {
-              entry,
-              event,
-              tournament,
-            })
-          ),
-        })
-
         return {
           ok: true,
           message: "Entry registered successfully",
         }
       } catch (error) {
+        console.log(error)
         throw error
       }
     }),
@@ -257,6 +241,7 @@ const entryResolvers = {
       try {
         const entry = await Entry.create(args.input)
 
+        // reusing another resolver
         await entryResolvers.Mutation.assignPlayers(
           _,
           {
@@ -285,22 +270,22 @@ const entryResolvers = {
             extensions: { code: "NOT_FOUND" },
           })
 
-        // Email user and admin about new entry 1
-        await transporter.sendMail({
-          from: `"${tournament.name}" <${process.env.SMTP_USER}>`,
-          to: [entry.player1Entry.email, entry.player2Entry?.email]
-            .filter(Boolean)
-            .join(", "),
-          cc: [process.env.SMTP_USER, "development@c-one.ph"].join(", "),
-          subject: `${tournament.name} | Registration Under Review`,
-          html: await render(
-            createElement(RegistrationConfirmationEmail, {
-              entry,
-              event,
-              tournament,
-            })
-          ),
-        })
+        // // Email user and admin about new entry 1
+        // await transporter.sendMail({
+        //   from: `"${tournament.name}" <${process.env.SMTP_USER}>`,
+        //   to: [entry.player1Entry.email, entry.player2Entry?.email]
+        //     .filter(Boolean)
+        //     .join(", "),
+        //   cc: [process.env.SMTP_USER, "development@c-one.ph"].join(", "),
+        //   subject: `${tournament.name} | Registration Under Review`,
+        //   html: await render(
+        //     createElement(RegistrationConfirmationEmail, {
+        //       entry,
+        //       event,
+        //       tournament,
+        //     })
+        //   ),
+        // })
 
         // Notify via subscription
         pubsub.publish(SUB_TRIGGER, { entryChanged: { type: "CREATE", entry } })

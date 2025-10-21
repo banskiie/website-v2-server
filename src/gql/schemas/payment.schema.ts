@@ -1,0 +1,143 @@
+import { gql } from "graphql-tag"
+
+export default gql`
+  enum PaymentMethod {
+    GCASH
+    BANK_TRANSFER
+    OVER_THE_COUNTER
+  }
+
+  enum PaymentStatus {
+    PENDING
+    PARTIALLY_PAID
+    PAID
+    VERIFIED
+    DUPLICATE
+    REJECTED
+    REFUNDED
+  }
+
+  type PaymentStatusLog {
+    status: PaymentStatus!
+    date: DateTime!
+    by: User
+  }
+
+  type EntryList {
+    entry: Entry!
+    isFullyPaid: Boolean!
+  }
+
+  type Payment {
+    _id: ID!
+    payerName: String!
+    referenceNumber: String
+    amount: Int!
+    method: PaymentMethod
+    statuses: [PaymentStatusLog!]
+    proofOfPaymentURL: String!
+    paymentDate: DateTime!
+    remarks: [Remark]
+    entryList: [EntryList!]
+  }
+
+  type PaymentConnection {
+    total: Int!
+    pages: Int!
+    edges: [PaymentEdge!]!
+  }
+
+  type EntryPlayerInfo {
+    entryPlayer1: String
+    entryPlayer2: String
+    isFullyPaid: Boolean
+  }
+
+  type PaymentNode {
+    _id: ID!
+    paymentDate: DateTime!
+    payerName: String!
+    referenceNumber: String
+    amount: Int!
+    method: PaymentMethod
+    entryPlayers: [EntryPlayerInfo!] # 👈 updated here
+    remarks: [Remark]
+  }
+
+  type PaymentEdge {
+    node: PaymentNode!
+    cursor: String!
+  }
+
+  input EntryListInput {
+    entry: [ID!]!
+    isFullyPaid: Boolean!
+  }
+
+  input PaymentStatusLogInput {
+    status: PaymentStatus!
+    date: DateTime!
+    by: ID!
+  }
+
+  input CreatePaymentInput {
+    payerName: String!
+    referenceNumber: String
+    amount: Int!
+    proofOfPaymentURL: String!
+    paymentDate: DateTime!
+    entryList: [EntryListInput!]
+  }
+
+  input UpdatePaymentInput {
+    _id: ID!
+    payerName: String!
+    referenceNumber: String!
+    amount: Int!
+    method: PaymentMethod!
+    statuses: [PaymentStatusLogInput!]
+    proofOfPaymentURL: String!
+    paymentDate: DateTime!
+    remarks: [RemarkInput]
+    entryList: [EntryListInput!]
+  }
+
+  input TransferPaymentInput {
+    _id: ID!
+    entryList: [EntryListInput!]
+    remarks: [RemarkInput!]
+    statuses: [PaymentStatusLogInput!]
+  }
+
+  type Query {
+    payment(_id: ID!): Payment!
+    payments(
+      first: Int
+      after: String
+      search: String
+      filter: [Filter]
+      sort: Sort
+    ): PaymentConnection!
+  }
+
+  type Mutation {
+    createPayment(input: CreatePaymentInput!): Response!
+    updatePayment(input: UpdatePaymentInput!): Response!
+    transferPaymentToOtherEntry(input: TransferPaymentInput!): Response!
+  }
+
+  enum PaymentActionType {
+    CREATE
+    UPDATE
+    TRANSFER
+  }
+
+  type PaymentAction {
+    type: PaymentActionType!
+    payment: Payment!
+  }
+
+  type Subscription {
+    paymentChanged: PaymentAction!
+  }
+`
