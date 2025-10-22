@@ -116,6 +116,7 @@ export default {
             {
               $addFields: {
                 name: { $concat: ["$firstName", " ", "$lastName"] },
+                currentLevel: { $arrayElemAt: ["$levels.level", -1] },
               },
             },
             { $match: matchStage },
@@ -130,7 +131,7 @@ export default {
             {
               $project: {
                 name: 1,
-                currentLevel: { $arrayElemAt: ["$levels.level", -1] },
+                currentLevel: 1,
                 gender: 1,
                 birthDate: 1,
               },
@@ -163,7 +164,7 @@ export default {
             edges,
             pageInfo: {
               endCursor: edges.length
-                ? edges[edges.length - 1]?.cursor ?? null
+                ? (edges[edges.length - 1]?.cursor ?? null)
                 : null,
               hasNextPage: data.length > first,
             },

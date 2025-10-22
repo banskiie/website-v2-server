@@ -151,7 +151,7 @@ export default {
             edges,
             pageInfo: {
               endCursor: edges.length
-                ? edges[edges.length - 1]?.cursor ?? null
+                ? (edges[edges.length - 1]?.cursor ?? null)
                 : null,
               hasNextPage: data.length > first,
             },
@@ -185,7 +185,25 @@ export default {
       validateInput(CreateTournamentSchema)
     )(async (_: any, args: { input: ICreateTournamentInput }) => {
       try {
-        const tournament = await Tournament.create(args.input)
+        const tournament = await Tournament.create({
+          ...args.input,
+          dates: {
+            // Ensure dates are set to start or end of day accordingly
+            registrationStart: startOfDay(args.input.dates.registrationStart),
+            registrationEnd: endOfDay(args.input.dates.registrationEnd),
+            earlyBirdRegistrationEnd: args.input.dates.earlyBirdRegistrationEnd
+              ? endOfDay(args.input.dates.earlyBirdRegistrationEnd)
+              : null,
+            earlyBirdPaymentEnd: args.input.dates.earlyBirdPaymentEnd
+              ? endOfDay(args.input.dates.earlyBirdPaymentEnd)
+              : null,
+            registrationPaymentEnd: endOfDay(
+              args.input.dates.registrationPaymentEnd
+            ),
+            tournamentStart: startOfDay(args.input.dates.tournamentStart),
+            tournamentEnd: endOfDay(args.input.dates.tournamentEnd),
+          },
+        })
         pubsub.publish(SUB_TRIGGER, {
           tournamentChanged: { type: "CREATE", tournament },
         })

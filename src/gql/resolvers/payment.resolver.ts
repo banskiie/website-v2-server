@@ -9,9 +9,13 @@ import { fromCursor, toCursor } from "../../helpers/cursor.js"
 import { Types, type PipelineStage } from "mongoose"
 import Entry from "../../models/entry.model.js"
 import { pubsub } from "../../conf/pubsub.js"
-import { AggregationCursor } from "mongodb"
+import { PAYMONGO_TEST_API_KEY } from "../../conf/env.js"
 // import { CreatePaymentSchema, UpdatePaymentSchema, TransferPaymentToOtherEntrySchema } from "../../validators/payment.validator.js"
+import axios from "axios"
+import { transporter } from "../../lib/mailer.js"
+
 const SUB_TRIGGER = "ENTRY_CHANGED"
+
 const paymentResolvers = {
   Query: {
     payment: compose(

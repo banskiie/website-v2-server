@@ -1,5 +1,6 @@
 import { z } from "zod"
 import Tournament from "../models/tournament.model.js"
+import { startOfDay } from "date-fns"
 
 const refine = async ({
   data,
@@ -236,98 +237,3 @@ export const UpdateTournamentSchema = z
       .optional(),
   })
   .superRefine(async (data, ctx) => await refine({ data, ctx, type: "update" }))
-// .superRefine(async (data, ctx) => {
-//   //check if self
-//   const tournament = await Tournament.findById(data._id)
-
-//   // Check if tournament name exist
-//   const tournamentExist = await Tournament.exists({ name: data.name })
-
-//   if (tournamentExist && data.name !== tournament?.name) {
-//     ctx.addIssue({
-//       code: "custom",
-//       path: ["name"],
-//       message: "Tournament name already exists",
-//     })
-//   }
-
-//   // Check if ticket already exist
-//   const ticketExist = await Tournament.exists({
-//     "settings.ticket": data.settings.ticket,
-//   })
-//   if (ticketExist && data.settings.ticket !== tournament?.settings?.ticket) {
-//     ctx.addIssue({
-//       code: "custom",
-//       path: ["settings.ticket"],
-//       message: "Tournament Ticket name already exists",
-//     })
-//   }
-
-//   //dates validation
-//   // const registrationStart = val?.dates?.registrationStart
-
-//   const {
-//     registrationStart,
-//     registrationEnd,
-//     earlyBirdRegistrationEnd,
-//     earlyBirdPaymentEnd,
-//     registrationPaymentEnd,
-//     tournamentStart,
-//     tournamentEnd,
-//   } = data?.dates!
-//   const hasEB = data.settings.hasEarlyBird
-
-//   if (registrationStart! > registrationEnd!) {
-//     ctx.addIssue({
-//       code: "custom",
-//       path: ["dates.registrationEnd"],
-//       message:
-//         "Registration starting date must not be later than registration ending date",
-//     })
-//   }
-
-//   if (hasEB) {
-//     if (!earlyBirdRegistrationEnd) {
-//       ctx.addIssue({
-//         code: "custom",
-//         path: ["dates.earlyBirdRegistrationEnd"],
-//         message:
-//           "Early Bird Registration End date is required when Early Bird is enabled.",
-//       })
-//     }
-
-//     if (!earlyBirdPaymentEnd) {
-//       ctx.addIssue({
-//         code: "custom",
-//         path: ["dates.earlyBirdPaymentEnd"],
-//         message:
-//           "Early Bird Payment End date is required when Early Bird is enabled.",
-//       })
-//     }
-//   }
-
-//   if (tournamentStart! > tournamentEnd!) {
-//     ctx.addIssue({
-//       code: "custom",
-//       path: ["dates.tournamentEnd"],
-//       message:
-//         "Tournament start date must not be later than tournament end date",
-//     })
-//   }
-//   //never mag else kai mulabay permi
-
-//   if (
-//     registrationStart! > tournamentStart! ||
-//     registrationEnd! > tournamentStart! ||
-//     earlyBirdRegistrationEnd! > tournamentStart! ||
-//     earlyBirdPaymentEnd! > tournamentStart! ||
-//     registrationPaymentEnd! > tournamentStart!
-//   ) {
-//     ctx.addIssue({
-//       code: "custom",
-//       path: ["dates.tournamentStart"],
-//       message:
-//         "Tournament start date must not overlap with any registration or payment dates",
-//     })
-//   }
-// })

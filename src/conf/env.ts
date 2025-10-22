@@ -13,6 +13,7 @@ export const {
   JWT_REFRESH_TOKEN_EXPIRES_IN,
   CLIENT_URL,
   SERVER_URL,
+  PAYMONGO_TEST_API_KEY,
 } = process.env
 
 console.log(

@@ -59,15 +59,16 @@ export default gql`
   }
 
   type PlayerList {
-    player1: Player!
-    player2: Player
+    player1Name: String!
+    player2Name: String
   }
 
   type EntryNode {
     _id: ID!
     entryNumber: String!
     playerList: PlayerList!
-    event: Event!
+    eventName: String!
+    tournamentName: String!
     club: String
     isInSoftware: Boolean!
     isEarlyBird: Boolean!
@@ -171,6 +172,18 @@ export default gql`
       filter: [Filter]
       sort: Sort
     ): EntryConnection!
+    # New Queries
+    entryEventAmount(referenceNumber: String!): Float
+    entryStatus(referenceNumber: String!): [EntryStatusLog]
+  }
+
+  input PaymentTransactionInput {
+    amount: Float! # + / -
+    method: PaymentMethod!
+    payment: ID
+    refund: ID
+    moveEntry: ID
+    date: DateTime!
   }
 
   type Mutation {
@@ -179,6 +192,8 @@ export default gql`
     assignPlayers(input: assignPlayersInput!): Response!
     updateEntry(input: UpdateEntryInput!): Response!
     deleteEntry(_id: ID!): Response!
+    # New Mutations
+    createPaymentTransaction(input: PaymentTransactionInput!): Response!
   }
 
   enum EntryEntryType {

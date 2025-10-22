@@ -1,4 +1,4 @@
-import { endOfDay, startOfDay } from "date-fns"
+import { addDays, endOfDay, startOfDay } from "date-fns"
 import { GraphQLError } from "graphql"
 import { Types, type PipelineStage } from "mongoose"
 import { pubsub } from "../../conf/pubsub.js"
@@ -61,11 +61,18 @@ const entryResolvers = {
           // Handle global search
           if (search)
             matchStage.$or = [
-              { name: { $regex: search, $options: "i" } },
-              { gender: { $regex: search, $options: "i" } },
-              { type: { $regex: search, $options: "i" } },
-              { location: { $regex: search, $options: "i" } },
-              { tournamentName: { $regex: search, $options: "i" } }, // This will now work after the $lookup stage
+              { entryNumber: { $regex: search, $options: "i" } },
+              { entryKey: { $regex: search, $options: "i" } },
+              { referenceNumber: { $regex: search, $options: "i" } },
+              { eventName: { $regex: search, $options: "i" } },
+              { tournamentName: { $regex: search, $options: "i" } },
+              { club: { $regex: search, $options: "i" } },
+              {
+                "playerList.player1Name": { $regex: search, $options: "i" },
+              },
+              {
+                "playerList.player2Name": { $regex: search, $options: "i" },
+              },
             ]
 
           // Handle filters
@@ -117,11 +124,24 @@ const entryResolvers = {
 
           // Aggregation Pipeline
           const pipeline: PipelineStage[] = [
-            // Populate tournament name
+            {
+              $lookup: {
+                from: "events",
+                localField: "event",
+                foreignField: "_id",
+                as: "event",
+              },
+            },
+            {
+              $unwind: {
+                path: "$event",
+                preserveNullAndEmptyArrays: true,
+              },
+            },
             {
               $lookup: {
                 from: "tournaments",
-                localField: "tournament",
+                localField: "event.tournament",
                 foreignField: "_id",
                 as: "tournament",
               },
@@ -134,7 +154,30 @@ const entryResolvers = {
             },
             {
               $addFields: {
+                referenceNumber: {
+                  $concat: ["$entryNumber", "_", "$entryKey"],
+                },
+                eventName: "$event.name",
                 tournamentName: "$tournament.name",
+                playerList: {
+                  player1Name: {
+                    $concat: [
+                      "$player1Entry.firstName",
+                      " ",
+                      "$player1Entry.lastName",
+                    ],
+                  },
+                  player2Name: {
+                    $concat: [
+                      "$player2Entry.firstName",
+                      " ",
+                      "$player2Entry.lastName",
+                    ],
+                  },
+                },
+                currentStatus: {
+                  $arrayElemAt: ["$statuses.status", -1],
+                },
               },
             },
             { $match: matchStage },
@@ -148,13 +191,14 @@ const entryResolvers = {
             { $limit: first + 1 },
             {
               $project: {
-                name: 1,
-                gender: 1,
-                type: 1,
-                location: 1,
-                tournamentName: "$tournament.name",
-                isDissolved: 1,
-                isActive: 1,
+                entryNumber: 1,
+                eventName: 1,
+                tournamentName: 1,
+                playerList: 1,
+                club: 1,
+                isInSoftware: 1,
+                isEarlyBird: 1,
+                currentStatus: 1,
               },
             },
           ]
@@ -195,6 +239,62 @@ const entryResolvers = {
         }
       }
     ),
+    entryEventAmount: compose(
+      validateAuth({
+        requireSignIn: false,
+      })
+    )(async (_: any, args: { referenceNumber: string }) => {
+      try {
+        let checkDate = undefined // date to check early bird against
+        const [entryNumber, entryKey] = args.referenceNumber.split("_")
+        const entry = await Entry.findOne({ entryNumber, entryKey }).populate(
+          "event"
+        )
+        if (!entry)
+          throw new GraphQLError("Entry not found", {
+            extensions: { code: "NOT_FOUND" },
+          })
+        const tournament = await Tournament.findById(entry.event.tournament)
+        if (!tournament)
+          throw new GraphQLError("Tournament not found", {
+            extensions: { code: "NOT_FOUND" },
+          })
+
+        const levelVerification = entry.statuses.find(
+          (s) => s.status === "LEVEL_VERIFIED"
+        )
+        if (levelVerification)
+          checkDate = addDays(endOfDay(levelVerification.date), 3) // 3 days after level verified date, still early bird
+
+        const now = new Date()
+        const { earlyBirdRegistrationEnd } = tournament.dates
+        // Check if the entry is within the early bird registration period
+        const isEarlyBird =
+          (now <=
+            // If check date is not undefined and is later than early bird end date, use check date
+            (!!(checkDate != undefined && checkDate > earlyBirdRegistrationEnd!)
+              ? checkDate
+              : earlyBirdRegistrationEnd!) ||
+            entry.isEarlyBird) &&
+          tournament.settings.hasEarlyBird
+
+        const eventAmount =
+          (entry.event?.type === "DOUBLES" ? 2 : 1) *
+          parseInt(
+            String(
+              // Get early bird price if applicable
+              isEarlyBird
+                ? entry.event.earlyBirdPricePerPlayer || 0
+                : entry.event.pricePerPlayer || 0
+            )
+          )
+
+        return eventAmount
+      } catch (error) {
+        console.error(error)
+        throw error
+      }
+    }),
   },
   Mutation: {
     registerEntry: compose(
@@ -270,22 +370,22 @@ const entryResolvers = {
             extensions: { code: "NOT_FOUND" },
           })
 
-        // // Email user and admin about new entry 1
-        // await transporter.sendMail({
-        //   from: `"${tournament.name}" <${process.env.SMTP_USER}>`,
-        //   to: [entry.player1Entry.email, entry.player2Entry?.email]
-        //     .filter(Boolean)
-        //     .join(", "),
-        //   cc: [process.env.SMTP_USER, "development@c-one.ph"].join(", "),
-        //   subject: `${tournament.name} | Registration Under Review`,
-        //   html: await render(
-        //     createElement(RegistrationConfirmationEmail, {
-        //       entry,
-        //       event,
-        //       tournament,
-        //     })
-        //   ),
-        // })
+        // Email user and admin about new entry 1
+        await transporter.sendMail({
+          from: `"${tournament.name}" <${process.env.SMTP_USER}>`,
+          to: [entry.player1Entry.email, entry.player2Entry?.email]
+            .filter(Boolean)
+            .join(", "),
+          cc: [process.env.SMTP_USER, "development@c-one.ph"].join(", "),
+          subject: `${tournament.name} | Registration Under Review`,
+          html: await render(
+            createElement(RegistrationConfirmationEmail, {
+              entry,
+              event,
+              tournament,
+            })
+          ),
+        })
 
         // Notify via subscription
         pubsub.publish(SUB_TRIGGER, { entryChanged: { type: "CREATE", entry } })
@@ -417,7 +517,6 @@ const entryResolvers = {
             },
             {} as Record<string, any>
           )
-          console.log("Test")
           player2.set({ ...migrationPlayer2Data })
           await player2.save()
         }

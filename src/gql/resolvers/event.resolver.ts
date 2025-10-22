@@ -173,7 +173,7 @@ export default {
             edges,
             pageInfo: {
               endCursor: edges.length
-                ? edges[edges.length - 1]?.cursor ?? null
+                ? (edges[edges.length - 1]?.cursor ?? null)
                 : null,
               hasNextPage: data.length > first,
             },

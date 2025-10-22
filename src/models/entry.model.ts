@@ -142,19 +142,19 @@ const entrySchema = new Schema<IEntry>(
 )
 
 entrySchema.pre("save", async function (next) {
+  const event = await Event.findById(this.event)
+  if (!event) {
+    throw new Error("Event not found")
+  }
+
+  const tournament = await Tournament.findById(event.tournament)
+  if (!tournament) {
+    throw new Error("Tournament not found")
+  }
+
   // Generate entryNumber and entryKey if not present
   if (!this.entryNumber && !this.entryKey) {
     try {
-      const event = await Event.findById(this.event)
-      if (!event) {
-        throw new Error("Event not found")
-      }
-
-      const tournament = await Tournament.findById(event.tournament)
-      if (!tournament) {
-        throw new Error("Tournament not found")
-      }
-
       const entryCount = await Entry.countDocuments({
         entryNumber: { $regex: tournament.settings.ticket, $options: "i" },
       })
@@ -176,6 +176,12 @@ entrySchema.pre("save", async function (next) {
     } catch (error) {
       throw error
     }
+  }
+
+  // Auto check for early bird
+  if (tournament.settings.hasEarlyBird) {
+    const now = new Date()
+    this.isEarlyBird = now <= tournament.dates.earlyBirdRegistrationEnd!
   }
 
   next()
