@@ -4,7 +4,7 @@ import { Document } from "mongoose"
 export enum Role {
   ADMIN = "ADMIN",
   ORGANIZER = "ORGANIZER",
-  APPROVER = "APPROVER",
+  LEVELLER = "LEVELLER",
   SUPPORT = "SUPPORT",
   ACCOUNTING = "ACCOUNTING",
 }

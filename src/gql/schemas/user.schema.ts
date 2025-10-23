@@ -5,7 +5,7 @@ export default gql`
     ADMIN
     ORGANIZER
     USER
-    APPROVER
+    LEVELLER
     SUPPORT
     ACCOUNTING
   }

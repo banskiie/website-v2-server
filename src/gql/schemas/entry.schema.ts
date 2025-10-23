@@ -6,7 +6,6 @@ export default gql`
     ASSIGNED
     LEVEL_PENDING
     LEVEL_APPROVED
-    LEVEL_VERIFIED
     PAYMENT_PENDING
     PAYMENT_PARTIALLY_PAID
     PAYMENT_PAID
@@ -49,6 +48,7 @@ export default gql`
     isEarlyBird: Boolean!
     statuses: [EntryStatusLog!]!
     remarks: [Remark!]
+    tournament: Tournament!
   }
 
   type EntryConnection {
@@ -163,6 +163,17 @@ export default gql`
     migratePlayer2Data: migratePlayerDataInput
   }
 
+  type EventAmountDetails {
+    amount: Float!
+    deadline: DateTime!
+    isEarlyBird: Boolean!
+  }
+
+  input CancelEntryInput {
+    _id: ID!
+    reason: String!
+  }
+
   type Query {
     entry(_id: ID!): Entry!
     entries(
@@ -173,8 +184,8 @@ export default gql`
       sort: Sort
     ): EntryConnection!
     # New Queries
-    entryEventAmount(referenceNumber: String!): Float
-    entryStatus(referenceNumber: String!): [EntryStatusLog]
+    entryEventAmountDetails(referenceNumber: String!): EventAmountDetails
+    entryStatusHistory(referenceNumber: String!): [EntryStatusLog]
   }
 
   input PaymentTransactionInput {
@@ -193,6 +204,9 @@ export default gql`
     updateEntry(input: UpdateEntryInput!): Response!
     deleteEntry(_id: ID!): Response!
     # New Mutations
+    approveEntry(_id: ID!): Response!
+    rejectEntry(input: CancelEntryInput!): Response!
+    cancelEntry(input: CancelEntryInput!): Response!
     createPaymentTransaction(input: PaymentTransactionInput!): Response!
   }
 
@@ -202,6 +216,9 @@ export default gql`
     UPDATE
     DELETE
     ASSIGN
+    APPROVE
+    REJECT
+    CANCEL
   }
 
   type EntryEntry {

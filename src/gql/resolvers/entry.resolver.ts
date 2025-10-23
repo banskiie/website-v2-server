@@ -14,6 +14,7 @@ import {
   UpdateEntrySchema,
 } from "../../validators/entry.validator.js"
 import type {
+  EntryStatus,
   IAssignPlayersInput,
   IEntryInput,
 } from "../../types/entry.interface.js"
@@ -24,6 +25,10 @@ import { render } from "@react-email/components"
 import RegistrationConfirmationEmail from "../../../emails/registration-email.js"
 import { createElement } from "react"
 import Player from "../../models/player.model.js"
+import ApprovedEmail from "../../../emails/approved-email.js"
+import RejectedEmail from "../../../emails/rejected-email.js"
+import CancelledEmail from "../../../emails/cancelled-email.js"
+import CheckStatusEmail from "../../../emails/check-status-email.js"
 
 const SUB_TRIGGER = "ENTRY_CHANGED"
 
@@ -35,13 +40,126 @@ const entryResolvers = {
       })
     )(async (_: any, args: { _id: string }) => {
       try {
-        const entry = await Entry.findById(args._id)
+        const entry = await Entry.aggregate([
+          {
+            $lookup: {
+              from: "events",
+              localField: "event",
+              foreignField: "_id",
+              as: "event",
+            },
+          },
+          {
+            $unwind: {
+              path: "$event",
+              preserveNullAndEmptyArrays: true,
+            },
+          },
+          {
+            $lookup: {
+              from: "tournaments",
+              localField: "event.tournament",
+              foreignField: "_id",
+              as: "tournament",
+            },
+          },
+          {
+            $unwind: {
+              path: "$tournament",
+              preserveNullAndEmptyArrays: true,
+            },
+          },
+          {
+            $lookup: {
+              from: "players",
+              localField: "connectedPlayer1",
+              foreignField: "_id",
+              as: "connectedPlayer1",
+            },
+          },
+          {
+            $unwind: {
+              path: "$connectedPlayer1",
+              preserveNullAndEmptyArrays: true,
+            },
+          },
+          {
+            $lookup: {
+              from: "players",
+              localField: "connectedPlayer2",
+              foreignField: "_id",
+              as: "connectedPlayer2",
+            },
+          },
+          {
+            $unwind: {
+              path: "$connectedPlayer2",
+              preserveNullAndEmptyArrays: true,
+            },
+          },
+          {
+            $match: { _id: new Types.ObjectId(args._id) },
+          },
+          {
+            $lookup: {
+              from: "users",
+              localField: "statuses.by",
+              foreignField: "_id",
+              as: "statusesBy",
+            },
+          },
+          {
+            $addFields: {
+              statuses: {
+                $map: {
+                  input: "$statuses",
+                  as: "status",
+                  in: {
+                    $mergeObjects: [
+                      "$$status",
+                      {
+                        by: {
+                          $arrayElemAt: [
+                            {
+                              $filter: {
+                                input: "$statusesBy",
+                                as: "user",
+                                cond: { $eq: ["$$user._id", "$$status.by"] },
+                              },
+                            },
+                            0,
+                          ],
+                        },
+                      },
+                    ],
+                  },
+                },
+              },
+            },
+          },
+          {
+            $project: {
+              event: 1,
+              entryNumber: 1,
+              entryKey: 1,
+              player1Entry: 1,
+              player2Entry: 1,
+              connectedPlayer1: 1,
+              connectedPlayer2: 1,
+              club: 1,
+              isInSoftware: 1,
+              isEarlyBird: 1,
+              statuses: 1,
+              tournament: 1,
+            },
+          },
+        ])
 
         if (!entry)
           throw new GraphQLError("Entry not found", {
             extensions: { code: "NOT_FOUND" },
           })
-        return entry
+        return entry[0]
       } catch (error) {
         throw error
       }
@@ -239,7 +357,7 @@ const entryResolvers = {
         }
       }
     ),
-    entryEventAmount: compose(
+    entryEventAmountDetails: compose(
       validateAuth({
         requireSignIn: false,
       })
@@ -267,18 +385,19 @@ const entryResolvers = {
           checkDate = addDays(endOfDay(levelVerification.date), 3) // 3 days after level verified date, still early bird
 
         const now = new Date()
-        const { earlyBirdRegistrationEnd } = tournament.dates
+        const { earlyBirdRegistrationEnd, registrationPaymentEnd } =
+          tournament.dates
         // Check if the entry is within the early bird registration period
+        checkDate = !!(
+          checkDate != undefined && checkDate > earlyBirdRegistrationEnd!
+        )
+          ? checkDate
+          : earlyBirdRegistrationEnd!
         const isEarlyBird =
-          (now <=
-            // If check date is not undefined and is later than early bird end date, use check date
-            (!!(checkDate != undefined && checkDate > earlyBirdRegistrationEnd!)
-              ? checkDate
-              : earlyBirdRegistrationEnd!) ||
-            entry.isEarlyBird) &&
+          (now <= checkDate || entry.isEarlyBird) &&
           tournament.settings.hasEarlyBird
 
-        const eventAmount =
+        const amount =
           (entry.event?.type === "DOUBLES" ? 2 : 1) *
           parseInt(
             String(
@@ -289,9 +408,58 @@ const entryResolvers = {
             )
           )
 
-        return eventAmount
+        return {
+          amount,
+          deadline: isEarlyBird ? checkDate! : registrationPaymentEnd!,
+          isEarlyBird,
+        }
       } catch (error) {
         console.error(error)
+        throw error
+      }
+    }),
+    entryStatusHistory: compose(
+      validateAuth({
+        allowedRoles: [Role.ADMIN, Role.ORGANIZER, Role.SUPPORT],
+      })
+    )(async (_: any, args: { referenceNumber: string }) => {
+      try {
+        const [entryNumber, entryKey] = args.referenceNumber.split("_")
+        const entry = await Entry.findOne({ entryNumber, entryKey }).populate(
+          "statuses.by event"
+        )
+        if (!entry)
+          throw new GraphQLError("Entry not found", {
+            extensions: { code: "NOT_FOUND" },
+          })
+        const event = await Event.findById(entry.event._id)
+        if (!event)
+          throw new GraphQLError("Event not found", {
+            extensions: { code: "NOT_FOUND" },
+          })
+        const tournament = await Tournament.findById(event.tournament)
+        if (!tournament)
+          throw new GraphQLError("Tournament not found", {
+            extensions: { code: "NOT_FOUND" },
+          })
+        await transporter.sendMail({
+          from: `"${tournament.name}" <${process.env.SMTP_USER}>`,
+          to: [entry.player1Entry.email, entry.player2Entry?.email]
+            .filter(Boolean)
+            .join(", "),
+          cc: [process.env.SMTP_USER, "development@c-one.ph"].join(", "),
+          subject: `Check Entry Status | ${tournament.name}`,
+          html: await render(
+            createElement(CheckStatusEmail, {
+              entry,
+              event,
+              tournament,
+            })
+          ),
+        })
+
+        return entry.statuses
+      } catch (error) {
         throw error
       }
     }),
@@ -370,7 +538,7 @@ const entryResolvers = {
             extensions: { code: "NOT_FOUND" },
           })
 
-        // Email user and admin about new entry 1
+        // Email user and admin about new entry
         await transporter.sendMail({
           from: `"${tournament.name}" <${process.env.SMTP_USER}>`,
           to: [entry.player1Entry.email, entry.player2Entry?.email]
@@ -403,7 +571,7 @@ const entryResolvers = {
         allowedRoles: [Role.ADMIN, Role.ORGANIZER, Role.SUPPORT],
       }),
       validateInput(UpdateEntrySchema)
-    )(async (_: any, args: { input: IEntryInput }) => {
+    )(async (_: any, args: { input: IEntryInput }, ctx: IContext) => {
       try {
         const entry = await Entry.findByIdAndUpdate(
           args.input._id,
@@ -473,9 +641,7 @@ const entryResolvers = {
             },
             {} as Record<string, any>
           )
-          console.log("Test")
-          player1.set({ ...migrationPlayer1Data })
-          await player1.save()
+          await Player.findByIdAndUpdate(player1?._id, migrationPlayer1Data)
         }
 
         // Assign Player 2
@@ -517,14 +683,19 @@ const entryResolvers = {
             },
             {} as Record<string, any>
           )
-          player2.set({ ...migrationPlayer2Data })
-          await player2.save()
+
+          await Player.findByIdAndUpdate(player2?._id, migrationPlayer2Data)
         }
 
         entry?.set("statuses", [
           ...entry.statuses,
           {
             status: "ASSIGNED",
+            date: new Date(),
+            by: ctx.user ? ctx.user._id : null,
+          },
+          {
+            status: "LEVEL_PENDING",
             date: new Date(),
             by: ctx.user ? ctx.user._id : null,
           },
@@ -560,6 +731,213 @@ const entryResolvers = {
         throw error
       }
     }),
+    // For levellers or coaches
+    approveEntry: compose(
+      validateAuth({
+        allowedRoles: [Role.ADMIN, Role.ORGANIZER, Role.SUPPORT, Role.LEVELLER],
+      })
+    )(async (_: any, args: { _id: string }, ctx: IContext) => {
+      try {
+        const entry = await Entry.findById(args._id).populate("event")
+        if (!entry)
+          throw new GraphQLError("Entry not found", {
+            extensions: { code: "NOT_FOUND" },
+          })
+        const event = await Event.findById(entry.event._id)
+        if (!event)
+          throw new GraphQLError("Event not found", {
+            extensions: { code: "NOT_FOUND" },
+          })
+        const tournament = await Tournament.findById(event.tournament)
+        if (!tournament)
+          throw new GraphQLError("Tournament not found", {
+            extensions: { code: "NOT_FOUND" },
+          })
+
+        entry?.set("statuses", [
+          ...entry.statuses,
+          {
+            status: "LEVEL_APPROVED",
+            date: new Date(),
+            by: ctx.user ? ctx.user._id : null,
+          },
+          {
+            status: "PAYMENT_PENDING",
+            date: new Date(),
+            by: ctx.user ? ctx.user._id : null,
+          },
+        ])
+        await entry?.save()
+        pubsub.publish(SUB_TRIGGER, {
+          entryChanged: { type: "APPROVE", entry },
+        })
+
+        const entryEventAmountDetails =
+          await entryResolvers.Query.entryEventAmountDetails(
+            _,
+            {
+              referenceNumber: `${entry.entryNumber}_${entry.entryKey}`,
+            },
+            ctx
+          )
+        // Email user
+        await transporter.sendMail({
+          from: `"${tournament.name}" <${process.env.SMTP_USER}>`,
+          to: [entry.player1Entry.email, entry.player2Entry?.email]
+            .filter(Boolean)
+            .join(", "),
+          cc: [process.env.SMTP_USER, "development@c-one.ph"].join(", "),
+          subject: `Entry Approved and Ready for Payment | ${tournament.name}`,
+          html: await render(
+            createElement(ApprovedEmail, {
+              entry,
+              event,
+              tournament,
+              entryEventAmountDetails,
+            })
+          ),
+        })
+        return {
+          ok: true,
+          message: "Entry approved successfully",
+        }
+      } catch (error) {
+        throw error
+      }
+    }),
+    rejectEntry: compose(
+      validateAuth({
+        allowedRoles: [Role.ADMIN, Role.ORGANIZER, Role.SUPPORT, Role.LEVELLER],
+      })
+    )(
+      async (
+        _: any,
+        args: { input: { _id: string; reason: string } },
+        ctx: IContext
+      ) => {
+        try {
+          const entry = await Entry.findById(args.input._id).populate("event")
+          if (!entry)
+            throw new GraphQLError("Entry not found", {
+              extensions: { code: "NOT_FOUND" },
+            })
+          const event = await Event.findById(entry.event._id)
+          if (!event)
+            throw new GraphQLError("Event not found", {
+              extensions: { code: "NOT_FOUND" },
+            })
+          const tournament = await Tournament.findById(event.tournament)
+          if (!tournament)
+            throw new GraphQLError("Tournament not found", {
+              extensions: { code: "NOT_FOUND" },
+            })
+
+          entry?.set("statuses", [
+            ...entry.statuses,
+            {
+              status: "REJECTED",
+              date: new Date(),
+              by: ctx.user ? ctx.user._id : null,
+              reason: args.input.reason,
+            },
+          ])
+          await entry?.save()
+          pubsub.publish(SUB_TRIGGER, {
+            entryChanged: { type: "REJECT", entry },
+          })
+
+          // Email user
+          await transporter.sendMail({
+            from: `"${tournament.name}" <${process.env.SMTP_USER}>`,
+            to: [entry.player1Entry.email, entry.player2Entry?.email]
+              .filter(Boolean)
+              .join(", "),
+            cc: [process.env.SMTP_USER, "development@c-one.ph"].join(", "),
+            subject: `Entry Rejected | ${tournament.name}`,
+            html: await render(
+              createElement(RejectedEmail, {
+                entry,
+                event,
+                tournament,
+              })
+            ),
+          })
+
+          return {
+            ok: true,
+            message: "Entry rejected successfully",
+          }
+        } catch (error) {
+          throw error
+        }
+      }
+    ),
+    cancelEntry: compose(
+      validateAuth({
+        allowedRoles: [Role.ADMIN, Role.ORGANIZER, Role.SUPPORT, Role.LEVELLER],
+      })
+    )(
+      async (
+        _: any,
+        args: { input: { _id: string; reason: string } },
+        ctx: IContext
+      ) => {
+        try {
+          const entry = await Entry.findById(args.input._id).populate("event")
+          if (!entry)
+            throw new GraphQLError("Entry not found", {
+              extensions: { code: "NOT_FOUND" },
+            })
+          const event = await Event.findById(entry.event._id)
+          if (!event)
+            throw new GraphQLError("Event not found", {
+              extensions: { code: "NOT_FOUND" },
+            })
+          const tournament = await Tournament.findById(event.tournament)
+          if (!tournament)
+            throw new GraphQLError("Tournament not found", {
+              extensions: { code: "NOT_FOUND" },
+            })
+
+          entry?.set("statuses", [
+            ...entry.statuses,
+            {
+              status: "CANCELLED",
+              date: new Date(),
+              by: ctx.user ? ctx.user._id : null,
+              reason: args.input.reason,
+            },
+          ])
+          await entry?.save()
+          pubsub.publish(SUB_TRIGGER, {
+            entryChanged: { type: "CANCEL", entry },
+          })
+
+          // Email user
+          await transporter.sendMail({
+            from: `"${tournament.name}" <${process.env.SMTP_USER}>`,
+            to: [entry.player1Entry.email, entry.player2Entry?.email]
+              .filter(Boolean)
+              .join(", "),
+            cc: [process.env.SMTP_USER, "development@c-one.ph"].join(", "),
+            subject: `Entry Cancelled | ${tournament.name}`,
+            html: await render(
+              createElement(CancelledEmail, {
+                entry,
+                event,
+                tournament,
+              })
+            ),
+          })
+          return {
+            ok: true,
+            message: "Entry cancelled successfully",
+          }
+        } catch (error) {
+          throw error
+        }
+      }
+    ),
   },
   Subscription: {
     entryChanged: {

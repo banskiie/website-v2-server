@@ -56,23 +56,28 @@ const RegistrationConfirmationEmail = ({
             fontStyle="normal"
           />
         </Head>
-        <Body className="bg-yellow-50 p-1">
-          <Container className="bg-slate-50 p-4 max-w-[640px]">
-            <Section className="flex">
-              <Row className="w-full">
-                <Column className="text-center">
-                  <Img
-                    src="https://approachable-seaanemone.static.domains/sportscenterlogo_emailsignature_black.png"
-                    alt="C-ONE Badminton Challenge"
-                    width="300"
-                    className="block mx-auto object-contain drop-shadow-lg"
-                  />
-                </Column>
-              </Row>
-              <Hr />
-              <Heading className="text-center text-2xl font-bold text-brand">
-                Thank you for registering!
-              </Heading>
+        <Body className="bg-gray-200 p-1">
+          <Container className="bg-slate-50 max-w-[640px]">
+            <Section className="text-center bg-primary/20 p-4 w-[640px]">
+              <Img
+                src="https://approachable-seaanemone.static.domains/sportscenterlogo_emailsignature_black.png"
+                alt="C-ONE Badminton Challenge"
+                className="block w-full max-w-[280px] mx-auto object-contain"
+              />
+            </Section>
+            <Section className="p-5 gap-4 flex flex-col">
+              <Section className="text-center">
+                <Row>
+                  <span className="text-2xl font-bold mb-2">
+                    Registration Received
+                  </span>
+                </Row>
+                <Row>
+                  <span className="text-sm">
+                    Your registration is under review by our leveling committee.
+                  </span>
+                </Row>
+              </Section>
               <Text>
                 Dear Mr./Ms.{" "}
                 <strong>
@@ -93,170 +98,165 @@ const RegistrationConfirmationEmail = ({
                 ,
               </Text>
               <Text>
-                We are delighted to confirm that your registration for the{" "}
+                We are pleased to inform you that your registration for the{" "}
                 <strong>{tournament?.name || "Placeholder"}</strong> has been
-                successfully received and is now under review by our leveling
-                committee.
+                successfully{" "}
+                <span className="font-semibold">
+                  received and is currently under review by our leveling
+                  committee
+                </span>
+                .
+              </Text>
+              <Text>
+                The review process typically takes up to 5 business days. Once
+                the leveling committee has finalized their decision, you will
+                receive an email notification with further details.
               </Text>
               <Text>
                 Below are your official registration details for your reference:
               </Text>
-            </Section>
-            <Section className="bg-white p-3 border border-dashed bg-yellow-50 border-yellow-500 rounded text-sm">
-              <Row>
-                Entry Number:{" "}
-                <strong>{entry?.entryNumber || "Placeholder"}</strong>
-              </Row>
-              <Row>
-                Entry Key: <strong>{entry?.entryKey || "Placeholder"}</strong>
-              </Row>
-              <Row>
-                Tournament: <strong>{tournament?.name || "Placeholder"}</strong>
-              </Row>
-              <Row>
-                Event: <strong>{event?.name || "Placeholder"}</strong>
-              </Row>
-              <Hr />
-              <Row>
-                Club Name: <strong>{entry?.club || "Placeholder"}</strong>
-              </Row>
-              <Row>
-                <Column>
-                  Player 1:{" "}
-                  <strong>
-                    {entry?.player1Entry
-                      ? `${entry.player1Entry.lastName}, ${entry.player1Entry.firstName}`
-                      : "Placeholder"}
-                  </strong>
-                </Column>
-              </Row>
-              {tournament?.settings?.freeJersey && (
+              <Section className="bg-white p-3 border border-dashed rounded text-sm">
                 <Row>
-                  P1 Jersey Size:{" "}
-                  <strong>
-                    {" "}
-                    {entry?.player1Entry?.jerseySize || "Placeholder"}
-                  </strong>
+                  Entry Number:{" "}
+                  <strong>{entry?.entryNumber || "Placeholder"}</strong>
                 </Row>
-              )}
-              {hasPlayer2 && (
-                <>
-                  <Row>
-                    Player 2:{" "}
+                <Row>
+                  Entry Key: <strong>{entry?.entryKey || "Placeholder"}</strong>
+                </Row>
+                <Row>
+                  Tournament:{" "}
+                  <strong>{tournament?.name || "Placeholder"}</strong>
+                </Row>
+                <Row>
+                  Event: <strong>{event?.name || "Placeholder"}</strong>
+                </Row>
+                <Hr />
+                <Row>
+                  Club Name: <strong>{entry?.club || "Placeholder"}</strong>
+                </Row>
+                <Row>
+                  <Column>
+                    Player 1:{" "}
                     <strong>
-                      {entry?.player2Entry
-                        ? `${entry.player2Entry.lastName}, ${entry.player2Entry.firstName}`
+                      {entry?.player1Entry
+                        ? `${entry.player1Entry.lastName}, ${entry.player1Entry.firstName}`
                         : "Placeholder"}
                     </strong>
-                  </Row>
-                  {tournament?.settings?.freeJersey && (
-                    <Row>
-                      P2 Jersey Size:{" "}
-                      <strong>
-                        {entry?.player2Entry?.jerseySize || "Placeholder"}
-                      </strong>
-                    </Row>
-                  )}
-                </>
-              )}
-              <Hr />
-              <Row>
-                <Text className="text-center p-0 text">
-                  Reference No.<span className="text-red-600">*</span>
-                </Text>
-                <Heading className="text-2xl md:text-3xl font-black text-center text-gray-800 p-0">
-                  {entry?.entryNumber || "Placeholder"}_
-                  {entry?.entryKey || "Placeholder"}
-                </Heading>
-              </Row>
-            </Section>
-            <Section>
-              <Text className="text-left text-slate-500 text-xs">
-                Note: Please wait for an additional email regarding whether your
-                registration has been approved or rejected. This process may
-                take up to 3 business days.
-              </Text>
-              <Text className="text-left text-slate-500 text-xs ">
-                <span className="text-red-600">*</span>Additional Note: This
-                reference number will be required for payment processing,
-                document uploads, and tracking your registration status.
-              </Text>
-            </Section>
-            <Section className="bg-white p-3 border border-dashed bg-white border-gray-500 rounded text-sm">
-              <span>To check your registration status:</span>
-              <ul className="list-disc text-sm pl-5 m-0 mt-1">
-                <li>
-                  Visit our official page:{" "}
-                  <Link
-                    href="https://c-one.ph/sportscenter"
-                    className="text-link hover:underline"
-                  >
-                    C-ONE Sports Center
-                  </Link>
-                </li>
-                <li>
-                  Click on <strong>Check My Registration Status</strong>.
-                </li>
-                <li>
-                  Enter your <strong>Reference Number</strong>, as shown above.
-                </li>
-                <li>
-                  Click <strong>Submit</strong> to view your status.
-                </li>
-              </ul>
-            </Section>
-            <Section>
-              <Text>
-                Questions or need help? Contact our team. We’re committed to
-                quick support and a smooth {tournament?.name || "Placeholder"}{" "}
-                experience.
-              </Text>
-              <Text>
-                Thanks for registering for {tournament?.name || "Placeholder"}.
-                See you on the court!
-              </Text>
-            </Section>
-            <Section>
-              <Row>
-                <span className="text-sm font-medium">Best regards,</span>
-              </Row>
-              <Row>
-                <span className="text-sm font-bold">
-                  {tournament?.name || "Placeholder"} Organizing Team
-                </span>{" "}
-                🏸
-              </Row>
-            </Section>
-            <Hr />
-            <Section className="text-center">
-              <Row>
-                <span className="text-xs text-gray-500 text-center">from</span>
-              </Row>
-              <Row>
-                <Row className="w-full">
-                  <Column className="text-center">
-                    <Img
-                      src="https://approachable-seaanemone.static.domains/c_one_signature.png"
-                      alt="C-ONE Badminton Challenge"
-                      width="100"
-                      className="block mx-auto object-contain drop-shadow-lg"
-                    />
                   </Column>
                 </Row>
-              </Row>
-              <Row>
-                <span className="text-[0.65rem] text-slate-500 text-center">
-                  © C-ONE 2026 | C-ONE Sports Center | Zone 1, Kauswagan,
-                  Cagayan de Oro City, Misamis Oriental
-                </span>
-              </Row>
-              <Row>
-                <span className="text-[0.65rem] text-slate-500 text-center">
-                  Confidential: This email may contain privileged information.
-                  If you are not the intended recipient, delete it and notify
-                  us. Do not copy, share, or use its contents.
-                </span>
-              </Row>
+                {tournament?.settings?.hasFreeJersey && (
+                  <Row>
+                    P1 Jersey Size:{" "}
+                    <strong>
+                      {" "}
+                      {entry?.player1Entry?.jerseySize || "Placeholder"}
+                    </strong>
+                  </Row>
+                )}
+                {hasPlayer2 && (
+                  <>
+                    <Row>
+                      Player 2:{" "}
+                      <strong>
+                        {entry?.player2Entry
+                          ? `${entry.player2Entry.lastName}, ${entry.player2Entry.firstName}`
+                          : "Placeholder"}
+                      </strong>
+                    </Row>
+                    {tournament?.settings?.hasFreeJersey && (
+                      <Row>
+                        P2 Jersey Size:{" "}
+                        <strong>
+                          {entry?.player2Entry?.jerseySize || "Placeholder"}
+                        </strong>
+                      </Row>
+                    )}
+                  </>
+                )}
+                <Hr />
+                <Row>
+                  <Text className="text-center p-0 text">
+                    Reference No.<span className="text-red-600">*</span>
+                  </Text>
+                  <Heading className="text-2xl md:text-3xl font-black text-center text-gray-800 p-0">
+                    {entry?.entryNumber || "Placeholder"}_
+                    {entry?.entryKey || "Placeholder"}
+                  </Heading>
+                </Row>
+              </Section>
+              <Section>
+                <Text className="text-left text-slate-500 text-xs ">
+                  <span className="text-red-600">*</span> Note: This reference
+                  number will be required for payment processing, document
+                  uploads, and tracking your registration status.
+                </Text>
+              </Section>
+              <Section className="bg-white p-3 border border-dashed bg-white border-gray-500 rounded text-sm">
+                <span>To check your registration status:</span>
+                <ul className="list-disc text-sm pl-5 m-0 mt-1">
+                  <li>
+                    Visit our official page:{" "}
+                    <Link
+                      href="https://c-one.ph/sportscenter"
+                      className="text-link hover:underline"
+                    >
+                      C-ONE Sports Center
+                    </Link>
+                  </li>
+                  <li>
+                    Click on <strong>Check My Registration Status</strong>.
+                  </li>
+                  <li>
+                    Enter your <strong>Reference Number</strong>, as shown
+                    above.
+                  </li>
+                  <li>
+                    Click <strong>Submit</strong> to view your status.
+                  </li>
+                </ul>
+              </Section>
+              <Section>
+                <Text>
+                  Questions or need help? Contact our team. We’re committed to
+                  quick support and a smooth {tournament?.name || "Placeholder"}{" "}
+                  experience.
+                </Text>
+                <Text>
+                  Thanks for registering for {tournament?.name || "Placeholder"}
+                  . See you on the court!
+                </Text>
+              </Section>
+              <Section>
+                <Row>
+                  <span className="text-sm font-medium">Best regards,</span>
+                </Row>
+                <Row>
+                  <span className="text-sm font-bold">
+                    {tournament?.name || "Placeholder"} Team
+                  </span>{" "}
+                  🏸
+                </Row>
+              </Section>
+              <Hr />
+              <Section className="text-center">
+                <Img
+                  src="https://approachable-seaanemone.static.domains/c_one_signature.png"
+                  alt="C-ONE Badminton Challenge"
+                  width="100"
+                  className="block mx-auto object-contain drop-shadow-lg my-1.5"
+                />
+                <Section>
+                  <span className="text-[0.65rem] text-slate-500 text-center block">
+                    © C-ONE 2026 | C-ONE Sports Center | Zone 1, Kauswagan,
+                    Cagayan de Oro City, Misamis Oriental
+                  </span>
+                  <span className="text-[0.65rem] text-slate-500 text-center block">
+                    Confidential: This email may contain privileged information.
+                    If you are not the intended recipient, delete it and notify
+                    us. Do not copy, share, or use its contents.
+                  </span>
+                </Section>
+              </Section>
             </Section>
           </Container>
         </Body>
