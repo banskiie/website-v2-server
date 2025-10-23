@@ -110,9 +110,10 @@ const CheckStatusEmail = ({
                   {entry?.statuses.reverse().map((s, i) => (
                     <Row key={i} className={`${i > 0 ? "mt-3" : ""}`}>
                       <span
-                        className={`block capitalize font-bold ${i > 0 ? "text-slate-600" : undefined}`}
+                        className={`block capitalize ${i > 0 ? "text-slate-500" : "font-bold"}`}
                       >
-                        {s.status.split("_").join(" ").toLocaleLowerCase()}
+                        {s.status.split("_").join(" ").toLocaleLowerCase()}{" "}
+                        <span>{i == 0 ? "(Current Status)" : ""}</span>
                       </span>
                       {s.reason && (
                         <span className="block text-slate-400 text-xs italic">
