@@ -109,15 +109,17 @@ const CheckStatusEmail = ({
                 <Row className="flex gap-4">
                   {entry?.statuses.reverse().map((s, i) => (
                     <Row key={i} className={`${i > 0 ? "mt-3" : ""}`}>
-                      <span className="block capitalize font-bold">
+                      <span
+                        className={`block capitalize font-bold ${i > 0 ? "text-slate-600" : undefined}`}
+                      >
                         {s.status.split("_").join(" ").toLocaleLowerCase()}
                       </span>
                       {s.reason && (
-                        <span className="block text-slate-500 text-xs italic">
+                        <span className="block text-slate-400 text-xs italic">
                           Reason: {s.reason}
                         </span>
                       )}
-                      <span className="block text-slate-500 text-xs italic">
+                      <span className="block text-slate-400 text-xs italic">
                         {format(new Date(s.date), "MMM dd, h:mm a")}
                       </span>
                     </Row>
