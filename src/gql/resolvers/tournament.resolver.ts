@@ -16,6 +16,7 @@ import {
   CreateTournamentSchema,
   UpdateTournamentSchema,
 } from "../../validators/tournament.validator.js"
+import Event from "../../models/event.model.js"
 
 const SUB_TRIGGER = "TOURNAMENT_CHANGED"
 
@@ -172,6 +173,26 @@ export default {
           })
 
         return tournaments.map((val) => ({ label: val.name, value: val._id }))
+      } catch (error) {
+        throw error
+      }
+    }),
+    publicTournaments: compose(
+      validateAuth({
+        requireSignIn: false,
+      })
+    )(async () => {
+      try {
+        const tournaments = await Tournament.find({ isActive: true })
+        if (!tournaments)
+          throw new GraphQLError("Tournaments not found", {
+            extensions: { code: "NOT_FOUND" },
+          })
+
+        return tournaments.map(async (val) => ({
+          ...val.toObject(),
+          events: await Event.find({ tournament: val._id }),
+        }))
       } catch (error) {
         throw error
       }

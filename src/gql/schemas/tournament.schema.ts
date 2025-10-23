@@ -24,7 +24,7 @@ export default gql`
     imageURL: String
   }
 
-  type Tournament {
+  interface Tournament {
     _id: ID!
     name: String!
     settings: TournamentSettings!
@@ -118,6 +118,18 @@ export default gql`
     banks: [UpdateTournamentBanksInput]
   }
 
+  type PublicTournament implements Tournament {
+    _id: ID!
+    name: String!
+    settings: TournamentSettings!
+    dates: TournamentDates!
+    banks: [TournamentBanks!]
+    isActive: Boolean!
+    events: [Event]
+    createdAt: DateTime!
+    updatedAt: DateTime!
+  }
+
   type Query {
     tournament(_id: ID!): Tournament!
     tournaments(
@@ -128,6 +140,7 @@ export default gql`
       sort: Sort
     ): TournamentConnection!
     tournamentOptions: [Option!]!
+    publicTournaments: [PublicTournament]
   }
 
   type Mutation {
