@@ -64,7 +64,7 @@ const RejectedEmail = ({
           <Container className="bg-slate-50 max-w-[640px]">
             <Section className="text-center bg-primary/20 p-4 w-[640px]">
               <Img
-                src="https://approachable-seaanemone.static.domains/sportscenterlogo_emailsignature_black.png"
+                src="https://laundry-job-order.vercel.app/images/sportscenterlogo_emailsignature_black.png"
                 alt="C-ONE Badminton Challenge"
                 className="block w-full max-w-[280px] mx-auto object-contain"
               />
@@ -244,7 +244,7 @@ const RejectedEmail = ({
               <Hr />
               <Section className="text-center">
                 <Img
-                  src="https://approachable-seaanemone.static.domains/c_one_signature.png"
+                  src="https://laundry-job-order.vercel.app/images/c_one_signature.png"
                   alt="C-ONE Badminton Challenge"
                   width="100"
                   className="block mx-auto object-contain drop-shadow-lg my-1.5"
