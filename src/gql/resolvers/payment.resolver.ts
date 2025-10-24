@@ -120,78 +120,142 @@ const paymentResolvers = {
           }
 
           const pipeline: PipelineStage[] = [
-            // 1️⃣ Expand each entry in entryList
-            { $unwind: "$entryList" },
-
-            // 2️⃣ Lookup the actual Entry document
+            {
+              $lookup: {
+                from: "users",
+                localField: "remarks.by",
+                foreignField: "_id",
+                as: "remarksBy",
+              },
+            },
+            {
+              $addFields: {
+                remarks: {
+                  $map: {
+                    input: "$remarks",
+                    as: "remark",
+                    in: {
+                      $mergeObjects: [
+                        "$$remark",
+                        {
+                          by: {
+                            $arrayElemAt: [
+                              {
+                                $filter: {
+                                  input: "$remarksBy",
+                                  as: "user",
+                                  cond: { $eq: ["$$user._id", "$$remark.by"] },
+                                },
+                              },
+                              0,
+                            ],
+                          },
+                        },
+                      ],
+                    },
+                  },
+                },
+              },
+            },
+            {
+              $lookup: {
+                from: "users",
+                localField: "statuses.by",
+                foreignField: "_id",
+                as: "statusesBy",
+              },
+            },
+            {
+              $addFields: {
+                statuses: {
+                  $map: {
+                    input: "$statuses",
+                    as: "status",
+                    in: {
+                      $mergeObjects: [
+                        "$$status",
+                        {
+                          by: {
+                            $arrayElemAt: [
+                              {
+                                $filter: {
+                                  input: "$statusesBy",
+                                  as: "user",
+                                  cond: { $eq: ["$$user._id", "$$status.by"] },
+                                },
+                              },
+                              0,
+                            ],
+                          },
+                        },
+                      ],
+                    },
+                  },
+                },
+              },
+            },
             {
               $lookup: {
                 from: "entries",
                 localField: "entryList.entry",
                 foreignField: "_id",
-                as: "entryDetails",
+                as: "entryID",
               },
             },
-            {
-              $unwind: {
-                path: "$entryDetails",
-                preserveNullAndEmptyArrays: true,
-              },
-            },
-
-            // 3️⃣ Add player names
             {
               $addFields: {
-                entryPlayer1: {
-                  $concat: [
-                    "$entryDetails.player1Entry.firstName",
-                    " ",
-                    "$entryDetails.player1Entry.lastName",
-                  ],
-                },
-                entryPlayer2: {
-                  $cond: {
-                    if: {
-                      $and: [
-                        { $ne: ["$entryDetails.player2Entry.lastName", ""] },
-                        { $ne: ["$entryDetails.player2Entry.lastName", null] },
+                entryList: {
+                  $map: {
+                    input: "$entryList",
+                    as: "entryItem",
+                    in: {
+                      $mergeObjects: [
+                        "$$entryItem",
+                        {
+                          entry: {
+                            $arrayElemAt: [
+                              {
+                                $filter: {
+                                  input: "$entryID",
+                                  as: "entry",
+                                  cond: {
+                                    $eq: ["$$entry._id", "$$entryItem.entry"],
+                                  },
+                                },
+                              },
+                              0,
+                            ],
+                          },
+                        },
                       ],
                     },
-                    then: {
-                      $concat: [
-                        "$entryDetails.player2Entry.firstName",
-                        " ",
-                        "$entryDetails.player2Entry.lastName",
-                      ],
-                    },
-                    else: "",
                   },
                 },
               },
             },
-
-            // 4️⃣ Group entries back per Payment
+            { $match: matchStage },
             {
-              $group: {
-                _id: "$_id",
-                paymentDate: { $first: "$paymentDate" },
-                payerName: { $first: "$payerName" },
-                referenceNumber: { $first: "$referenceNumber" },
-                amount: { $first: "$amount" },
-                method: { $first: "$method" },
-                remarks: { $first: "$remarks" },
-                entryPlayers: {
-                  $push: {
-                    entryPlayer1: "$entryPlayer1",
-                    entryPlayer2: "$entryPlayer2",
-                    isFullyPaid: "$entryList.isFullyPaid",
-                  },
-                },
+              $sort: {
+                ...(sort
+                  ? { [sort.key]: sort.order === "ASC" ? 1 : -1 }
+                  : { _id: -1 }), // Default to sorting by latest _id if no sort is provided
               },
             },
-
-            // 5️⃣ Optionally sort or paginate
-            { $sort: { paymentDate: -1 } },
+            { $limit: first + 1 },
+            {
+              $project: {
+                _id: 1,
+                payerName: 1,
+                referenceNumber: 1,
+                amount: 1,
+                method: 1,
+                statuses: 1,
+                proofOfPaymentURL: 1,
+                paymentDate: 1,
+                remarks: 1,
+                entryList: 1,
+              },
+            },
           ]
 
           // Fetch from DB

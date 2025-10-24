@@ -55,13 +55,15 @@ export default gql`
 
   type PaymentNode {
     _id: ID!
-    paymentDate: DateTime!
     payerName: String!
     referenceNumber: String
     amount: Int!
     method: PaymentMethod
-    entryPlayers: [EntryPlayerInfo!] # 👈 updated here
+    statuses: [PaymentStatusLog!]
+    proofOfPaymentURL: String!
+    paymentDate: DateTime!
     remarks: [Remark]
+    entryList: [EntryList!]
   }
 
   type PaymentEdge {
