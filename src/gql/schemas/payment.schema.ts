@@ -23,8 +23,14 @@ export default gql`
     by: User
   }
 
+  type EntryShortInfo {
+    _id: ID!
+    entryNumber: String!
+    entryKey: String!
+  }
+
   type EntryList {
-    entry: Entry!
+    entry: EntryShortInfo!
     isFullyPaid: Boolean!
   }
 
@@ -63,7 +69,7 @@ export default gql`
     proofOfPaymentURL: String!
     paymentDate: DateTime!
     remarks: [Remark]
-    entryList: [EntryList!]
+    entryList: [EntryList]
   }
 
   type PaymentEdge {

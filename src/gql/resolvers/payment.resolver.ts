@@ -13,6 +13,7 @@ import { PAYMONGO_TEST_API_KEY } from "../../conf/env.js"
 // import { CreatePaymentSchema, UpdatePaymentSchema, TransferPaymentToOtherEntrySchema } from "../../validators/payment.validator.js"
 import axios from "axios"
 import { transporter } from "../../lib/mailer.js"
+import { ObjectId } from "mongodb"
 
 const SUB_TRIGGER = "ENTRY_CHANGED"
 
@@ -67,9 +68,12 @@ const paymentResolvers = {
               { payerName: { $regex: search, $options: "i" } },
               { referenceNumber: { $regex: search, $options: "i" } },
               { method: { $regex: search, $options: "i" } },
-              { entryList: { $regex: search, $options: "i" } },
-              { remarks: { $regex: search, $options: "i" } },
-              { status: { $regex: search, $options: "i" } }, // This will now work after the $lookup stage
+              {
+                "entryList.entry.entryNumber": {
+                  $regex: search,
+                  $options: "i",
+                },
+              },
             ]
 
           // Handle filters
@@ -118,6 +122,31 @@ const paymentResolvers = {
                 : { $lt: new Types.ObjectId(id) }),
             }
           }
+          const partial = await Payment.aggregate([
+            { $match: { _id: new ObjectId("68facc17577059aaa607d555") } },
+            {
+              $lookup: {
+                from: "entries",
+                let: {
+                  entryIds: {
+                    $map: {
+                      input: "$entryList",
+                      as: "e",
+                      in: { $toObjectId: "$$e.entry" },
+                    },
+                  },
+                },
+                pipeline: [
+                  { $match: { $expr: { $in: ["$_id", "$$entryIds"] } } },
+                ],
+                as: "entryDocs",
+              },
+            },
+            // 👇 stop here for now
+            { $project: { entryList: 1, entryDocs: 1 } },
+          ])
+
+          console.log(JSON.stringify(partial, null, 2), "136")
 
           const pipeline: PipelineStage[] = [
             {
@@ -129,40 +158,19 @@ const paymentResolvers = {
               },
             },
             {
-              $addFields: {
-                remarks: {
-                  $map: {
-                    input: "$remarks",
-                    as: "remark",
-                    in: {
-                      $mergeObjects: [
-                        "$$remark",
-                        {
-                          by: {
-                            $arrayElemAt: [
-                              {
-                                $filter: {
-                                  input: "$remarksBy",
-                                  as: "user",
-                                  cond: { $eq: ["$$user._id", "$$remark.by"] },
-                                },
-                              },
-                              0,
-                            ],
-                          },
-                        },
-                      ],
-                    },
-                  },
-                },
-              },
-            },
-            {
               $lookup: {
                 from: "users",
                 localField: "statuses.by",
                 foreignField: "_id",
                 as: "statusesBy",
+              },
+            },
+            {
+              $lookup: {
+                from: "entries",
+                localField: "entryList.entry",
+                foreignField: "_id",
+                as: "entryDocs",
               },
             },
             {
@@ -192,35 +200,21 @@ const paymentResolvers = {
                     },
                   },
                 },
-              },
-            },
-            {
-              $lookup: {
-                from: "entries",
-                localField: "entryList.entry",
-                foreignField: "_id",
-                as: "entryID",
-              },
-            },
-            {
-              $addFields: {
-                entryList: {
+                remarks: {
                   $map: {
-                    input: "$entryList",
-                    as: "entryItem",
+                    input: "$remarks",
+                    as: "remark",
                     in: {
                       $mergeObjects: [
-                        "$$entryItem",
+                        "$$remark",
                         {
-                          entry: {
+                          by: {
                             $arrayElemAt: [
                               {
                                 $filter: {
-                                  input: "$entryID",
-                                  as: "entry",
-                                  cond: {
-                                    $eq: ["$$entry._id", "$$entryItem.entry"],
-                                  },
+                                  input: "$remarksBy",
+                                  as: "user",
+                                  cond: { $eq: ["$$user._id", "$$remark.by"] },
                                 },
                               },
                               0,
@@ -228,6 +222,40 @@ const paymentResolvers = {
                           },
                         },
                       ],
+                    },
+                  },
+                },
+                entryList: {
+                  $map: {
+                    input: "$entryList",
+                    as: "item",
+                    in: {
+                      isFullyPaid: "$$item.isFullyPaid",
+                      entry: {
+                        $let: {
+                          vars: {
+                            matched: {
+                              $arrayElemAt: [
+                                {
+                                  $filter: {
+                                    input: "$entryDocs",
+                                    as: "entryDoc",
+                                    cond: {
+                                      $eq: ["$$entryDoc._id", "$$item.entry"],
+                                    },
+                                  },
+                                },
+                                0,
+                              ],
+                            },
+                          },
+                          in: {
+                            _id: "$$matched._id",
+                            entryNumber: "$$matched.entryNumber",
+                            entryKey: "$$matched.entryKey",
+                          },
+                        },
+                      },
                     },
                   },
                 },
