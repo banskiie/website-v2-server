@@ -50,6 +50,7 @@ export default {
             matchStage.$or = [
               { name: { $regex: search, $options: "i" } },
               { email: { $regex: search, $options: "i" } },
+              { role: { $regex: search, $options: "i" } },
               { contactNumber: { $regex: search, $options: "i" } },
               { username: { $regex: search, $options: "i" } },
             ]
@@ -149,7 +150,7 @@ export default {
             edges,
             pageInfo: {
               endCursor: edges.length
-                ? edges[edges.length - 1]?.cursor ?? null
+                ? (edges[edges.length - 1]?.cursor ?? null)
                 : null,
               hasNextPage: data.length > first,
             },

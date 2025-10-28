@@ -17,21 +17,19 @@ import type { IUser } from "../../types/user.interface.js"
 
 export default {
   Query: {
-    me: compose(validateAuth())(
-      async (_: any, __: any, ctx: IContext) => {
-        try {
-          const user = await User.findById(ctx.user._id)
-          if (!user)
-            throw new GraphQLError("User not found", {
-              extensions: { code: "NOT_FOUND" },
-            })
+    me: compose(validateAuth())(async (_: any, __: any, ctx: IContext) => {
+      try {
+        const user = await User.findById(ctx.user._id)
+        if (!user)
+          throw new GraphQLError("User not found", {
+            extensions: { code: "NOT_FOUND" },
+          })
 
-          return user
-        } catch (error) {
-          throw error
-        }
+        return user
+      } catch (error) {
+        throw error
       }
-    ),
+    }),
   },
   Mutation: {
     signIn: compose(
@@ -186,7 +184,10 @@ export default {
       }
     }),
     refreshToken: compose(validateAuth({ requireSignIn: false }))(
-      async (_: any, params: { token: string }) => {
+      async (_: any, params: { token: string }, ctx: IContext) => {
+        const refreshToken = ctx.req.cookies.refreshToken
+        console.log(refreshToken)
+
         const decoded = jwt.decode(params.token) as JwtPayload
         if (!decoded)
           throw new GraphQLError("Invalid access token", {

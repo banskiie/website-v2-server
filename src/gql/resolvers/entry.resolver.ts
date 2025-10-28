@@ -573,17 +573,15 @@ const entryResolvers = {
       validateInput(UpdateEntrySchema)
     )(async (_: any, args: { input: IEntryInput }, ctx: IContext) => {
       try {
-        const entry = await Entry.findByIdAndUpdate(
-          args.input._id,
-          args.input,
-          {
-            new: true,
-          }
-        )
+        const entry = await Entry.findById(args.input._id)
         if (!entry)
           throw new GraphQLError("Entry not found", {
             extensions: { code: "NOT_FOUND" },
           })
+        Object.entries(args.input).forEach(([key, value]) => {
+          if (key !== "_id") (entry as any)[key] = value
+        })
+        await entry.save()
         pubsub.publish(SUB_TRIGGER, { entryChanged: { type: "UPDATE", entry } })
         return {
           ok: true,

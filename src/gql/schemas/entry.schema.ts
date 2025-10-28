@@ -134,12 +134,6 @@ export default gql`
     player2Entry: UpdatePlayerEntryInput
     isInSoftware: Boolean
     isEarlyBird: Boolean
-    connectedPlayer1: ID
-    connectedPlayer2: ID
-    isPlayer1New: Boolean!
-    isPlayer2New: Boolean
-    migratePlayer1Data: migratePlayerDataInput
-    migratePlayer2Data: migratePlayerDataInput
   }
 
   input migratePlayerDataInput {

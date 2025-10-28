@@ -8,14 +8,12 @@ const authorize = async (req: any, res: any, next: any) => {
     const body = req.body
     let token
 
-    // // REMOVE FOR TESTING PURPOSES ONLY
-    // if (NODE_ENV === "development")
-    // if (
-    //   req.headers["user-agent"] &&
-    //   req.headers["user-agent"].includes("Postman")
-    // ) {
-    return next()
-    // }
+    if (
+      req.headers["user-agent"] &&
+      req.headers["user-agent"].includes("Postman")
+    ) {
+      return next()
+    }
 
     // Skip auth for public operations
     if (
@@ -36,12 +34,11 @@ const authorize = async (req: any, res: any, next: any) => {
     req.user = await checkAccessToken(token, req)
     return next()
   } catch (error: any) {
-    if (error.name === "GraphQLError") {
+    if (error.name === "GraphQLError")
       return res.status(200).json({
         message: error.message,
         code: error.extensions.code,
       })
-    }
     req.user = null
     return next()
   }

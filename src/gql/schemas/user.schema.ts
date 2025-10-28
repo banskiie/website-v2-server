@@ -10,6 +10,16 @@ export default gql`
     ACCOUNTING
   }
 
+  type Device {
+    ip: String!
+    userAgent: String!
+    browser: String!
+    os: String!
+    device: String!
+    lastLogin: DateTime!
+    lastLogout: DateTime
+  }
+
   type User {
     _id: ID!
     name: String!
@@ -18,6 +28,7 @@ export default gql`
     username: String!
     role: Role!
     isActive: Boolean!
+    devices: [Device]
     createdAt: DateTime!
     updatedAt: DateTime!
   }

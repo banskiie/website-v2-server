@@ -19,11 +19,12 @@ const refine = async ({
 }) => {
   const isUpdate = type === "update"
 
-  // Check if even exists
+  // Check if event exists
+
   const event = await Event.findById(data.event)
     .select("type gender minAge maxAge tournament isDissolved")
     .lean()
-  if (!event)
+  if (!event && data.event)
     ctx.addIssue({
       code: "custom",
       path: ["event"],
@@ -34,7 +35,7 @@ const refine = async ({
   const eventTournament = await Tournament.findById(event?.tournament)
     .select("dates.tournamentStart")
     .lean()
-  if (!eventTournament)
+  if (!eventTournament && event?.tournament)
     ctx.addIssue({
       code: "custom",
       path: ["event"],
@@ -235,7 +236,7 @@ export const NewPlayerEntrySchema = z.object({
     .max(50, "Last name must be at most 50 characters long"),
   suffix: z
     .string()
-    .max(10, "Suffix must be at most 10 characters long")
+    .max(10, "Suffix be at most 10 characters long")
     .optional()
     .nullable(),
   gender: z.enum(Object.values(Gender)).nonoptional("Gender is required"),
@@ -292,8 +293,9 @@ export const UpdatePlayerEntrySchema = z.object({
     .nullable(),
   suffix: z
     .string()
-    .max(10, "Suffix must be at most 10 characters long")
-    .optional(),
+    .max(10, "Suffix be at most 10 characters long")
+    .optional()
+    .nullable(),
   gender: z
     .enum(Object.values(Gender))
     .nonoptional("Gender is required")
@@ -313,12 +315,11 @@ export const UpdatePlayerEntrySchema = z.object({
 
 export const UpdateEntrySchema = z
   .object({
+    _id: z.string().nonempty("Entry ID is required"),
     event: z.string().optional(),
     club: z.string().optional(),
     player1Entry: UpdatePlayerEntrySchema.optional(),
     player2Entry: UpdatePlayerEntrySchema.optional(),
-    connectedPlayer1: z.string().optional(),
-    connectedPlayer2: z.string().optional(),
     isInSoftware: z.boolean().default(false).optional(),
     isEarlyBird: z.boolean().default(false).optional(),
   })
