@@ -5,7 +5,7 @@ import { pubsub } from "../../conf/pubsub.js"
 import { fromCursor, toCursor } from "../../helpers/cursor.js"
 import { compose, validateAuth, validateInput } from "../../helpers/validate.js"
 import Tournament from "../../models/tournament.model.js"
-import type { IDataTableInput } from "../../types/shared.interface.js"
+import type { IContext, IDataTableInput } from "../../types/shared.interface.js"
 import {
   type ITournament,
   type ICreateTournamentInput,
@@ -56,6 +56,8 @@ export default {
           if (search)
             matchStage.$or = [{ name: { $regex: search, $options: "i" } }]
 
+          console.log(filter)
+
           // Handle filters
           if (filter && filter.length)
             matchStage.$and = filter.map(({ key, value, type }) => {
@@ -73,10 +75,19 @@ export default {
                   const endDate = endOfDay(date)
                   return { [key]: { $gte: startDate, $lte: endDate } }
                 case "DATE_RANGE":
-                  const [start, end] = value
-                    .split(",")
-                    .map((date) => new Date(date))
+                  const [start, end] = value.split("_").map((date, index) => {
+                    if (index === 0) return startOfDay(new Date(date)) // Start
+                    if (index === 1) return endOfDay(new Date(date))
+                  })
                   if (!start || !end) return
+                  if (key === "tournamentDates") {
+                    return {
+                      $or: [
+                        { tournamentStart: { $gte: start, $lte: end } },
+                        { tournamentEnd: { $gte: start, $lte: end } },
+                      ],
+                    }
+                  }
                   return {
                     [key]: {
                       $gte: startOfDay(start),
@@ -105,6 +116,23 @@ export default {
 
           // Aggregation Pipeline
           const pipeline: PipelineStage[] = [
+            {
+              $lookup: {
+                from: "events",
+                localField: "_id",
+                foreignField: "tournament",
+                as: "events",
+              },
+            },
+            {
+              $addFields: {
+                eventCount: { $size: "$events" },
+                hasFreeJersey: "$settings.hasFreeJersey",
+                hasEarlyBird: "$settings.hasEarlyBird",
+                tournamentStart: "$dates.tournamentStart",
+                tournamentEnd: "$dates.tournamentEnd",
+              },
+            },
             { $match: matchStage },
             {
               $sort: {
@@ -117,10 +145,11 @@ export default {
             {
               $project: {
                 name: 1,
-                hasEarlyBird: "$settings.hasEarlyBird",
-                hasFreeJersey: "$settings.hasFreeJersey",
-                tournamentStart: "$dates.tournamentStart",
-                tournamentEnd: "$dates.tournamentEnd",
+                hasEarlyBird: 1,
+                hasFreeJersey: 1,
+                tournamentStart: 1,
+                tournamentEnd: 1,
+                eventCount: 1,
                 isActive: 1,
               },
             },
@@ -137,6 +166,23 @@ export default {
 
           // Get total count (remove id and count all documents that match other criteria)
           const total = await Tournament.aggregate([
+            {
+              $lookup: {
+                from: "events",
+                localField: "_id",
+                foreignField: "tournament",
+                as: "events",
+              },
+            },
+            {
+              $addFields: {
+                eventCount: { $size: "$events" },
+                hasFreeJersey: "$settings.hasFreeJersey",
+                hasEarlyBird: "$settings.hasEarlyBird",
+                tournamentStart: "$dates.tournamentStart",
+                tournamentEnd: "$dates.tournamentEnd",
+              },
+            },
             {
               $match: (() => {
                 const { _id, ...rest } = matchStage
@@ -263,6 +309,69 @@ export default {
         throw error
       }
     }),
+    changeTournamentStatus: compose(
+      validateAuth({
+        allowedRoles: [Role.ADMIN],
+      })
+    )(async (_: any, args: { _id: string }, ctx: IContext) => {
+      try {
+        const tournament = await Tournament.findById(args._id).then(
+          (tournament) => {
+            if (!tournament)
+              throw new GraphQLError("Tournament not found", {
+                extensions: { code: "NOT_FOUND" },
+              })
+            tournament.isActive = !tournament.isActive
+            tournament.save()
+            return tournament
+          }
+        )
+        pubsub.publish(SUB_TRIGGER, {
+          tournamentChanged: { type: "UPDATE", tournament },
+        })
+        return {
+          ok: true,
+          message: `Tournament (${tournament.name}) ${tournament.isActive ? "activated" : "deactivated"} successfully.`,
+        }
+      } catch (error) {
+        throw error
+      }
+    }),
+    batchChangeTournamentStatus: compose(
+      validateAuth({
+        allowedRoles: [Role.ADMIN],
+      })
+    )(
+      async (
+        _: any,
+        args: { input: { _ids: string[]; isActive: boolean } },
+        ctx: IContext
+      ) => {
+        try {
+          // Update many tournaments' isActive status
+          const result = await Tournament.updateMany(
+            { _id: { $in: args.input._ids } },
+            { $set: { isActive: args.input.isActive } }
+          )
+
+          // Fetch updated tournaments for pubsub and response
+          const tournaments = await Tournament.find({
+            _id: { $in: args.input._ids },
+          })
+
+          pubsub.publish(SUB_TRIGGER, {
+            tournamentChanged: { type: "BATCH_UPDATE", tournaments },
+          })
+
+          return {
+            ok: true,
+            message: `Tournaments (${tournaments.map((u) => u.name).join(", ")}) ${args.input.isActive ? "activated" : "deactivated"} successfully.`,
+          }
+        } catch (error) {
+          throw error
+        }
+      }
+    ),
     deleteTournament: compose(
       validateAuth({
         allowedRoles: [Role.ADMIN],

@@ -5,7 +5,7 @@ import { pubsub } from "../../conf/pubsub.js"
 import { fromCursor, toCursor } from "../../helpers/cursor.js"
 import { compose, validateAuth, validateInput } from "../../helpers/validate.js"
 import User from "../../models/user.model.js"
-import type { IDataTableInput } from "../../types/shared.interface.js"
+import type { IContext, IDataTableInput } from "../../types/shared.interface.js"
 import { Role, type IUserInput } from "../../types/user.interface.js"
 import {
   CreateUserSchema,
@@ -186,7 +186,7 @@ export default {
         pubsub.publish(SUB_TRIGGER, { userChanged: { type: "CREATE", user } })
         return {
           ok: true,
-          message: "User created successfully",
+          message: `New user (${user.name}) created successfully.`,
         }
       } catch (error) {
         throw error
@@ -209,12 +209,80 @@ export default {
         pubsub.publish(SUB_TRIGGER, { userChanged: { type: "UPDATE", user } })
         return {
           ok: true,
-          message: "User updated successfully",
+          message: `User (${user.name}) updated successfully.`,
         }
       } catch (error) {
         throw error
       }
     }),
+    changeUserStatus: compose(
+      validateAuth({
+        allowedRoles: [Role.ADMIN],
+      })
+    )(async (_: any, args: { _id: string }, ctx: IContext) => {
+      try {
+        const user = await User.findById(args._id).then((user) => {
+          if (!user)
+            throw new GraphQLError("User not found", {
+              extensions: { code: "NOT_FOUND" },
+            })
+          user.isActive = !user.isActive
+          user.save()
+          return user
+        })
+        if (ctx.user?._id.toString() === args._id) {
+          throw new GraphQLError("You cannot change your own account status.", {
+            extensions: { code: "FORBIDDEN" },
+          })
+        }
+        pubsub.publish(SUB_TRIGGER, { userChanged: { type: "UPDATE", user } })
+        return {
+          ok: true,
+          message: `User (${user.name}) account ${user.isActive ? "activated" : "deactivated"} successfully.`,
+        }
+      } catch (error) {
+        throw error
+      }
+    }),
+    batchChangeUserStatus: compose(
+      validateAuth({
+        allowedRoles: [Role.ADMIN],
+      })
+    )(
+      async (
+        _: any,
+        args: { input: { _ids: string[]; isActive: boolean } },
+        ctx: IContext
+      ) => {
+        try {
+          // Prevent changing own account status in batch
+          // Filter out own user id from the list
+          const filteredIds = args.input._ids.filter(
+            (id) => id !== ctx.user?._id.toString()
+          )
+
+          // Update many users' isActive status
+          const result = await User.updateMany(
+            { _id: { $in: filteredIds } },
+            { $set: { isActive: args.input.isActive } }
+          )
+
+          // Fetch updated users for pubsub and response
+          const users = await User.find({ _id: { $in: filteredIds } })
+
+          pubsub.publish(SUB_TRIGGER, {
+            userChanged: { type: "BATCH_UPDATE", users },
+          })
+
+          return {
+            ok: true,
+            message: `Users (${users.map((u) => u.name).join(", ")}) account(s) ${args.input.isActive ? "activated" : "deactivated"} successfully.`,
+          }
+        } catch (error) {
+          throw error
+        }
+      }
+    ),
     deleteUser: compose(
       validateAuth({
         allowedRoles: [Role.ADMIN],

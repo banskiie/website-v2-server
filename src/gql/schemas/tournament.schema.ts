@@ -49,6 +49,7 @@ export default gql`
     hasFreeJersey: Boolean!
     tournamentStart: DateTime!
     tournamentEnd: DateTime!
+    eventCount: Int!
     isActive: Boolean!
   }
 
@@ -130,6 +131,11 @@ export default gql`
     updatedAt: DateTime!
   }
 
+  input BatchChangeTournamentStatusInput {
+    _ids: [ID!]!
+    isActive: Boolean!
+  }
+
   type Query {
     tournament(_id: ID!): Tournament!
     tournaments(
@@ -146,6 +152,10 @@ export default gql`
   type Mutation {
     createTournament(input: CreateTournamentInput!): Response!
     updateTournament(input: UpdateTournamentInput!): Response!
+    changeTournamentStatus(_id: ID!): Response!
+    batchChangeTournamentStatus(
+      input: BatchChangeTournamentStatusInput!
+    ): Response!
     deleteTournament(_id: ID!): Response!
   }
 
@@ -153,11 +163,13 @@ export default gql`
     CREATE
     UPDATE
     DELETE
+    BATCH_UPDATE
   }
 
   type TournamentEvent {
     type: TournamentEventType!
-    tournament: Tournament!
+    tournament: TournamentNode
+    tournaments: [TournamentNode]
   }
 
   type Subscription {

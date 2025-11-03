@@ -71,6 +71,11 @@ export default gql`
     role: Role
   }
 
+  input BatchChangeUserStatusInput {
+    _ids: [ID!]!
+    isActive: Boolean!
+  }
+
   type Query {
     user(_id: ID!): User!
     users(
@@ -86,6 +91,8 @@ export default gql`
   type Mutation {
     createUser(input: CreateUserInput!): Response!
     updateUser(input: UpdateUserInput!): Response!
+    changeUserStatus(_id: ID!): Response!
+    batchChangeUserStatus(input: BatchChangeUserStatusInput!): Response!
     deleteUser(_id: ID!): Response!
   }
 
@@ -93,11 +100,13 @@ export default gql`
     CREATE
     UPDATE
     DELETE
+    BATCH_UPDATE
   }
 
   type UserEvent {
     type: UserEventType!
-    user: User!
+    user: UserNode
+    users: [UserNode]
   }
 
   type Subscription {

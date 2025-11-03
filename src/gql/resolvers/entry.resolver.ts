@@ -496,7 +496,6 @@ const entryResolvers = {
           message: "Entry registered successfully",
         }
       } catch (error) {
-        console.log(error)
         throw error
       }
     }),

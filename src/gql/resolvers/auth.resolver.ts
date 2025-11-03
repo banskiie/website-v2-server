@@ -50,7 +50,17 @@ export default {
             username: args.username,
           })
           if (!user) {
-            throw new GraphQLError("User not found", {
+            throw new GraphQLError("User not found.", {
+              extensions: { code: "NOT_FOUND" },
+            })
+          }
+
+          const inactiveUser = await User.findOne({
+            username: args.username,
+            isActive: false,
+          })
+          if (inactiveUser) {
+            throw new GraphQLError("User is inactive.", {
               extensions: { code: "NOT_FOUND" },
             })
           }
@@ -186,7 +196,6 @@ export default {
     refreshToken: compose(validateAuth({ requireSignIn: false }))(
       async (_: any, params: { token: string }, ctx: IContext) => {
         const refreshToken = ctx.req.cookies.refreshToken
-        console.log(refreshToken)
 
         const decoded = jwt.decode(params.token) as JwtPayload
         if (!decoded)
