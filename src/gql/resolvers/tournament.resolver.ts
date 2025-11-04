@@ -55,9 +55,6 @@ export default {
           // Handle global search
           if (search)
             matchStage.$or = [{ name: { $regex: search, $options: "i" } }]
-
-          console.log(filter)
-
           // Handle filters
           if (filter && filter.length)
             matchStage.$and = filter.map(({ key, value, type }) => {
