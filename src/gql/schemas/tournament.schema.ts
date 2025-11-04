@@ -24,13 +24,14 @@ export default gql`
     imageURL: String
   }
 
-  interface Tournament {
+  type Tournament {
     _id: ID!
     name: String!
     settings: TournamentSettings!
     dates: TournamentDates!
     banks: [TournamentBanks!]
     isActive: Boolean!
+    events: [Event]
     createdAt: DateTime!
     updatedAt: DateTime!
   }
@@ -119,7 +120,7 @@ export default gql`
     banks: [UpdateTournamentBanksInput]
   }
 
-  type PublicTournament implements Tournament {
+  type PublicTournament {
     _id: ID!
     name: String!
     settings: TournamentSettings!

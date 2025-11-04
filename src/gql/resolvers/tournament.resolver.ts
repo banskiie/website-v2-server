@@ -35,7 +35,10 @@ export default {
             extensions: { code: "NOT_FOUND" },
           })
 
-        return tournament
+        return {
+          ...tournament.toObject(),
+          events: await Event.find({ tournament: tournament._id }), // Add events
+        }
       } catch (error) {
         throw error
       }
