@@ -47,7 +47,6 @@ const Event = new Schema<IEvent>(
     },
     isDissolved: { type: Boolean, default: false },
     maxEntries: { type: Number, min: 0, required: true },
-    isActive: { type: Boolean, default: true },
   },
   {
     timestamps: true,

@@ -1,6 +1,5 @@
 import { z } from "zod"
 import Tournament from "../models/tournament.model.js"
-import { startOfDay } from "date-fns"
 
 const refine = async ({
   data,
@@ -163,7 +162,7 @@ export const CreateTournamentSchema = z
             .min(2, "Name must be at least 2 character long")
             .max(50, "Name must be at most 50 character long")
             .trim(),
-          imageURL: z.string().trim().optional(),
+          imageURL: z.string().trim().optional().nullable(),
         })
       )
       .min(1, "At least one bank is required"),
@@ -230,7 +229,7 @@ export const UpdateTournamentSchema = z
             .max(50, "Name must be at most 50 character long")
             .trim()
             .optional(),
-          imageURL: z.string().trim().optional(),
+          imageURL: z.string().trim().optional().nullable(),
         })
       )
       .min(1, "At least one bank is required")

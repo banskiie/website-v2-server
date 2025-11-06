@@ -38,7 +38,6 @@ export default gql`
     minAge: Int
     tournament: Tournament!
     isDissolved: Boolean!
-    isActive: Boolean!
     createdAt: DateTime!
     updatedAt: DateTime!
   }
@@ -55,10 +54,8 @@ export default gql`
     name: String!
     gender: EventGender!
     type: EventType!
-    location: EventLocation!
     tournamentName: String!
     isDissolved: Boolean!
-    isActive: Boolean!
   }
 
   type EventEdge {
@@ -95,7 +92,11 @@ export default gql`
     tournament: ID
     maxEntries: Int
     isDissolved: Boolean
-    isActive: Boolean
+  }
+
+  input BatchChangeEventDissolveStatusInput {
+    _ids: [ID!]!
+    isDissolved: Boolean!
   }
 
   type Query {
@@ -113,6 +114,8 @@ export default gql`
   type Mutation {
     createEvent(input: CreateEventInput!): Response!
     updateEvent(input: UpdateEventInput!): Response!
+    changeEventDissolveStatus(_id: ID!): Response!
+    batchChangeEventDissolveStatus(input: BatchChangeEventDissolveStatusInput!): Response!
     deleteEvent(_id: ID!): Response!
   }
 
@@ -120,11 +123,13 @@ export default gql`
     CREATE
     UPDATE
     DELETE
+    BATCH_UPDATE
   }
 
   type EventEvent {
     type: EventEventType!
-    event: Event!
+    event: EventNode
+    events: [EventNode]
   }
 
   type Subscription {

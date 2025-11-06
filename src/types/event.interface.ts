@@ -39,7 +39,6 @@ export interface IEvent extends Document {
   minAge?: number
   tournament: ITournament
   isDissolved: boolean
-  isActive: boolean
 }
 
 export interface IEventInput extends Request {
@@ -56,5 +55,4 @@ export interface IEventInput extends Request {
   tournament: ObjectId
   isDissolved: boolean
   maxEntries: number
-  isActive: boolean
 }

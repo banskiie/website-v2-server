@@ -137,6 +137,12 @@ export default gql`
     isActive: Boolean!
   }
 
+  type TournamentOption {
+    label: String!
+    value: ID!
+    hasEarlyBird: Boolean!
+  }
+
   type Query {
     tournament(_id: ID!): Tournament!
     tournaments(
@@ -146,7 +152,7 @@ export default gql`
       filter: [Filter]
       sort: Sort
     ): TournamentConnection!
-    tournamentOptions: [Option!]!
+    tournamentOptions: [TournamentOption!]!
     publicTournaments: [PublicTournament]
   }
 

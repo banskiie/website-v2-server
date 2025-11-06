@@ -5,15 +5,28 @@ import { pubsub } from "../../conf/pubsub.js"
 import { fromCursor, toCursor } from "../../helpers/cursor.js"
 import { compose, validateAuth, validateInput } from "../../helpers/validate.js"
 import Event from "../../models/event.model.js"
-import type { IDataTableInput } from "../../types/shared.interface.js"
+import type { IContext, IDataTableInput } from "../../types/shared.interface.js"
 import { Role } from "../../types/user.interface.js"
 import {
   CreateEventSchema,
   UpdateEventSchema,
 } from "../../validators/event.validator.js"
-import type { IEventInput } from "../../types/event.interface.js"
+import type { IEvent, IEventInput } from "../../types/event.interface.js"
+import Tournament from "../../models/tournament.model.js"
 
 const SUB_TRIGGER = "EVENT_CHANGED"
+
+const generateEventNode = async (event: IEvent) => ({
+  _id: event._id,
+  name: event.name,
+  gender: event.gender,
+  type: event.type,
+  location: event.location,
+  tournamentName: await Tournament.findById(event.tournament).then(
+    (tournament) => tournament?.name
+  ),
+  isDissolved: event.isDissolved,
+})
 
 export default {
   Query: {
@@ -23,7 +36,7 @@ export default {
       })
     )(async (_: any, args: { _id: string }) => {
       try {
-        const event = await Event.findById(args._id)
+        const event = await Event.findById(args._id).populate("tournament")
 
         if (!event)
           throw new GraphQLError("Event not found", {
@@ -206,7 +219,12 @@ export default {
     )(async (_: any, args: { input: IEventInput }) => {
       try {
         const event = await Event.create(args.input)
-        pubsub.publish(SUB_TRIGGER, { eventChanged: { type: "CREATE", event } })
+        pubsub.publish(SUB_TRIGGER, {
+          eventChanged: {
+            type: "CREATE",
+            event: await generateEventNode(event),
+          },
+        })
         return {
           ok: true,
           message: "Event created successfully",
@@ -233,7 +251,12 @@ export default {
           throw new GraphQLError("Event not found", {
             extensions: { code: "NOT_FOUND" },
           })
-        pubsub.publish(SUB_TRIGGER, { eventChanged: { type: "UPDATE", event } })
+        pubsub.publish(SUB_TRIGGER, {
+          eventChanged: {
+            type: "UPDATE",
+            event: await generateEventNode(event),
+          },
+        })
         return {
           ok: true,
           message: "Event updated successfully",
@@ -253,7 +276,12 @@ export default {
           throw new GraphQLError("Event not found", {
             extensions: { code: "NOT_FOUND" },
           })
-        pubsub.publish(SUB_TRIGGER, { eventChanged: { type: "DELETE", event } })
+        pubsub.publish(SUB_TRIGGER, {
+          eventChanged: {
+            type: "DELETE",
+            event: await generateEventNode(event),
+          },
+        })
         return {
           ok: true,
           message: "Event deleted successfully",
@@ -262,6 +290,74 @@ export default {
         throw error
       }
     }),
+    changeEventDissolveStatus: compose(
+      validateAuth({
+        allowedRoles: [Role.ADMIN],
+      })
+    )(async (_: any, args: { _id: string }, ctx: IContext) => {
+      try {
+        const event = await Event.findById(args._id).then((event) => {
+          if (!event)
+            throw new GraphQLError("Event not found", {
+              extensions: { code: "NOT_FOUND" },
+            })
+          event.isDissolved = !event.isDissolved
+          event.save()
+          return event
+        })
+        pubsub.publish(SUB_TRIGGER, {
+          eventChanged: {
+            type: "UPDATE",
+            event: await generateEventNode(event),
+          },
+        })
+        return {
+          ok: true,
+          message: `Events (${event.name}) ${event.isDissolved ? "activated" : "deactivated"} successfully.`,
+        }
+      } catch (error) {
+        throw error
+      }
+    }),
+    batchChangeEventDissolveStatus: compose(
+      validateAuth({
+        allowedRoles: [Role.ADMIN],
+      })
+    )(
+      async (
+        _: any,
+        args: { input: { _ids: string[]; isDissolved: boolean } }
+      ) => {
+        try {
+          // Update many events' isDissolved status
+          await Event.updateMany(
+            { _id: { $in: args.input._ids } },
+            { $set: { isDissolved: args.input.isDissolved } }
+          )
+
+          // Fetch updated events for pubsub and response
+          const events = await Event.find({
+            _id: { $in: args.input._ids },
+          })
+
+          pubsub.publish(SUB_TRIGGER, {
+            eventChanged: {
+              type: "BATCH_UPDATE",
+              events: events.map(
+                async (event) => await generateEventNode(event)
+              ),
+            },
+          })
+
+          return {
+            ok: true,
+            message: `Events (${events.map((u) => u.name).join(", ")}) ${args.input.isDissolved ? "dissolved" : "resolved"} successfully.`,
+          }
+        } catch (error) {
+          throw error
+        }
+      }
+    ),
   },
   Subscription: {
     eventChanged: {

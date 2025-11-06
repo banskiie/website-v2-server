@@ -20,6 +20,19 @@ import Event from "../../models/event.model.js"
 
 const SUB_TRIGGER = "TOURNAMENT_CHANGED"
 
+const generateTournamentNode = async (tournament: ITournament) => ({
+  _id: tournament._id,
+  name: tournament.name,
+  hasEarlyBird: tournament.settings.hasEarlyBird,
+  hasFreeJersey: tournament.settings.hasFreeJersey,
+  tournamentStart: tournament.dates.tournamentStart,
+  tournamentEnd: tournament.dates.tournamentEnd,
+  eventCount: await Event.countDocuments({
+    tournament: tournament._id,
+  }),
+  isActive: tournament.isActive,
+})
+
 export default {
   Query: {
     tournament: compose(
@@ -211,14 +224,18 @@ export default {
     tournamentOptions: compose(validateAuth())(async () => {
       try {
         const tournaments = await Tournament.find({ isActive: true }).select(
-          "_id name"
+          "_id name settings.hasEarlyBird"
         )
         if (!tournaments)
           throw new GraphQLError("Tournaments not found", {
             extensions: { code: "NOT_FOUND" },
           })
 
-        return tournaments.map((val) => ({ label: val.name, value: val._id }))
+        return tournaments.map((val) => ({
+          label: val.name,
+          value: val._id,
+          hasEarlyBird: val.settings.hasEarlyBird,
+        }))
       } catch (error) {
         throw error
       }
@@ -272,7 +289,10 @@ export default {
           },
         })
         pubsub.publish(SUB_TRIGGER, {
-          tournamentChanged: { type: "CREATE", tournament },
+          tournamentChanged: {
+            type: "CREATE",
+            tournament: await generateTournamentNode(tournament),
+          },
         })
         return {
           ok: true,
@@ -299,7 +319,10 @@ export default {
             extensions: { code: "NOT_FOUND" },
           })
         pubsub.publish(SUB_TRIGGER, {
-          tournamentChanged: { type: "UPDATE", tournament },
+          tournamentChanged: {
+            type: "UPDATE",
+            tournament: await generateTournamentNode(tournament),
+          },
         })
         return {
           ok: true,
@@ -327,7 +350,10 @@ export default {
           }
         )
         pubsub.publish(SUB_TRIGGER, {
-          tournamentChanged: { type: "UPDATE", tournament },
+          tournamentChanged: {
+            type: "UPDATE",
+            tournament: await generateTournamentNode(tournament),
+          },
         })
         return {
           ok: true,
@@ -344,12 +370,11 @@ export default {
     )(
       async (
         _: any,
-        args: { input: { _ids: string[]; isActive: boolean } },
-        ctx: IContext
+        args: { input: { _ids: string[]; isActive: boolean } }
       ) => {
         try {
           // Update many tournaments' isActive status
-          const result = await Tournament.updateMany(
+          await Tournament.updateMany(
             { _id: { $in: args.input._ids } },
             { $set: { isActive: args.input.isActive } }
           )
@@ -360,7 +385,12 @@ export default {
           })
 
           pubsub.publish(SUB_TRIGGER, {
-            tournamentChanged: { type: "BATCH_UPDATE", tournaments },
+            tournamentChanged: {
+              type: "BATCH_UPDATE",
+              tournaments: tournaments.map(
+                async (tournament) => await generateTournamentNode(tournament)
+              ),
+            },
           })
 
           return {
