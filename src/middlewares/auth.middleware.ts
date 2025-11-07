@@ -1,7 +1,7 @@
 import { NODE_ENV } from "../conf/env.js"
 import { checkAccessToken } from "../helpers/token.js"
 
-const PUBLIC_OPERATIONS = ["SignIn", "RefreshToken"]
+const PUBLIC_OPERATIONS = ["SignIn", "RefreshToken", "PublicTournaments"]
 
 const authorize = async (req: any, res: any, next: any) => {
   try {
