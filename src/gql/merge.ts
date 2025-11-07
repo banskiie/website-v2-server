@@ -10,6 +10,7 @@ import playerSchema from "./schemas/player.schema.js"
 import sharedSchema from "./schemas/shared.schema.js"
 import tournamentSchema from "./schemas/tournament.schema.js"
 import userSchema from "./schemas/user.schema.js"
+import ticketSchema from "./schemas/ticket.schema.js"
 
 // Resolvers
 import authResolver from "./resolvers/auth.resolver.js"
@@ -20,6 +21,7 @@ import paymentResolver from "./resolvers/payment.resolver.js"
 import playerResolver from "./resolvers/player.resolver.js"
 import tournamentResolver from "./resolvers/tournament.resolver.js"
 import userResolver from "./resolvers/user.resolver.js"
+import ticketResolver from "./resolvers/ticket.resolver.js"
 
 const resolvers = mergeResolvers([
   authResolver,
@@ -30,6 +32,7 @@ const resolvers = mergeResolvers([
   jerseyResolver,
   entryResolver,
   paymentResolver,
+  ticketResolver,
 ])
 
 const typeDefs = mergeTypeDefs([
@@ -42,6 +45,7 @@ const typeDefs = mergeTypeDefs([
   jerseySchema,
   entrySchema,
   paymentSchema,
+  ticketSchema,
 ])
 
 export { resolvers, typeDefs }
