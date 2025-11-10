@@ -219,6 +219,7 @@ export default {
         return {
           ok: true,
           message: "OTP has been verified. You can now access the help chat.",
+          ticket,
         }
       } catch (error) {
         throw error

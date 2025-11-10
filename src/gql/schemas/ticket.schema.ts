@@ -48,10 +48,16 @@ export default gql`
     ticket(_id: ID!, first: Int!): Ticket!
   }
 
+  type VerifyResponse {
+    ok: Boolean!
+    message: String!
+    ticket: Ticket!
+  }
+
   type Mutation {
-    addTicketUserName(_id: ID!, string: String!): Response!
+    addTicketUserName(email: String!, name: String!): Response!
     sendOTP(email: String!): Response!
-    verifyOTP(email: String!, code: String!): Response!
+    verifyOTP(email: String!, code: String!): VerifyResponse!
     sendUserMessage(email: String!, message: String!): Response!
     sendAgentMessage(_id: ID!, agentId: ID!, message: String!): Response!
   }
