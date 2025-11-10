@@ -83,7 +83,6 @@ export default {
         ]
 
         const result = await Ticket.aggregate(pipeline)
-        if (result.length > 0) console.log(result[0])
 
         return {
           ...result[0],
@@ -231,17 +230,24 @@ export default {
       })
     )(async (_: any, args: { email: string; message: string }) => {
       try {
-        const ticket = await Ticket.findOne({ email: args.email })
-        if (!ticket)
-          throw new GraphQLError("Ticket not found.", {
-            extensions: { code: "TICKET_NOT_FOUND" },
-          })
-
         const newMessage = {
           sender: TicketSender.USER,
           message: args.message,
           timestamp: new Date(),
         }
+
+        const ticket = await Ticket.findOneAndUpdate(
+          { email: args.email },
+          {
+            hasNewMessage: true,
+            lastSentAt: newMessage.timestamp,
+          },
+          { new: true }
+        )
+        if (!ticket)
+          throw new GraphQLError("Ticket not found.", {
+            extensions: { code: "TICKET_NOT_FOUND" },
+          })
 
         ticket.conversation.push(newMessage)
         await ticket.save()
@@ -272,7 +278,14 @@ export default {
         ctx: IContext
       ) => {
         try {
-          const ticket = await Ticket.findById(args._id)
+          const ticket = await Ticket.findByIdAndUpdate(
+            args._id,
+            {
+              hasNewMessage: false,
+              lastSentAt: new Date(),
+            },
+            { new: true }
+          )
           if (!ticket)
             throw new GraphQLError("Ticket not found.", {
               extensions: { code: "TICKET_NOT_FOUND" },

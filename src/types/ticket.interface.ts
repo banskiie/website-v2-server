@@ -27,6 +27,8 @@ export interface ITicket extends Document {
   otps: OTP[]
   assignedTo?: IUser
   conversation: ITicketConversation[]
+  hasNewMessage?: boolean
+  lastSentAt?: Date
 }
 
 export interface ITicketInput extends Request {

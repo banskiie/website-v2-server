@@ -20,6 +20,8 @@ export default gql`
     assignedTo: User
     conversation: [TicketConversation!]!
     total: Int
+    hasNewMessage: Boolean
+    lastSentAt: String
   }
 
   type TicketConnection {

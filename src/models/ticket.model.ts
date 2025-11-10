@@ -27,6 +27,8 @@ const Ticket = new Schema<ITicket>(
     otps: [OTP],
     assignedTo: { type: Schema.Types.ObjectId, ref: "User", required: false },
     conversation: [Conversation],
+    lastSentAt: { type: Date, required: false },
+    hasNewMessage: { type: Boolean, required: false, default: false },
   },
   { timestamps: true }
 )
