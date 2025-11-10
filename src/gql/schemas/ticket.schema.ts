@@ -56,7 +56,7 @@ export default gql`
 
   type LatestMessage {
     sender: TicketSender!
-    senderName: String
+    agent: User
     message: String!
     timestamp: String!
   }

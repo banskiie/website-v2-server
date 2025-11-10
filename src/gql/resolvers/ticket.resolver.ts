@@ -164,7 +164,7 @@ export default {
         pubsub.publish(SUB_TRIGGER, {
           newMessage: {
             ticketId: ticket._id,
-            latestMessage: { ...newMessage, senderName: ticket?.name },
+            latestMessage: newMessage,
           },
         })
 
@@ -210,7 +210,7 @@ export default {
               ticketId: ticket._id,
               latestMessage: {
                 ...newMessage,
-                senderName: agent?.name,
+                agent,
               },
             },
           })

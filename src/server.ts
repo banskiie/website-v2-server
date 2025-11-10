@@ -27,7 +27,7 @@ async function startServer() {
   app.use(
     "/",
     cors<cors.CorsRequest>({
-      origin: CLIENT_URL,
+      origin: ["http://192.168.6.56:3000", "http://192.168.6.64:3000"],
       credentials: true,
     }),
     express.json(),
