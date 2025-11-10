@@ -12,6 +12,7 @@ import type { IContext } from "../../types/shared.interface.js"
 import { pubsub } from "../../conf/pubsub.js"
 import { withFilter } from "graphql-subscriptions"
 import User from "../../models/user.model.js"
+import { Types, type PipelineStage } from "mongoose"
 
 const SUB_TRIGGER = "NEW_MESSAGE"
 
@@ -21,16 +22,72 @@ export default {
       validateAuth({
         requireSignIn: false,
       })
-    )(async (_: any, args: { _id: string }) => {
+    )(async (_: any, { _id, first = 10 }: { _id: string; first?: number }) => {
       try {
-        const ticket = await Ticket.findById(args._id)
-          .populate("assignedTo")
-          .populate("conversation.agent")
-        if (!ticket)
-          throw new GraphQLError("Ticket not found.", {
-            extensions: { code: "TICKET_NOT_FOUND" },
-          })
-        return ticket
+        // Only paginate the conversation array inside the ticket
+        // Get total conversation count first
+        const total = await Ticket.aggregate([
+          { $match: { _id: new Types.ObjectId(_id) } },
+          { $project: { total: { $size: "$conversation" } } },
+        ]).then((res) => res[0]?.total ?? 0)
+
+        const pipeline: PipelineStage[] = [
+          { $match: { _id: new Types.ObjectId(_id) } },
+          {
+            $project: {
+              email: 1,
+              name: 1,
+              conversation: {
+                $slice: [
+                  {
+                    $reverseArray: "$conversation",
+                  },
+                  0,
+                  first,
+                ],
+              },
+              createdAt: 1,
+              updatedAt: 1,
+            },
+          },
+          {
+            $unwind: {
+              path: "$conversation",
+              preserveNullAndEmptyArrays: true,
+            },
+          },
+          {
+            $lookup: {
+              from: "users",
+              localField: "conversation.agent",
+              foreignField: "_id",
+              as: "agent",
+            },
+          },
+          {
+            $addFields: {
+              "conversation.agent": { $arrayElemAt: ["$agent", 0] },
+            },
+          },
+          {
+            $group: {
+              _id: "$_id",
+              email: { $first: "$email" },
+              name: { $first: "$name" },
+              createdAt: { $first: "$createdAt" },
+              updatedAt: { $first: "$updatedAt" },
+              conversation: { $push: "$conversation" },
+            },
+          },
+        ]
+
+        const result = await Ticket.aggregate(pipeline)
+        if (result.length > 0) console.log(result[0])
+
+        return {
+          ...result[0],
+          total,
+        }
       } catch (error) {
         throw error
       }

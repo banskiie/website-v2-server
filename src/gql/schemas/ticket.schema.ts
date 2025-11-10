@@ -19,6 +19,7 @@ export default gql`
     name: String
     assignedTo: User
     conversation: [TicketConversation!]!
+    total: Int
   }
 
   type TicketConnection {
@@ -44,7 +45,7 @@ export default gql`
   }
 
   type Query {
-    ticket(_id: ID!): Ticket!
+    ticket(_id: ID!, first: Int!): Ticket!
   }
 
   type Mutation {
