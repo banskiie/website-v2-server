@@ -13,6 +13,7 @@ import { pubsub } from "../../conf/pubsub.js"
 import { withFilter } from "graphql-subscriptions"
 import User from "../../models/user.model.js"
 import { Types, type PipelineStage } from "mongoose"
+import { Role } from "../../types/user.interface.js"
 
 const SUB_TRIGGER = "NEW_MESSAGE"
 
@@ -94,6 +95,29 @@ export default {
     }),
   },
   Mutation: {
+    addTicketUserName: compose(
+      validateAuth({
+        requireSignIn: false,
+      })
+    )(async (_: any, args: { _id: string; name: string }) => {
+      try {
+        const updatedTicket = await Ticket.findByIdAndUpdate(args._id, {
+          name: args.name,
+        })
+        if (!updatedTicket) {
+          throw new GraphQLError("Ticket not found.", {
+            extensions: { code: "TICKET_NOT_FOUND" },
+          })
+        }
+
+        return {
+          ok: true,
+          message: "Name has been updated.",
+        }
+      } catch (error: any) {
+        throw error
+      }
+    }),
     sendOTP: compose(
       validateAuth({
         requireSignIn: false,
@@ -235,7 +259,7 @@ export default {
     }),
     sendAgentMessage: compose(
       validateAuth({
-        requireSignIn: false,
+        allowedRoles: [Role.ADMIN, Role.SUPPORT],
       })
     )(
       async (

@@ -49,6 +49,7 @@ export default gql`
   }
 
   type Mutation {
+    addTicketUserName(_id: ID!, string: String!): Response!
     sendOTP(email: String!): Response!
     verifyOTP(email: String!, code: String!): Response!
     sendUserMessage(email: String!, message: String!): Response!
