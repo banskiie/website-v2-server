@@ -99,11 +99,14 @@ export default {
       validateAuth({
         requireSignIn: false,
       })
-    )(async (_: any, args: { _id: string; name: string }) => {
+    )(async (_: any, args: { email: string; name: string }) => {
       try {
-        const updatedTicket = await Ticket.findByIdAndUpdate(args._id, {
-          name: args.name,
-        })
+        const updatedTicket = await Ticket.findOneAndUpdate(
+          { email: args.email },
+          {
+            name: args.name,
+          }
+        )
         if (!updatedTicket) {
           throw new GraphQLError("Ticket not found.", {
             extensions: { code: "TICKET_NOT_FOUND" },
