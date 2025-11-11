@@ -1,9 +1,10 @@
-import { NODE_ENV } from "../conf/env.js"
 import { checkAccessToken } from "../helpers/token.js"
 
 const PUBLIC_OPERATIONS = [
   "SignIn",
+  "AddTicketUserName",
   "RefreshToken",
+  "NewMessage",
   "PublicTournaments",
   "VerifyOTP",
   "SendUserMessage",
@@ -11,6 +12,8 @@ const PUBLIC_OPERATIONS = [
   "FetchEventWithTournament",
   "TournamentOptions",
   "SendOTP",
+  "EntryStatusHistory",
+  "Ticket",
 ]
 
 const authorize = async (req: any, res: any, next: any) => {
@@ -21,9 +24,8 @@ const authorize = async (req: any, res: any, next: any) => {
     if (
       req.headers["user-agent"] &&
       req.headers["user-agent"].includes("Postman")
-    ) {
+    )
       return next()
-    }
 
     // Skip auth for public operations
     if (

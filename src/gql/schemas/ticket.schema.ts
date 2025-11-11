@@ -34,6 +34,9 @@ export default gql`
   type TicketNode {
     _id: ID!
     email: String!
+    name: String
+    lastSentAt: DateTime
+    hasNewMessage: Boolean
   }
 
   type TicketEdge {
@@ -47,7 +50,14 @@ export default gql`
   }
 
   type Query {
-    ticket(_id: ID!, first: Int!): Ticket!
+    ticket(_id: ID!, first: Int!, viewer: TicketSender!): Ticket!
+    tickets(
+      first: Int
+      after: String
+      search: String
+      filter: [Filter]
+      sort: Sort
+    ): TicketConnection!
   }
 
   type VerifyResponse {
@@ -76,7 +86,18 @@ export default gql`
     latestMessage: LatestMessage!
   }
 
+  enum TicketEventType {
+    CREATE
+    UPDATE
+  }
+
+  type TicketEvent {
+    type: TicketEventType!
+    ticket: TicketNode
+  }
+
   type Subscription {
     newMessage(_id: ID!): NewMessagePayload!
+    ticketUpdated: TicketEvent!
   }
 `

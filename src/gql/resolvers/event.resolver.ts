@@ -165,7 +165,6 @@ export default {
 
           const edges = data.slice(0, first).map((edge) => ({
             node: edge,
-            // Encode the cursor
             cursor: toCursor("event", edge._id.toString()),
           }))
 

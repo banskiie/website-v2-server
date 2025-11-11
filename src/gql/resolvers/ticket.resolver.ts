@@ -1,4 +1,4 @@
-import { addMinutes } from "date-fns"
+import { addMinutes, endOfDay, startOfDay } from "date-fns"
 import { GraphQLError } from "graphql"
 import { compose, validateAuth } from "../../helpers/validate.js"
 
@@ -8,14 +8,16 @@ import { createElement } from "react"
 import OTPEmail from "../../../emails/otp-email.js"
 import Ticket from "../../models/ticket.model.js"
 import { TicketSender } from "../../types/ticket.interface.js"
-import type { IContext } from "../../types/shared.interface.js"
+import type { IContext, IDataTableInput } from "../../types/shared.interface.js"
 import { pubsub } from "../../conf/pubsub.js"
 import { withFilter } from "graphql-subscriptions"
 import User from "../../models/user.model.js"
 import { Types, type PipelineStage } from "mongoose"
 import { Role } from "../../types/user.interface.js"
+import { fromCursor, toCursor } from "../../helpers/cursor.js"
 
-const SUB_TRIGGER = "NEW_MESSAGE"
+const MESSAGE_TRIGGER = "NEW_MESSAGE"
+const UPDATE_TRIGGER = "TICKET_UPDATED"
 
 export default {
   Query: {
@@ -23,75 +25,220 @@ export default {
       validateAuth({
         requireSignIn: false,
       })
-    )(async (_: any, { _id, first = 10 }: { _id: string; first?: number }) => {
-      try {
-        // Only paginate the conversation array inside the ticket
-        // Get total conversation count first
-        const total = await Ticket.aggregate([
-          { $match: { _id: new Types.ObjectId(_id) } },
-          { $project: { total: { $size: "$conversation" } } },
-        ]).then((res) => res[0]?.total ?? 0)
+    )(
+      async (
+        _: any,
+        {
+          _id,
+          first = 10,
+          viewer,
+        }: { _id: string; first?: number; viewer: "USER" | "SUPPORT" }
+      ) => {
+        try {
+          // Only paginate the conversation array inside the ticket
+          // Get total conversation count first
+          const total = await Ticket.aggregate([
+            { $match: { _id: new Types.ObjectId(_id) } },
+            { $project: { total: { $size: "$conversation" } } },
+          ]).then((res) => res[0]?.total ?? 0)
 
-        const pipeline: PipelineStage[] = [
-          { $match: { _id: new Types.ObjectId(_id) } },
-          {
-            $project: {
-              email: 1,
-              name: 1,
-              conversation: {
-                $slice: [
-                  {
-                    $reverseArray: "$conversation",
-                  },
-                  0,
-                  first,
-                ],
+          console.log(viewer)
+
+          const pipeline: PipelineStage[] = [
+            { $match: { _id: new Types.ObjectId(_id) } },
+            {
+              $project: {
+                email: 1,
+                name: 1,
+                conversation: {
+                  $slice: [
+                    {
+                      $reverseArray: "$conversation",
+                    },
+                    0,
+                    first,
+                  ],
+                },
+                createdAt: 1,
+                updatedAt: 1,
               },
-              createdAt: 1,
-              updatedAt: 1,
             },
-          },
-          {
-            $unwind: {
-              path: "$conversation",
-              preserveNullAndEmptyArrays: true,
+            {
+              $unwind: {
+                path: "$conversation",
+                preserveNullAndEmptyArrays: true,
+              },
             },
-          },
-          {
-            $lookup: {
-              from: "users",
-              localField: "conversation.agent",
-              foreignField: "_id",
-              as: "agent",
+            {
+              $lookup: {
+                from: "users",
+                localField: "conversation.agent",
+                foreignField: "_id",
+                as: "agent",
+              },
             },
-          },
-          {
-            $addFields: {
-              "conversation.agent": { $arrayElemAt: ["$agent", 0] },
+            {
+              $addFields: {
+                "conversation.agent": { $arrayElemAt: ["$agent", 0] },
+              },
             },
-          },
-          {
-            $group: {
-              _id: "$_id",
-              email: { $first: "$email" },
-              name: { $first: "$name" },
-              createdAt: { $first: "$createdAt" },
-              updatedAt: { $first: "$updatedAt" },
-              conversation: { $push: "$conversation" },
+            {
+              $group: {
+                _id: "$_id",
+                email: { $first: "$email" },
+                name: { $first: "$name" },
+                createdAt: { $first: "$createdAt" },
+                updatedAt: { $first: "$updatedAt" },
+                conversation: { $push: "$conversation" },
+              },
             },
-          },
-        ]
+          ]
 
-        const result = await Ticket.aggregate(pipeline)
+          const result = await Ticket.aggregate(pipeline)
+          const ticket = result[0]
 
-        return {
-          ...result[0],
-          total,
+          const lastSender =
+            ticket.conversation[ticket.conversation.length - 1]?.sender
+
+          if (lastSender && viewer && lastSender !== viewer) {
+            ticket.hasNewMessage = false
+            await Ticket.findByIdAndUpdate(_id, {
+              hasNewMessage: false,
+            })
+          }
+
+          return {
+            ...ticket,
+            total,
+          }
+        } catch (error) {
+          throw error
         }
-      } catch (error) {
-        throw error
       }
-    }),
+    ),
+    tickets: compose(
+      validateAuth({
+        allowedRoles: [Role.ADMIN, Role.ORGANIZER, Role.SUPPORT],
+      })
+    )(
+      async (
+        _: any,
+        { first, after, search, filter, sort }: IDataTableInput
+      ) => {
+        try {
+          const matchStage: Record<string, any> = {}
+
+          // Handle global search
+          if (search)
+            matchStage.$or = [
+              { email: { $regex: search, $options: "i" } },
+              { name: { $regex: search, $options: "i" } },
+            ]
+
+          // Handle filters
+          if (filter && filter.length)
+            matchStage.$and = filter.map(({ key, value, type }) => {
+              switch (type) {
+                case "TEXT":
+                  return { [key]: { $regex: value, $options: "i" } }
+                case "NUMBER":
+                  return { [key]: Number(value) }
+                case "NUMBER_RANGE":
+                  const [min, max] = value.split(",").map(Number)
+                  return { [key]: { $gte: min, $lte: max } }
+                case "DATE":
+                  const date = new Date(value)
+                  const startDate = startOfDay(date)
+                  const endDate = endOfDay(date)
+                  return { [key]: { $gte: startDate, $lte: endDate } }
+                case "DATE_RANGE":
+                  const [start, end] = value
+                    .split(",")
+                    .map((date) => new Date(date))
+                  if (!start || !end) return
+                  return {
+                    [key]: {
+                      $gte: startOfDay(start),
+                      $lte: endOfDay(end),
+                    },
+                  }
+                case "BOOLEAN":
+                  return { [key]: value === "true" }
+                default:
+                  return
+              }
+            })
+
+          // Handle Cursor Pagination (using _id as cursor)
+          if (after) {
+            // Decode the cursor
+            const { type, id } = fromCursor(after)
+            if (type !== "ticket") throw new Error("Invalid cursor")
+            matchStage._id = {
+              // If sort is provided, use it to determine the direction of pagination
+              ...(sort && sort?.order === "ASC"
+                ? { $gt: new Types.ObjectId(id) }
+                : { $lt: new Types.ObjectId(id) }),
+            }
+          }
+
+          // Aggregation Pipeline
+          const pipeline: PipelineStage[] = [
+            { $match: matchStage },
+            {
+              $sort: {
+                ...(sort
+                  ? { [sort.key]: sort.order === "ASC" ? 1 : -1 }
+                  : { updatedAt: -1 }), // Default to sorting by latest updatedAt if no sort is provided
+              },
+            },
+            { $limit: first + 1 },
+            {
+              $project: {
+                email: 1,
+                name: 1,
+                lastSentAt: 1,
+                hasNewMessage: 1,
+              },
+            },
+          ]
+
+          // Fetch from DB
+          let data = await Ticket.aggregate(pipeline)
+
+          const edges = data.slice(0, first).map((edge) => ({
+            node: edge,
+            // Encode the cursor
+            cursor: toCursor("ticket", edge._id.toString()),
+          }))
+
+          // Get total count (remove id and count all documents that match other criteria)
+          const total = await Ticket.aggregate([
+            {
+              $match: (() => {
+                const { _id, ...rest } = matchStage
+                return rest
+              })(),
+            },
+            { $count: "total" },
+          ]).then((res) => (res[0] ? res[0].total : 0))
+
+          return {
+            total,
+            pages: Math.ceil(total / first),
+            edges,
+            pageInfo: {
+              endCursor: edges.length
+                ? (edges[edges.length - 1]?.cursor ?? null)
+                : null,
+              hasNextPage: data.length > first,
+            },
+          }
+        } catch (error) {
+          throw error
+        }
+      }
+    ),
   },
   Mutation: {
     addTicketUserName: compose(
@@ -131,14 +278,6 @@ export default {
 
         // Add new OTP to ticket or create new ticket
         if (existingTicket) {
-          const pendingOtps = existingTicket.otps.filter(
-            (otp) => !otp.isVerified && new Date(otp.expiresAt) > new Date()
-          )
-          if (pendingOtps.length >= 1)
-            throw new GraphQLError("You have a pending OTP request.", {
-              extensions: { code: "PENDING_OTP" },
-            })
-
           existingTicket.otps.push({
             code: otp,
             expiresAt: addMinutes(new Date(), 15),
@@ -252,10 +391,16 @@ export default {
         ticket.conversation.push(newMessage)
         await ticket.save()
 
-        pubsub.publish(SUB_TRIGGER, {
+        pubsub.publish(MESSAGE_TRIGGER, {
           newMessage: {
             ticketId: ticket._id,
             latestMessage: newMessage,
+          },
+        })
+        pubsub.publish(UPDATE_TRIGGER, {
+          ticketUpdated: {
+            type: "UPDATE",
+            ticket,
           },
         })
 
@@ -281,7 +426,7 @@ export default {
           const ticket = await Ticket.findByIdAndUpdate(
             args._id,
             {
-              hasNewMessage: false,
+              hasNewMessage: true,
               lastSentAt: new Date(),
             },
             { new: true }
@@ -303,7 +448,7 @@ export default {
 
           const agent = await User.findById(args.agentId)
 
-          pubsub.publish(SUB_TRIGGER, {
+          pubsub.publish(MESSAGE_TRIGGER, {
             newMessage: {
               ticketId: ticket._id,
               latestMessage: {
@@ -312,6 +457,13 @@ export default {
               },
             },
           })
+          pubsub.publish(UPDATE_TRIGGER, {
+            ticketUpdated: {
+              type: "UPDATE",
+              ticket,
+            },
+          })
+
           return {
             ok: true,
             message: "Your message has been sent to the user.",
@@ -325,12 +477,15 @@ export default {
   Subscription: {
     newMessage: {
       subscribe: withFilter(
-        () => pubsub.asyncIterableIterator(SUB_TRIGGER),
+        () => pubsub.asyncIterableIterator(MESSAGE_TRIGGER),
         (payload, variables) => {
           return payload.newMessage.ticketId.toString() === variables._id
         }
       ),
       resolve: (payload: any) => payload.newMessage,
+    },
+    ticketUpdated: {
+      subscribe: () => pubsub.asyncIterableIterator(UPDATE_TRIGGER),
     },
   },
 }
