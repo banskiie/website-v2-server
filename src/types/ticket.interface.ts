@@ -12,6 +12,7 @@ export interface ITicketConversation {
   agent?: IUser | ObjectId
   message: string
   timestamp: Date
+  readBy: TicketSender[]
 }
 
 export interface OTP {
@@ -27,7 +28,6 @@ export interface ITicket extends Document {
   otps: OTP[]
   assignedTo?: IUser
   conversation: ITicketConversation[]
-  hasNewMessage?: boolean
   lastSentAt?: Date
 }
 

@@ -16,6 +16,7 @@ const Conversation = new Schema(
     agent: { type: Schema.Types.ObjectId, ref: "User", required: false },
     message: { type: String, required: true },
     timestamp: { type: Date, required: true, default: Date.now },
+    readBy: [{ type: String, enum: ["SUPPORT", "USER"], required: true }],
   },
   { _id: false }
 )
@@ -28,7 +29,6 @@ const Ticket = new Schema<ITicket>(
     assignedTo: { type: Schema.Types.ObjectId, ref: "User", required: false },
     conversation: [Conversation],
     lastSentAt: { type: Date, required: false },
-    hasNewMessage: { type: Boolean, required: false, default: false },
   },
   { timestamps: true }
 )

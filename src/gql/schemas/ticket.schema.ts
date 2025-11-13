@@ -7,10 +7,11 @@ export default gql`
   }
 
   type TicketConversation {
-    sender: TicketSender!
+    sender: TicketSender
     agent: User
-    message: String!
-    timestamp: String!
+    message: String
+    timestamp: String
+    readBy: [TicketSender]
   }
 
   type Ticket {
@@ -18,9 +19,8 @@ export default gql`
     email: String!
     name: String
     assignedTo: User
-    conversation: [TicketConversation!]!
+    conversation: [TicketConversation]
     total: Int
-    hasNewMessage: Boolean
     lastSentAt: String
   }
 
@@ -36,7 +36,9 @@ export default gql`
     email: String!
     name: String
     lastSentAt: DateTime
-    hasNewMessage: Boolean
+    hasNewMessages: Boolean!
+    lastMessageSent: String
+    assignedAgent: String
   }
 
   type TicketEdge {
@@ -68,6 +70,7 @@ export default gql`
 
   type Mutation {
     addTicketUserName(email: String!, name: String!): Response!
+    assignTicket(_id: ID!, agentId: ID!): Response!
     sendOTP(email: String!): Response!
     verifyOTP(email: String!, code: String!): VerifyResponse!
     sendUserMessage(email: String!, message: String!): Response!
@@ -89,6 +92,7 @@ export default gql`
   enum TicketEventType {
     CREATE
     UPDATE
+    ASSIGN
   }
 
   type TicketEvent {
