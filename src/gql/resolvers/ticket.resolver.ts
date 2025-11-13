@@ -145,6 +145,24 @@ export default {
         }
       }
     ),
+    ticketAgent: compose(
+      validateAuth({
+        allowedRoles: [Role.ADMIN, Role.ORGANIZER, Role.SUPPORT],
+      })
+    )(async (_: any, { _id }: { _id: string }) => {
+      try {
+        console.log(_id)
+        const ticket = await Ticket.findById(_id).populate("assignedTo")
+        if (!ticket) {
+          throw new GraphQLError("Ticket not found.", {
+            extensions: { code: "TICKET_NOT_FOUND" },
+          })
+        }
+        return ticket
+      } catch (error) {
+        throw error
+      }
+    }),
     tickets: compose(
       validateAuth({
         allowedRoles: [Role.ADMIN, Role.ORGANIZER, Role.SUPPORT],

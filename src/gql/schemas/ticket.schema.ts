@@ -60,6 +60,7 @@ export default gql`
       filter: [Filter]
       sort: Sort
     ): TicketConnection!
+    ticketAgent(_id: ID!): Ticket!
   }
 
   type VerifyResponse {
