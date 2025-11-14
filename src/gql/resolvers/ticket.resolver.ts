@@ -500,92 +500,102 @@ export default {
       validateAuth({
         requireSignIn: false,
       })
-    )(async (_: any, args: { email: string; message: string }) => {
-      try {
-        await Ticket.findOneAndUpdate(
-          {
-            email: args.email,
-          },
-          {
-            lastSentAt: new Date(),
-            $push: {
-              conversation: {
-                sender: TicketSender.USER,
-                message: args.message,
-                timestamp: new Date(),
-                readBy: [TicketSender.USER],
-              },
+    )(
+      async (
+        _: any,
+        args: {
+          email: string
+          message: string
+          attachment?: { type: string; url: string }
+        }
+      ) => {
+        try {
+          await Ticket.findOneAndUpdate(
+            {
+              email: args.email,
             },
-          }
-        )
+            {
+              lastSentAt: new Date(),
+              $push: {
+                conversation: {
+                  sender: TicketSender.USER,
+                  message: args.message,
+                  timestamp: new Date(),
+                  readBy: [TicketSender.USER],
+                  attachment: args.attachment || null,
+                },
+              },
+            }
+          )
 
-        // Then, update the readBy field for existing messages
-        const ticket = await Ticket.findOneAndUpdate(
-          {
-            email: args.email,
-          },
-          {
-            $addToSet: {
-              "conversation.$[msg].readBy": TicketSender.USER,
+          // Then, update the readBy field for existing messages
+          const ticket = await Ticket.findOneAndUpdate(
+            {
+              email: args.email,
             },
-          },
-          {
-            new: true,
-            arrayFilters: [
-              {
-                "msg.sender": TicketSender.SUPPORT,
-                "msg.readBy": { $ne: TicketSender.USER },
+            {
+              $addToSet: {
+                "conversation.$[msg].readBy": TicketSender.USER,
               },
-            ],
-          }
-        )
-        if (!ticket)
-          throw new GraphQLError("Ticket not found.", {
-            extensions: { code: "TICKET_NOT_FOUND" },
+            },
+            {
+              new: true,
+              arrayFilters: [
+                {
+                  "msg.sender": TicketSender.SUPPORT,
+                  "msg.readBy": { $ne: TicketSender.USER },
+                },
+              ],
+            }
+          )
+          if (!ticket)
+            throw new GraphQLError("Ticket not found.", {
+              extensions: { code: "TICKET_NOT_FOUND" },
+            })
+
+          const updatedTicket = ticket.toObject()
+          const newestMessage =
+            updatedTicket.conversation[updatedTicket.conversation.length - 1]
+
+          await pubsub.publish(MESSAGE_TRIGGER, {
+            newMessage: {
+              ticketId: ticket._id,
+              latestMessage: {
+                ...newestMessage,
+              },
+            },
+          })
+          await pubsub.publish(UPDATE_TRIGGER, {
+            ticketUpdated: {
+              type: "UPDATE",
+              ticket: {
+                ...updatedTicket,
+                lastMessageSent: newestMessage?.message,
+                assignedAgent: await User.findById(ticket.assignedTo).then(
+                  (user) => user?.name || ""
+                ),
+                hasNewMessages: !!(await Ticket.exists({
+                  _id: ticket._id,
+                  conversation: {
+                    $elemMatch: {
+                      sender: TicketSender.USER,
+                      readBy: { $ne: TicketSender.SUPPORT },
+                    },
+                  },
+                })),
+              },
+            },
           })
 
-        const updatedTicket = ticket.toObject()
-        const newestMessage =
-          updatedTicket.conversation[updatedTicket.conversation.length - 1]
-
-        await pubsub.publish(MESSAGE_TRIGGER, {
-          newMessage: {
-            ticketId: ticket._id,
-            latestMessage: {
-              ...newestMessage,
-            },
-          },
-        })
-        await pubsub.publish(UPDATE_TRIGGER, {
-          ticketUpdated: {
-            type: "UPDATE",
-            ticket: {
-              ...updatedTicket,
-              lastMessageSent: newestMessage?.message,
-              assignedAgent: await User.findById(ticket.assignedTo).then(
-                (user) => user?.name || ""
-              ),
-              hasNewMessages: !!(await Ticket.exists({
-                _id: ticket._id,
-                conversation: {
-                  $elemMatch: {
-                    sender: TicketSender.USER,
-                    readBy: { $ne: TicketSender.SUPPORT },
-                  },
-                },
-              })),
-            },
-          },
-        })
-
-        return {
-          ok: true,
-          message: "Your message has been sent to our support team.",
+          return {
+            ok: true,
+            message: "Your message has been sent to our support team.",
+          }
+        } catch (error) {
+          throw error
         }
-      } catch (error) {
-        throw error
       }
-    }),
+    ),
     sendAgentMessage: compose(
       validateAuth({
         allowedRoles: [Role.ADMIN, Role.SUPPORT],
@@ -593,7 +603,12 @@ export default {
     )(
       async (
         _: any,
-        args: { _id: string; agentId: string; message: string },
+        args: {
+          _id: string
+          agentId: string
+          message: string
+          attachment?: { type: string; url: string }
+        },
         ctx: IContext
       ) => {
         try {
@@ -607,6 +622,7 @@ export default {
                 timestamp: new Date(),
                 readBy: [TicketSender.SUPPORT],
                 agent: args.agentId,
+                attachment: args.attachment || null,
               },
             },
           })

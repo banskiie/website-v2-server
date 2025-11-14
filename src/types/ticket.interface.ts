@@ -7,10 +7,21 @@ export enum TicketSender {
   USER = "USER",
 }
 
+export enum AttachmentType {
+  IMAGE = "IMAGE",
+  VIDEO = "VIDEO",
+  FILE = "FILE",
+}
+
 export interface ITicketConversation {
   sender: TicketSender
   agent?: IUser | ObjectId
   message: string
+  attachment?: {
+    type: AttachmentType
+    url: string
+  }
+  attachmentUrl?: string
   timestamp: Date
   readBy: TicketSender[]
 }

@@ -6,10 +6,27 @@ export default gql`
     USER
   }
 
+  enum AttachmentType {
+    IMAGE
+    VIDEO
+    FILE
+  }
+
+  type Attachment {
+    type: AttachmentType
+    url: String
+  }
+
+  input AttachmentInput {
+    type: AttachmentType
+    url: String
+  }
+
   type TicketConversation {
     sender: TicketSender
     agent: User
     message: String
+    attachment: Attachment
     timestamp: String
     readBy: [TicketSender]
   }
@@ -74,8 +91,17 @@ export default gql`
     assignTicket(_id: ID!, agentId: ID!): Response!
     sendOTP(email: String!): Response!
     verifyOTP(email: String!, code: String!): VerifyResponse!
-    sendUserMessage(email: String!, message: String!): Response!
-    sendAgentMessage(_id: ID!, agentId: ID!, message: String!): Response!
+    sendUserMessage(
+      email: String!
+      message: String!
+      attachment: AttachmentInput
+    ): Response!
+    sendAgentMessage(
+      _id: ID!
+      agentId: ID!
+      message: String!
+      attachment: AttachmentInput
+    ): Response!
   }
 
   type LatestMessage {
@@ -83,6 +109,7 @@ export default gql`
     agent: User
     message: String!
     timestamp: String!
+    attachment: Attachment
   }
 
   type NewMessagePayload {
