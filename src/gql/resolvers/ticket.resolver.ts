@@ -151,7 +151,6 @@ export default {
       })
     )(async (_: any, { _id }: { _id: string }) => {
       try {
-        console.log(_id)
         const ticket = await Ticket.findById(_id).populate("assignedTo")
         if (!ticket) {
           throw new GraphQLError("Ticket not found.", {
@@ -447,6 +446,7 @@ export default {
           message: "OTP has been sent to your email.",
         }
       } catch (error) {
+        console.error(error)
         throw error
       }
     }),

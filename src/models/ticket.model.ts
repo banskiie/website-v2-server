@@ -26,12 +26,12 @@ const Attachment = new Schema(
 
 const Conversation = new Schema(
   {
-    sender: { type: String, enum: ["SUPPORT", "USER"], required: true },
+    sender: { type: String, enum: ["SUPPORT", "USER"], required: false },
     agent: { type: Schema.Types.ObjectId, ref: "User", required: false },
     attachment: Attachment,
-    message: { type: String, required: true },
-    timestamp: { type: Date, required: true, default: Date.now },
-    readBy: [{ type: String, enum: ["SUPPORT", "USER"], required: true }],
+    message: { type: String, required: false },
+    timestamp: { type: Date, required: false, default: Date.now },
+    readBy: [{ type: String, enum: ["SUPPORT", "USER"], required: false }],
   },
   { _id: false }
 )
