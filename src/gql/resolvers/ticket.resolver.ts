@@ -182,6 +182,9 @@ export default {
               {
                 lastMessageSent: { $regex: search, $options: "i" },
               },
+              {
+                assignedAgent: { $regex: search, $options: "i" },
+              },
             ]
 
           // Handle filters
@@ -255,13 +258,31 @@ export default {
                 lastMessageSent: {
                   $arrayElemAt: ["$conversation.message", -1],
                 },
+                lastMessageSentIsAttachment: {
+                  $cond: {
+                    if: {
+                      $and: [
+                        { $gt: [{ $size: "$conversation" }, 0] },
+                        {
+                          $ne: [
+                            {
+                              $arrayElemAt: ["$conversation.attachment", -1],
+                            },
+                            null,
+                          ],
+                        },
+                      ],
+                    },
+                    then: true,
+                    else: false,
+                  },
+                },
                 assignedAgent: {
                   $arrayElemAt: ["$assignedTo.name", 0],
                 },
               },
             },
             { $match: matchStage },
-
             {
               $sort: {
                 ...(sort
@@ -277,6 +298,7 @@ export default {
                 lastSentAt: 1,
                 hasNewMessages: 1,
                 lastMessageSent: 1,
+                lastMessageSentIsAttachment: 1,
                 assignedAgent: 1,
               },
             },

@@ -1,5 +1,5 @@
 import { model, Schema } from "mongoose"
-import { type ITicket, AttachmentType } from "../types/ticket.interface.js"
+import { type ITicket } from "../types/ticket.interface.js"
 
 const OTP = new Schema(
   {
@@ -12,12 +12,10 @@ const OTP = new Schema(
 
 const Attachment = new Schema(
   {
-    type: {
-      type: String,
-      enum: Object.values(AttachmentType),
-      required: false,
-    },
+    type: { type: String, required: false },
     url: { type: String, required: false },
+    name: { type: String, required: false },
+    size: { type: Number, required: false },
   },
   {
     _id: false,

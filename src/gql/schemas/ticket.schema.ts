@@ -6,20 +6,19 @@ export default gql`
     USER
   }
 
-  enum AttachmentType {
-    IMAGE
-    VIDEO
-    FILE
-  }
-
   type Attachment {
-    type: AttachmentType
+    type: String
     url: String
+    name: String
+    size: Int
   }
 
   input AttachmentInput {
-    type: AttachmentType
+    type: String
     url: String
+    name: String
+    size: Int
+    ext: String
   }
 
   type TicketConversation {
@@ -55,6 +54,7 @@ export default gql`
     lastSentAt: DateTime
     hasNewMessages: Boolean!
     lastMessageSent: String
+    lastMessageSentIsAttachment: Boolean
     assignedAgent: String
   }
 
