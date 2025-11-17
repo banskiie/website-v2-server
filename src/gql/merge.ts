@@ -11,6 +11,7 @@ import sharedSchema from "./schemas/shared.schema.js"
 import tournamentSchema from "./schemas/tournament.schema.js"
 import userSchema from "./schemas/user.schema.js"
 import ticketSchema from "./schemas/ticket.schema.js"
+import videoSchema from "./schemas/video.schema.js"
 
 // Resolvers
 import authResolver from "./resolvers/auth.resolver.js"
@@ -46,6 +47,7 @@ const typeDefs = mergeTypeDefs([
   entrySchema,
   paymentSchema,
   ticketSchema,
+  videoSchema,
 ])
 
 export { resolvers, typeDefs }
