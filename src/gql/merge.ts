@@ -23,6 +23,7 @@ import playerResolver from "./resolvers/player.resolver.js"
 import tournamentResolver from "./resolvers/tournament.resolver.js"
 import userResolver from "./resolvers/user.resolver.js"
 import ticketResolver from "./resolvers/ticket.resolver.js"
+import videoResolver from "./resolvers/video.resolver.js"
 
 const resolvers = mergeResolvers([
   authResolver,
@@ -30,6 +31,7 @@ const resolvers = mergeResolvers([
   userResolver,
   eventResolver,
   playerResolver,
+  videoResolver,
   jerseyResolver,
   entryResolver,
   paymentResolver,

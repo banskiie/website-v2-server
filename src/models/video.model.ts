@@ -1,5 +1,15 @@
 import { model, Schema } from "mongoose"
-import { type IVideo } from "../types/video.interface.js"
+import { type IComment, type IVideo } from "../types/video.interface.js"
+
+const Comment = new Schema<IComment>(
+  {
+    content: { type: String, required: true },
+    by: { type: Schema.Types.ObjectId, ref: "User", required: true },
+  },
+  {
+    _id: false,
+  }
+)
 
 const Video = new Schema<IVideo>(
   {
@@ -7,11 +17,15 @@ const Video = new Schema<IVideo>(
       type: String,
       required: true,
     },
+    youtubeUrl: { type: String, required: true },
+    youtubeId: { type: String, required: true },
     players: [{ type: Schema.Types.ObjectId, ref: "Player" }],
     dateUploaded: {
       type: Date,
       required: true,
     },
+    uploadedBy: { type: Schema.Types.ObjectId, ref: "User", required: false },
+    comments: [Comment],
   },
   { timestamps: true }
 )

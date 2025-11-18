@@ -1,11 +1,20 @@
 import { gql } from "graphql-tag"
 
 export default gql`
+  type Comment {
+    content: String!
+    by: User!
+  }
+
   type Video {
     _id: ID!
     title: String!
     players: [Player!]
+    youtubeUrl: String!
+    youtubeId: String!
     dateUploaded: DateTime!
+    uploadedBy: User
+    comments: [Comment]
     createdAt: DateTime!
     updatedAt: DateTime!
   }
@@ -20,8 +29,9 @@ export default gql`
   type VideoNode {
     _id: ID!
     title: String!
-    players: [Player!]
+    youtubeId: String!
     dateUploaded: DateTime!
+    players: [Player]
   }
 
   type VideoEdge {
@@ -29,10 +39,16 @@ export default gql`
     cursor: String!
   }
 
+  input CommentInput {
+    content: String!
+    by: ID!
+  }
+
   input UploadVideoInput {
     title: String!
     players: [ID]
-    dateUploaded: DateTime!
+    youtubeUrl: String!
+    youtubeId: String!
   }
 
   type Query {
@@ -47,7 +63,7 @@ export default gql`
   }
 
   type Mutation {
-    createVideo(input: UploadVideoInput!): Response!
+    uploadVideo(input: UploadVideoInput!): Response!
   }
 
   enum VideoEventType {
