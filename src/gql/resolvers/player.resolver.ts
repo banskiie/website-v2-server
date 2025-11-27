@@ -5,7 +5,7 @@ import { pubsub } from "../../conf/pubsub.js"
 import { fromCursor, toCursor } from "../../helpers/cursor.js"
 import { compose, validateAuth, validateInput } from "../../helpers/validate.js"
 import Player from "../../models/player.model.js"
-import type { IDataTableInput } from "../../types/shared.interface.js"
+import type { IContext, IDataTableInput } from "../../types/shared.interface.js"
 import { Role } from "../../types/user.interface.js"
 import {
   CreatePlayerSchema,
@@ -69,6 +69,7 @@ export default {
               { name: { $regex: search, $options: "i" } },
               { firstName: { $regex: search, $options: "i" } },
               { lastName: { $regex: search, $options: "i" } },
+              { gender: { $regex: search, $options: "i" } },
             ]
 
           // Handle filters
@@ -142,6 +143,7 @@ export default {
                 currentLevel: 1,
                 gender: 1,
                 birthDate: 1,
+                isActive: 1,
               },
             },
           ]
@@ -223,6 +225,7 @@ export default {
                 : null,
               gender: player.gender,
               birthDate: player.birthDate,
+              isActive: player.isActive,
             },
           },
         })
@@ -267,6 +270,7 @@ export default {
                 : null,
               gender: player.gender,
               birthDate: player.birthDate,
+              isActive: player.isActive,
             },
           },
         })
@@ -278,6 +282,108 @@ export default {
         throw error
       }
     }),
+    changePlayerStatus: compose(
+      validateAuth({
+        allowedRoles: [Role.ADMIN],
+      })
+    )(async (_: any, args: { _id: string }, ctx: IContext) => {
+      try {
+        const player = await Player.findById(args._id).then(async (player) => {
+          if (!player)
+            throw new GraphQLError("User not found", {
+              extensions: { code: "NOT_FOUND" },
+            })
+          player.isActive = !player.isActive
+          await player.save()
+          return player
+        })
+        if (ctx.user?._id.toString() === args._id) {
+          throw new GraphQLError("You cannot change your own account status.", {
+            extensions: { code: "FORBIDDEN" },
+          })
+        }
+        pubsub.publish(SUB_TRIGGER, {
+          playerChanged: {
+            type: "UPDATE",
+            player: {
+              _id: player._id,
+              name: `${player.firstName} ${player.lastName}`,
+              currentLevel: !!(
+                player?.levels &&
+                player.levels.length &&
+                player.levels[player.levels.length - 1]
+              )
+                ? player.levels[player.levels.length - 1]?.level
+                : null,
+              gender: player.gender,
+              birthDate: player.birthDate,
+              isActive: player.isActive,
+            },
+          },
+        })
+        return {
+          ok: true,
+          message: `Player (${player.firstName} ${player.lastName}) ${player.isActive ? "activated" : "deactivated"} successfully.`,
+        }
+      } catch (error) {
+        throw error
+      }
+    }),
+    batchChangePlayerStatus: compose(
+      validateAuth({
+        allowedRoles: [Role.ADMIN],
+      })
+    )(
+      async (
+        _: any,
+        args: { input: { _ids: string[]; isActive: boolean } },
+        ctx: IContext
+      ) => {
+        try {
+          // Prevent changing own account status in batch
+          // Filter out own user id from the list
+          const filteredIds = args.input._ids.filter(
+            (id) => id !== ctx.user?._id.toString()
+          )
+
+          // Update many players' isActive status
+          await Player.updateMany(
+            { _id: { $in: filteredIds } },
+            { $set: { isActive: args.input.isActive } }
+          )
+
+          // Fetch updated players for pubsub and response
+          const players = await Player.find({ _id: { $in: filteredIds } })
+
+          pubsub.publish(SUB_TRIGGER, {
+            playerChanged: {
+              type: "BATCH_UPDATE",
+              players: players.map((player) => ({
+                _id: player._id,
+                name: `${player.firstName} ${player.lastName}`,
+                currentLevel: !!(
+                  player?.levels &&
+                  player.levels.length &&
+                  player.levels[player.levels.length - 1]
+                )
+                  ? player.levels[player.levels.length - 1]?.level
+                  : null,
+                gender: player.gender,
+                birthDate: player.birthDate,
+                isActive: player.isActive,
+              })),
+            },
+          })
+
+          return {
+            ok: true,
+            message: `Players (${players.map((u) => `${u.firstName} ${u.lastName}`).join(", ")}) account(s) ${args.input.isActive ? "activated" : "deactivated"} successfully.`,
+          }
+        } catch (error) {
+          throw error
+        }
+      }
+    ),
     deletePlayer: compose(
       validateAuth({
         allowedRoles: [Role.ADMIN],
@@ -304,6 +410,7 @@ export default {
                 : null,
               gender: player.gender,
               birthDate: player.birthDate,
+              isActive: player.isActive,
             },
           },
         })

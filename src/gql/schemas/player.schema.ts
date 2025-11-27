@@ -72,6 +72,7 @@ export default gql`
     currentLevel: PlayerLevel
     gender: Gender!
     birthDate: DateTime!
+    isActive: Boolean!
   }
 
   type PlayerEdge {
@@ -157,11 +158,12 @@ export default gql`
     CREATE
     UPDATE
     DELETE
+    BATCH_UPDATE
   }
 
   type PlayerEvent {
     type: PlayerEventType!
-    player: PlayerNode!
+    player: PlayerNode
     players: [PlayerNode]
   }
 

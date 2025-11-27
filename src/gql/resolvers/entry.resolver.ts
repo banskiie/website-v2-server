@@ -198,7 +198,75 @@ const entryResolvers = {
             matchStage.$and = filter.map(({ key, value, type }) => {
               switch (type) {
                 case "TEXT":
-                  return { [key]: { $regex: value, $options: "i" } }
+                  switch (key) {
+                    case "players":
+                      return {
+                        $or: [
+                          {
+                            "playerList.player1Name": {
+                              $regex: value,
+                              $options: "i",
+                            },
+                          },
+                          {
+                            "playerList.player2Name": {
+                              $regex: value,
+                              $options: "i",
+                            },
+                          },
+                          {
+                            club: {
+                              $regex: value,
+                              $options: "i",
+                            },
+                          },
+                        ],
+                      }
+                    case "entryDetails":
+                      return {
+                        $or: [
+                          {
+                            entryKey: {
+                              $regex: value,
+                              $options: "i",
+                            },
+                          },
+                          {
+                            entryNumber: {
+                              $regex: value,
+                              $options: "i",
+                            },
+                          },
+                          {
+                            referenceNumber: {
+                              $regex: value,
+                              $options: "i",
+                            },
+                          },
+                        ],
+                      }
+                    case "event":
+                      return {
+                        $or: [
+                          {
+                            tournamentName: {
+                              $regex: value,
+                              $options: "i",
+                            },
+                          },
+                          {
+                            eventName: {
+                              $regex: value,
+                              $options: "i",
+                            },
+                          },
+                        ],
+                      }
+
+                    default:
+                      return { [key]: { $regex: value, $options: "i" } }
+                  }
+
                 case "NUMBER":
                   return { [key]: Number(value) }
                 case "NUMBER_RANGE":
@@ -210,9 +278,11 @@ const entryResolvers = {
                   const endDate = endOfDay(date)
                   return { [key]: { $gte: startDate, $lte: endDate } }
                 case "DATE_RANGE":
-                  const [start, end] = value
-                    .split(",")
-                    .map((date) => new Date(date))
+                  const [start, end] = value.split("_").map((date, index) => {
+                    if (index === 0) return startOfDay(new Date(date)) // Start
+                    if (index === 1) return endOfDay(new Date(date))
+                  })
+                  console.log(start, end)
                   if (!start || !end) return
                   return {
                     [key]: {
@@ -272,6 +342,7 @@ const entryResolvers = {
             },
             {
               $addFields: {
+                dateUpdated: "$updatedAt",
                 referenceNumber: {
                   $concat: ["$entryNumber", "_", "$entryKey"],
                 },
@@ -309,7 +380,9 @@ const entryResolvers = {
             { $limit: first + 1 },
             {
               $project: {
+                dateUpdated: 1,
                 entryNumber: 1,
+                entryKey: 1,
                 eventName: 1,
                 tournamentName: 1,
                 playerList: 1,
@@ -476,7 +549,7 @@ const entryResolvers = {
           ...args.input,
           statuses: [
             {
-              status: "PENDING",
+              status: "UNASSIGNED",
               date: new Date(),
               by: null,
             },

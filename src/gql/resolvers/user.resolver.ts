@@ -262,7 +262,7 @@ export default {
           )
 
           // Update many users' isActive status
-          const result = await User.updateMany(
+          await User.updateMany(
             { _id: { $in: filteredIds } },
             { $set: { isActive: args.input.isActive } }
           )

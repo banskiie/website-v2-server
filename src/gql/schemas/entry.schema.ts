@@ -65,7 +65,9 @@ export default gql`
 
   type EntryNode {
     _id: ID!
+    dateUpdated: DateTime!
     entryNumber: String!
+    entryKey: String!
     playerList: PlayerList!
     eventName: String!
     tournamentName: String!
