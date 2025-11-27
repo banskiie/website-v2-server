@@ -14,7 +14,6 @@ export default gql`
     youtubeId: String!
     dateUploaded: DateTime!
     uploadedBy: User
-    comments: [Comment]
     createdAt: DateTime!
     updatedAt: DateTime!
   }

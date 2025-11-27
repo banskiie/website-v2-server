@@ -470,9 +470,18 @@ const entryResolvers = {
         requireSignIn: false,
       }),
       validateInput(RegisterEntrySchema)
-    )(async (_: any, args: { input: IEntryInput }, ctx: IContext) => {
+    )(async (_: any, args: { input: IEntryInput }) => {
       try {
-        const entry = await Entry.create(args.input)
+        const entry = await Entry.create({
+          ...args.input,
+          statuses: [
+            {
+              status: "PENDING",
+              date: new Date(),
+              by: null,
+            },
+          ],
+        })
 
         // Notify via subscription
         pubsub.publish(SUB_TRIGGER, {
@@ -506,7 +515,16 @@ const entryResolvers = {
       validateInput(CreateEntrySchema)
     )(async (_: any, args: { input: IEntryInput }, ctx: IContext) => {
       try {
-        const entry = await Entry.create(args.input)
+        const entry = await Entry.create({
+          ...args.input,
+          statuses: [
+            {
+              status: "PENDING",
+              date: new Date(),
+              by: null,
+            },
+          ],
+        })
 
         // reusing another resolver
         await entryResolvers.Mutation.assignPlayers(

@@ -53,6 +53,8 @@ export default gql`
     phoneNumber: String
     levels: [Level!]!
     validDocuments: [ValidDocument!]!
+    videos: [Video]
+    isActive: Boolean!
     createdAt: DateTime!
     updatedAt: DateTime!
   }
@@ -126,6 +128,11 @@ export default gql`
     validDocuments: [CreateValidDocumentInput]
   }
 
+  input BatchChangePlayerStatusInput {
+    _ids: [ID!]!
+    isActive: Boolean!
+  }
+
   type Query {
     player(_id: ID!): Player!
     players(
@@ -141,6 +148,8 @@ export default gql`
   type Mutation {
     createPlayer(input: CreatePlayerInput!): Response!
     updatePlayer(input: UpdatePlayerInput!): Response!
+    changePlayerStatus(_id: ID!): Response!
+    batchChangePlayerStatus(input: BatchChangePlayerStatusInput!): Response!
     deletePlayer(_id: ID!): Response!
   }
 
@@ -152,7 +161,8 @@ export default gql`
 
   type PlayerEvent {
     type: PlayerEventType!
-    player: Player!
+    player: PlayerNode!
+    players: [PlayerNode]
   }
 
   type Subscription {

@@ -59,7 +59,6 @@ export default gql`
     order: SortOrder!
   }
 
-  # Enums
   enum Gender {
     MALE
     FEMALE

@@ -22,15 +22,16 @@ export const CreatePlayerSchema = z.object({
     .nonoptional("Gender is required")
     .default(Gender.MALE),
   birthDate: z.coerce.date().nonoptional("birthDate is required"),
-  email: z.email("Invalid email address").optional(),
+  email: z.string().email("Invalid email address").optional().or(z.literal("")),
   phoneNumber: z
     .string()
-    .length(11, "Phone number must be exactly 11 digits long")
-    .regex(
-      /^09\d{9}$/,
-      "Phone number must start with '09' and contain 11 digits"
-    )
-    .optional(),
+    .refine(
+      (val) => val === "" || (/^09\d{9}$/.test(val) && val.length === 11),
+      {
+        message:
+          "Phone number must be empty or start with '09' and be exactly 11 digits",
+      }
+    ),
   levels: z
     .array(
       z.object({

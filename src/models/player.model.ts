@@ -44,11 +44,12 @@ const Player = new Schema<IPlayer>(
       default: Gender.MALE,
     },
     suffix: { type: String },
-    email: { type: String },
-    phoneNumber: { type: String },
+    email: { type: String, required: false },
+    phoneNumber: { type: String, required: false },
     birthDate: { type: Date, required: true },
     levels: [Level],
     validDocuments: [ValidDocument],
+    isActive: { type: Boolean, default: true },
   },
   { timestamps: true }
 )

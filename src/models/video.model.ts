@@ -25,7 +25,6 @@ const Video = new Schema<IVideo>(
       required: true,
     },
     uploadedBy: { type: Schema.Types.ObjectId, ref: "User", required: false },
-    comments: [Comment],
   },
   { timestamps: true }
 )

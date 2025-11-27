@@ -21,7 +21,7 @@ export default {
     )(async (_: any, args: { _id: string }) => {
       try {
         const video = await Video.findById(args._id).populate(
-          "uploadedBy players comments.by"
+          "uploadedBy players"
         )
 
         if (!video)
@@ -199,7 +199,6 @@ export default {
           ...args.input,
           dateUploaded: new Date(),
           uploadedBy: ctx.user.id, // Replace with actual user ID if available
-          comments: [],
         })
         pubsub.publish(SUB_TRIGGER, { videoChanged: { type: "UPLOAD", video } })
         return {

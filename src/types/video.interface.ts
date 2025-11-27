@@ -16,7 +16,6 @@ export interface IVideo extends Document {
   players?: IPlayer[]
   dateUploaded: Date
   uploadedBy?: IUser
-  comments?: IComment[]
 }
 
 export interface IVideoInput extends Request {
@@ -27,5 +26,4 @@ export interface IVideoInput extends Request {
   players?: ObjectId[]
   dateUploaded: Date
   uploadedBy?: ObjectId
-  comments?: IComment[]
 }

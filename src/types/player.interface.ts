@@ -54,6 +54,7 @@ export interface IPlayer extends Document {
   phoneNumber?: string
   levels: ILevel[]
   validDocuments: IValidDocument[]
+  isActive: boolean
 }
 
 export interface IPlayerInput extends Request {

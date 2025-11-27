@@ -12,6 +12,7 @@ import {
   UpdatePlayerSchema,
 } from "../../validators/player.validator.js"
 import type { IPlayerInput } from "../../types/player.interface.js"
+import Video from "../../models/video.model.js"
 
 const SUB_TRIGGER = "PLAYER_CHANGED"
 
@@ -24,12 +25,19 @@ export default {
     )(async (_: any, args: { _id: string }) => {
       try {
         const player = await Player.findById(args._id)
-
         if (!player)
           throw new GraphQLError("Player not found", {
             extensions: { code: "NOT_FOUND" },
           })
-        return player
+        const videos = await Video.find({ players: player._id })
+        if (!videos)
+          throw new GraphQLError("Videos not found", {
+            extensions: { code: "NOT_FOUND" },
+          })
+        return {
+          ...player.toObject(),
+          videos,
+        }
       } catch (error) {
         throw error
       }
@@ -201,7 +209,22 @@ export default {
       try {
         const player = await Player.create(args.input)
         pubsub.publish(SUB_TRIGGER, {
-          playerChanged: { type: "CREATE", player },
+          playerChanged: {
+            type: "CREATE",
+            player: {
+              _id: player._id,
+              name: `${player.firstName} ${player.lastName}`,
+              currentLevel: !!(
+                player?.levels &&
+                player.levels.length &&
+                player.levels[player.levels.length - 1]
+              )
+                ? player.levels[player.levels.length - 1]?.level
+                : null,
+              gender: player.gender,
+              birthDate: player.birthDate,
+            },
+          },
         })
         return {
           ok: true,
@@ -230,7 +253,22 @@ export default {
             extensions: { code: "NOT_FOUND" },
           })
         pubsub.publish(SUB_TRIGGER, {
-          playerChanged: { type: "UPDATE", player },
+          playerChanged: {
+            type: "UPDATE",
+            player: {
+              _id: player._id,
+              name: `${player.firstName} ${player.lastName}`,
+              currentLevel: !!(
+                player?.levels &&
+                player.levels.length &&
+                player.levels[player.levels.length - 1]
+              )
+                ? player.levels[player.levels.length - 1]?.level
+                : null,
+              gender: player.gender,
+              birthDate: player.birthDate,
+            },
+          },
         })
         return {
           ok: true,
@@ -252,7 +290,22 @@ export default {
             extensions: { code: "NOT_FOUND" },
           })
         pubsub.publish(SUB_TRIGGER, {
-          playerChanged: { type: "DELETE", player },
+          playerChanged: {
+            type: "DELETE",
+            player: {
+              _id: player._id,
+              name: `${player.firstName} ${player.lastName}`,
+              currentLevel: !!(
+                player?.levels &&
+                player.levels.length &&
+                player.levels[player.levels.length - 1]
+              )
+                ? player.levels[player.levels.length - 1]?.level
+                : null,
+              gender: player.gender,
+              birthDate: player.birthDate,
+            },
+          },
         })
         return {
           ok: true,
