@@ -346,7 +346,9 @@ const entryResolvers = {
                 referenceNumber: {
                   $concat: ["$entryNumber", "_", "$entryKey"],
                 },
-                eventName: "$event.name",
+                eventName: {
+                  $concat: ["$event.name", " (", "$event.type", ")"],
+                },
                 tournamentName: "$tournament.name",
                 playerList: {
                   player1Name: {
