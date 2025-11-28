@@ -40,126 +40,145 @@ const entryResolvers = {
       })
     )(async (_: any, args: { _id: string }) => {
       try {
-        const entry = await Entry.aggregate([
-          {
-            $lookup: {
-              from: "events",
-              localField: "event",
-              foreignField: "_id",
-              as: "event",
-            },
-          },
-          {
-            $unwind: {
-              path: "$event",
-              preserveNullAndEmptyArrays: true,
-            },
-          },
-          {
-            $lookup: {
-              from: "tournaments",
-              localField: "event.tournament",
-              foreignField: "_id",
-              as: "tournament",
-            },
-          },
-          {
-            $unwind: {
-              path: "$tournament",
-              preserveNullAndEmptyArrays: true,
-            },
-          },
-          {
-            $lookup: {
-              from: "players",
-              localField: "connectedPlayer1",
-              foreignField: "_id",
-              as: "connectedPlayer1",
-            },
-          },
-          {
-            $unwind: {
-              path: "$connectedPlayer1",
-              preserveNullAndEmptyArrays: true,
-            },
-          },
-          {
-            $lookup: {
-              from: "players",
-              localField: "connectedPlayer2",
-              foreignField: "_id",
-              as: "connectedPlayer2",
-            },
-          },
-          {
-            $unwind: {
-              path: "$connectedPlayer2",
-              preserveNullAndEmptyArrays: true,
-            },
-          },
-          {
-            $match: { _id: new Types.ObjectId(args._id) },
-          },
-          {
-            $lookup: {
-              from: "users",
-              localField: "statuses.by",
-              foreignField: "_id",
-              as: "statusesBy",
-            },
-          },
-          {
-            $addFields: {
-              statuses: {
-                $map: {
-                  input: "$statuses",
-                  as: "status",
-                  in: {
-                    $mergeObjects: [
-                      "$$status",
-                      {
-                        by: {
-                          $arrayElemAt: [
-                            {
-                              $filter: {
-                                input: "$statusesBy",
-                                as: "user",
-                                cond: { $eq: ["$$user._id", "$$status.by"] },
-                              },
-                            },
-                            0,
-                          ],
-                        },
-                      },
-                    ],
-                  },
-                },
-              },
-            },
-          },
-          {
-            $project: {
-              event: 1,
-              entryNumber: 1,
-              entryKey: 1,
-              player1Entry: 1,
-              player2Entry: 1,
-              connectedPlayer1: 1,
-              connectedPlayer2: 1,
-              club: 1,
-              isInSoftware: 1,
-              isEarlyBird: 1,
-              statuses: 1,
-              tournament: 1,
-            },
-          },
-        ])
+        // const entry = await Entry.aggregate([
+        //   {
+        //     $lookup: {
+        //       from: "events",
+        //       localField: "event",
+        //       foreignField: "_id",
+        //       as: "event",
+        //     },
+        //   },
+        //   {
+        //     $unwind: {
+        //       path: "$event",
+        //       preserveNullAndEmptyArrays: true,
+        //     },
+        //   },
+        //   {
+        //     $lookup: {
+        //       from: "tournaments",
+        //       localField: "event.tournament",
+        //       foreignField: "_id",
+        //       as: "tournament",
+        //     },
+        //   },
+        //   {
+        //     $unwind: {
+        //       path: "$tournament",
+        //       preserveNullAndEmptyArrays: true,
+        //     },
+        //   },
+        //   {
+        //     $lookup: {
+        //       from: "players",
+        //       localField: "connectedPlayer1",
+        //       foreignField: "_id",
+        //       as: "connectedPlayer1",
+        //     },
+        //   },
+        //   {
+        //     $unwind: {
+        //       path: "$connectedPlayer1",
+        //       preserveNullAndEmptyArrays: true,
+        //     },
+        //   },
+        //   {
+        //     $lookup: {
+        //       from: "players",
+        //       localField: "connectedPlayer2",
+        //       foreignField: "_id",
+        //       as: "connectedPlayer2",
+        //     },
+        //   },
+        //   {
+        //     $unwind: {
+        //       path: "$connectedPlayer2",
+        //       preserveNullAndEmptyArrays: true,
+        //     },
+        //   },
+        //   {
+        //     $match: { _id: new Types.ObjectId(args._id) },
+        //   },
+        //   {
+        //     $lookup: {
+        //       from: "users",
+        //       localField: "statuses.by",
+        //       foreignField: "_id",
+        //       as: "statusesBy",
+        //     },
+        //   },
+        //   {
+        //     $addFields: {
+        //       statuses: {
+        //         $map: {
+        //           input: "$statuses",
+        //           as: "status",
+        //           in: {
+        //             $mergeObjects: [
+        //               "$$status",
+        //               {
+        //                 by: {
+        //                   $arrayElemAt: [
+        //                     {
+        //                       $filter: {
+        //                         input: "$statusesBy",
+        //                         as: "user",
+        //                         cond: { $eq: ["$$user._id", "$$status.by"] },
+        //                       },
+        //                     },
+        //                     0,
+        //                   ],
+        //                 },
+        //               },
+        //             ],
+        //           },
+        //         },
+        //       },
+        //     },
+        //   },
+        //   {
+        //     $project: {
+        //       event: 1,
+        //       entryNumber: 1,
+        //       entryKey: 1,
+        //       player1Entry: 1,
+        //       player2Entry: 1,
+        //       connectedPlayer1: 1,
+        //       connectedPlayer2: 1,
+        //       club: 1,
+        //       isInSoftware: 1,
+        //       isEarlyBird: 1,
+        //       statuses: 1,
+        //       tournament: 1,
+        //     },
+        //   },
+        // ])
+
+        // if (!entry)
+        //   throw new GraphQLError("Entry not found", {
+        //     extensions: { code: "NOT_FOUND" },
+        //   })
+        // return entry[0]
+        const entry = await Entry.findById(args._id)
+          .populate("event statuses.by")
+          .then(async (entry) => {
+            if (!entry) return null
+            const parsedEntry: any = entry.toObject()
+
+            return {
+              ...parsedEntry,
+              event: await Event.findById(parsedEntry.event._id).populate(
+                "tournament"
+              ),
+            }
+          })
 
         if (!entry)
           throw new GraphQLError("Entry not found", {
             extensions: { code: "NOT_FOUND" },
           })
-        return entry[0]
+        return entry
       } catch (error) {
         throw error
       }
@@ -551,7 +570,7 @@ const entryResolvers = {
           ...args.input,
           statuses: [
             {
-              status: "UNASSIGNED",
+              status: "PENDING",
               date: new Date(),
               by: null,
             },
