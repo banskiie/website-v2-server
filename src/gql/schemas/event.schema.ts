@@ -99,6 +99,13 @@ export default gql`
     isDissolved: Boolean!
   }
 
+  type ExtendedEventOption {
+    label: String!
+    value: ID!
+    type: EventType!
+    gender: EventGender!
+  }
+
   type Query {
     event(_id: ID!): Event!
     events(
@@ -109,13 +116,16 @@ export default gql`
       sort: Sort
     ): EventConnection!
     eventOptions: [Option!]!
+    eventOptionsByTournament(tournamentId: ID!): [ExtendedEventOption!]!
   }
 
   type Mutation {
     createEvent(input: CreateEventInput!): Response!
     updateEvent(input: UpdateEventInput!): Response!
     changeEventDissolveStatus(_id: ID!): Response!
-    batchChangeEventDissolveStatus(input: BatchChangeEventDissolveStatusInput!): Response!
+    batchChangeEventDissolveStatus(
+      input: BatchChangeEventDissolveStatusInput!
+    ): Response!
     deleteEvent(_id: ID!): Response!
   }
 

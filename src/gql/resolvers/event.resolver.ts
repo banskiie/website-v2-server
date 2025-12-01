@@ -208,6 +208,28 @@ export default {
         throw error
       }
     }),
+    eventOptionsByTournament: compose(validateAuth())(
+      async (_: any, args: { tournamentId: string }) => {
+        try {
+          const events = await Event.find({
+            tournament: args.tournamentId,
+          }).select("_id name type gender")
+          if (!events)
+            throw new GraphQLError("Events not found", {
+              extensions: { code: "NOT_FOUND" },
+            })
+
+          return events.map((e) => ({
+            label: e.name,
+            value: e._id,
+            type: e.type,
+            gender: e.gender,
+          }))
+        } catch (error) {
+          throw error
+        }
+      }
+    ),
   },
   Mutation: {
     createEvent: compose(

@@ -146,8 +146,6 @@ const paymentResolvers = {
             { $project: { entryList: 1, entryDocs: 1 } },
           ])
 
-          console.log(JSON.stringify(partial, null, 2), "136")
-
           const pipeline: PipelineStage[] = [
             {
               $lookup: {
@@ -408,7 +406,6 @@ const paymentResolvers = {
           message: "Payment updated successfully",
         }
       } catch (error) {
-        console.log(error, "294")
         throw error
       }
     }),

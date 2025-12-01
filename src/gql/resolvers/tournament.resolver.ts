@@ -222,23 +222,15 @@ export default {
       }
     ),
     tournamentOptions: compose(validateAuth())(async () => {
-      try {
-        const tournaments = await Tournament.find({ isActive: true }).select(
-          "_id name settings.hasEarlyBird"
+      return await Tournament.find({ isActive: true })
+        .select("_id name settings.hasEarlyBird")
+        .then((response) =>
+          response.map((val) => ({
+            label: val.name,
+            value: val._id,
+            hasEarlyBird: val.settings.hasEarlyBird,
+          }))
         )
-        if (!tournaments)
-          throw new GraphQLError("Tournaments not found", {
-            extensions: { code: "NOT_FOUND" },
-          })
-
-        return tournaments.map((val) => ({
-          label: val.name,
-          value: val._id,
-          hasEarlyBird: val.settings.hasEarlyBird,
-        }))
-      } catch (error) {
-        throw error
-      }
     }),
     publicTournaments: compose(
       validateAuth({

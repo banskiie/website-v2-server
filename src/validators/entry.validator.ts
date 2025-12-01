@@ -319,7 +319,7 @@ export const UpdateEntrySchema = z
     event: z.string().optional(),
     club: z.string().optional(),
     player1Entry: UpdatePlayerEntrySchema.optional(),
-    player2Entry: UpdatePlayerEntrySchema.optional(),
+    player2Entry: UpdatePlayerEntrySchema.optional().nullable(),
     isInSoftware: z.boolean().default(false).optional(),
     isEarlyBird: z.boolean().default(false).optional(),
   })

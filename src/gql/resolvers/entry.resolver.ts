@@ -161,7 +161,7 @@ const entryResolvers = {
         //   })
         // return entry[0]
         const entry = await Entry.findById(args._id)
-          .populate("event statuses.by")
+          .populate("event statuses.by connectedPlayer1 connectedPlayer2")
           .then(async (entry) => {
             if (!entry) return null
             const parsedEntry: any = entry.toObject()
@@ -301,7 +301,6 @@ const entryResolvers = {
                     if (index === 0) return startOfDay(new Date(date)) // Start
                     if (index === 1) return endOfDay(new Date(date))
                   })
-                  console.log(start, end)
                   if (!start || !end) return
                   return {
                     [key]: {
@@ -684,16 +683,56 @@ const entryResolvers = {
       validateInput(UpdateEntrySchema)
     )(async (_: any, args: { input: IEntryInput }, ctx: IContext) => {
       try {
-        const entry = await Entry.findById(args.input._id)
+        const entry = await Entry.findByIdAndUpdate(
+          args.input._id,
+          args.input,
+          {
+            new: true,
+            populate: {
+              path: "event",
+              populate: { path: "tournament" },
+            },
+          }
+        )
+
         if (!entry)
           throw new GraphQLError("Entry not found", {
             extensions: { code: "NOT_FOUND" },
           })
-        Object.entries(args.input).forEach(([key, value]) => {
-          if (key !== "_id") (entry as any)[key] = value
+        // Object.entries(args.input).forEach(([key, value]) => {
+        //   if (key !== "_id") (entry as any)[key] = value
+        // })
+        // await entry.save()
+        pubsub.publish(SUB_TRIGGER, {
+          entryChanged: {
+            type: "UPDATE",
+            entry: {
+              _id: entry._id,
+              dateUpdated: new Date(),
+              entryNumber: entry.entryNumber,
+              entryKey: entry.entryKey,
+              playerList: {
+                player1Name:
+                  entry.player1Entry.firstName +
+                  " " +
+                  entry.player1Entry.lastName,
+                player2Name: entry.player2Entry
+                  ? entry.player2Entry.firstName +
+                    " " +
+                    entry.player2Entry.lastName
+                  : null,
+              },
+              eventName: (entry.event as any).name,
+              tournamentName: (entry.event.tournament as any).name,
+              club: entry.club,
+              isInSoftware: entry.isInSoftware,
+              isEarlyBird: entry.isEarlyBird,
+              currentStatus:
+                entry?.statuses[entry?.statuses?.length - 1]?.status ||
+                "PENDING",
+            },
+          },
         })
-        await entry.save()
-        pubsub.publish(SUB_TRIGGER, { entryChanged: { type: "UPDATE", entry } })
         return {
           ok: true,
           message: "Entry updated successfully",

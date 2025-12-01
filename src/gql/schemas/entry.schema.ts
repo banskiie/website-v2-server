@@ -134,6 +134,8 @@ export default gql`
     club: String
     player1Entry: UpdatePlayerEntryInput
     player2Entry: UpdatePlayerEntryInput
+    connectedPlayer1: ID
+    connectedPlayer2: ID
     isInSoftware: Boolean
     isEarlyBird: Boolean
   }
@@ -206,7 +208,7 @@ export default gql`
     createPaymentTransaction(input: PaymentTransactionInput!): Response!
   }
 
-  enum EntryEntryType {
+  enum EntryEventType {
     REGISTER
     CREATE
     UPDATE
@@ -218,8 +220,9 @@ export default gql`
   }
 
   type EntryEntry {
-    type: EntryEntryType!
-    entry: Entry!
+    type: EntryEventType!
+    entry: EntryNode
+    entries: [EntryNode]
   }
 
   type Subscription {
