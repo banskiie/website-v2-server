@@ -616,6 +616,20 @@ const entryResolvers = {
               date: new Date(),
               by: null,
             },
+            ...(args.input.connectedPlayer1 || args.input.connectedPlayer2
+              ? [
+                  {
+                    status: "ASSIGNED",
+                    date: new Date(),
+                    by: ctx.user!._id,
+                  },
+                  {
+                    status: "LEVEL_PENDING",
+                    date: new Date(),
+                    by: ctx.user!._id,
+                  },
+                ]
+              : []),
           ],
         })
 
@@ -666,7 +680,36 @@ const entryResolvers = {
         })
 
         // Notify via subscription
-        pubsub.publish(SUB_TRIGGER, { entryChanged: { type: "CREATE", entry } })
+        pubsub.publish(SUB_TRIGGER, {
+          entryChanged: {
+            type: "CREATE",
+            entry: {
+              _id: entry._id,
+              dateUpdated: new Date(),
+              entryNumber: entry.entryNumber,
+              entryKey: entry.entryKey,
+              playerList: {
+                player1Name:
+                  entry.player1Entry.firstName +
+                  " " +
+                  entry.player1Entry.lastName,
+                player2Name: entry.player2Entry
+                  ? entry.player2Entry.firstName +
+                    " " +
+                    entry.player2Entry.lastName
+                  : null,
+              },
+              eventName: event.name,
+              tournamentName: tournament.name,
+              club: entry.club,
+              isInSoftware: entry.isInSoftware,
+              isEarlyBird: entry.isEarlyBird,
+              currentStatus:
+                entry?.statuses[entry?.statuses?.length - 1]?.status ||
+                "PENDING",
+            },
+          },
+        })
 
         return {
           ok: true,
@@ -683,9 +726,38 @@ const entryResolvers = {
       validateInput(UpdateEntrySchema)
     )(async (_: any, args: { input: IEntryInput }, ctx: IContext) => {
       try {
+        const event = await Event.findById(args.input.event)
+        if (!event)
+          throw new GraphQLError("Event not found", {
+            extensions: { code: "NOT_FOUND" },
+          })
         const entry = await Entry.findByIdAndUpdate(
           args.input._id,
-          args.input,
+          {
+            ...args.input,
+            statuses: [
+              ...args.input.statuses!,
+              ...(!!(
+                (event.type === "DOUBLES" &&
+                  args.input.connectedPlayer1 &&
+                  args.input.connectedPlayer2) ||
+                (event.type === "SINGLES" && args.input.connectedPlayer1)
+              )
+                ? [
+                    {
+                      status: "ASSIGNED",
+                      date: new Date(),
+                      by: ctx.user!._id,
+                    },
+                    {
+                      status: "LEVEL_PENDING",
+                      date: new Date(),
+                      by: ctx.user!._id,
+                    },
+                  ]
+                : []),
+            ],
+          },
           {
             new: true,
             populate: {
@@ -748,7 +820,10 @@ const entryResolvers = {
       validateInput(AssignPlayersSchema)
     )(async (_: any, args: { input: IAssignPlayersInput }, ctx: IContext) => {
       try {
-        const entry = await Entry.findById(args.input.entry)
+        const entry = await Entry.findById(args.input.entry).populate({
+          path: "event",
+          populate: { path: "tournament" },
+        })
         if (!entry)
           throw new GraphQLError("Entry not found", {
             extensions: { code: "NOT_FOUND" },
@@ -764,6 +839,7 @@ const entryResolvers = {
             gender: entry?.player1Entry.gender,
             birthDate: entry?.player1Entry.birthDate,
             email: entry?.player1Entry.email,
+            phoneNumber: entry?.player1Entry.phoneNumber,
           })
           entry?.set("connectedPlayer1", newPlayer1._id)
         } else if (!args.input.isPlayer1New && args.input.connectedPlayer1) {
@@ -802,6 +878,7 @@ const entryResolvers = {
             gender: entry?.player2Entry.gender,
             birthDate: entry?.player2Entry.birthDate,
             email: entry?.player2Entry.email,
+            phoneNumber: entry?.player2Entry.phoneNumber,
           })
           entry?.set("connectedPlayer2", newPlayer2._id)
         } else if (!args.input.isPlayer2New && args.input.connectedPlayer2) {
@@ -850,7 +927,36 @@ const entryResolvers = {
         ])
         await entry?.save()
 
-        pubsub.publish(SUB_TRIGGER, { entryChanged: { type: "ASSIGN", entry } })
+        pubsub.publish(SUB_TRIGGER, {
+          entryChanged: {
+            type: "ASSIGN",
+            entry: {
+              _id: entry._id,
+              dateUpdated: new Date(),
+              entryNumber: entry.entryNumber,
+              entryKey: entry.entryKey,
+              playerList: {
+                player1Name:
+                  entry.player1Entry.firstName +
+                  " " +
+                  entry.player1Entry.lastName,
+                player2Name: entry.player2Entry
+                  ? entry.player2Entry.firstName +
+                    " " +
+                    entry.player2Entry.lastName
+                  : null,
+              },
+              eventName: (entry.event as any).name,
+              tournamentName: (entry.event.tournament as any).name,
+              club: entry.club,
+              isInSoftware: entry.isInSoftware,
+              isEarlyBird: entry.isEarlyBird,
+              currentStatus:
+                entry?.statuses[entry?.statuses?.length - 1]?.status ||
+                "PENDING",
+            },
+          },
+        })
         return {
           ok: true,
           message: "Players assigned successfully",
