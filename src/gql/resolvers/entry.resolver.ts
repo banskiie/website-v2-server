@@ -40,126 +40,6 @@ const entryResolvers = {
       })
     )(async (_: any, args: { _id: string }) => {
       try {
-        // const entry = await Entry.aggregate([
-        //   {
-        //     $lookup: {
-        //       from: "events",
-        //       localField: "event",
-        //       foreignField: "_id",
-        //       as: "event",
-        //     },
-        //   },
-        //   {
-        //     $unwind: {
-        //       path: "$event",
-        //       preserveNullAndEmptyArrays: true,
-        //     },
-        //   },
-        //   {
-        //     $lookup: {
-        //       from: "tournaments",
-        //       localField: "event.tournament",
-        //       foreignField: "_id",
-        //       as: "tournament",
-        //     },
-        //   },
-        //   {
-        //     $unwind: {
-        //       path: "$tournament",
-        //       preserveNullAndEmptyArrays: true,
-        //     },
-        //   },
-        //   {
-        //     $lookup: {
-        //       from: "players",
-        //       localField: "connectedPlayer1",
-        //       foreignField: "_id",
-        //       as: "connectedPlayer1",
-        //     },
-        //   },
-        //   {
-        //     $unwind: {
-        //       path: "$connectedPlayer1",
-        //       preserveNullAndEmptyArrays: true,
-        //     },
-        //   },
-        //   {
-        //     $lookup: {
-        //       from: "players",
-        //       localField: "connectedPlayer2",
-        //       foreignField: "_id",
-        //       as: "connectedPlayer2",
-        //     },
-        //   },
-        //   {
-        //     $unwind: {
-        //       path: "$connectedPlayer2",
-        //       preserveNullAndEmptyArrays: true,
-        //     },
-        //   },
-        //   {
-        //     $match: { _id: new Types.ObjectId(args._id) },
-        //   },
-        //   {
-        //     $lookup: {
-        //       from: "users",
-        //       localField: "statuses.by",
-        //       foreignField: "_id",
-        //       as: "statusesBy",
-        //     },
-        //   },
-        //   {
-        //     $addFields: {
-        //       statuses: {
-        //         $map: {
-        //           input: "$statuses",
-        //           as: "status",
-        //           in: {
-        //             $mergeObjects: [
-        //               "$$status",
-        //               {
-        //                 by: {
-        //                   $arrayElemAt: [
-        //                     {
-        //                       $filter: {
-        //                         input: "$statusesBy",
-        //                         as: "user",
-        //                         cond: { $eq: ["$$user._id", "$$status.by"] },
-        //                       },
-        //                     },
-        //                     0,
-        //                   ],
-        //                 },
-        //               },
-        //             ],
-        //           },
-        //         },
-        //       },
-        //     },
-        //   },
-        //   {
-        //     $project: {
-        //       event: 1,
-        //       entryNumber: 1,
-        //       entryKey: 1,
-        //       player1Entry: 1,
-        //       player2Entry: 1,
-        //       connectedPlayer1: 1,
-        //       connectedPlayer2: 1,
-        //       club: 1,
-        //       isInSoftware: 1,
-        //       isEarlyBird: 1,
-        //       statuses: 1,
-        //       tournament: 1,
-        //     },
-        //   },
-        // ])
-
-        // if (!entry)
-        //   throw new GraphQLError("Entry not found", {
-        //     extensions: { code: "NOT_FOUND" },
-        //   })
-        // return entry[0]
         const entry = await Entry.findById(args._id)
           .populate("event statuses.by connectedPlayer1 connectedPlayer2")
           .then(async (entry) => {
@@ -471,11 +351,10 @@ const entryResolvers = {
             extensions: { code: "NOT_FOUND" },
           })
 
-        const levelVerification = entry.statuses.find(
-          (s) => s.status === "LEVEL_VERIFIED"
+        const levelApproved = entry.statuses.find(
+          (s) => s.status === "LEVEL_APPROVED"
         )
-        if (levelVerification)
-          checkDate = addDays(endOfDay(levelVerification.date), 3) // 3 days after level verified date, still early bird
+        if (levelApproved) checkDate = addDays(endOfDay(levelApproved.date), 3) // 3 days after level approved date, still early bird
 
         const now = new Date()
         const { earlyBirdRegistrationEnd, registrationPaymentEnd } =
@@ -716,6 +595,7 @@ const entryResolvers = {
           message: "Entry created successfully",
         }
       } catch (error) {
+        console.error(error)
         throw error
       }
     }),
@@ -731,12 +611,17 @@ const entryResolvers = {
           throw new GraphQLError("Event not found", {
             extensions: { code: "NOT_FOUND" },
           })
+        const checkEntry = await Entry.findById(args.input._id)
+        if (!checkEntry)
+          throw new GraphQLError("Entry not found", {
+            extensions: { code: "NOT_FOUND" },
+          })
         const entry = await Entry.findByIdAndUpdate(
           args.input._id,
           {
             ...args.input,
             statuses: [
-              ...args.input.statuses!,
+              ...(checkEntry?.statuses || []),
               ...(!!(
                 (event.type === "DOUBLES" &&
                   args.input.connectedPlayer1 &&
@@ -771,10 +656,7 @@ const entryResolvers = {
           throw new GraphQLError("Entry not found", {
             extensions: { code: "NOT_FOUND" },
           })
-        // Object.entries(args.input).forEach(([key, value]) => {
-        //   if (key !== "_id") (entry as any)[key] = value
-        // })
-        // await entry.save()
+
         pubsub.publish(SUB_TRIGGER, {
           entryChanged: {
             type: "UPDATE",
@@ -820,140 +702,186 @@ const entryResolvers = {
       validateInput(AssignPlayersSchema)
     )(async (_: any, args: { input: IAssignPlayersInput }, ctx: IContext) => {
       try {
-        const entry = await Entry.findById(args.input.entry).populate({
-          path: "event",
-          populate: { path: "tournament" },
-        })
-        if (!entry)
+        const existingEntry = await Entry.findById(args.input.entry).lean()
+        if (!existingEntry)
           throw new GraphQLError("Entry not found", {
             extensions: { code: "NOT_FOUND" },
           })
-
-        // Assign Player 1
-        if (args.input.isPlayer1New && entry?.player1Entry) {
-          const newPlayer1 = await Player.create({
-            firstName: entry?.player1Entry.firstName,
-            middleName: entry?.player1Entry.middleName || "",
-            lastName: entry?.player1Entry.lastName,
-            suffix: entry?.player1Entry.suffix || "",
-            gender: entry?.player1Entry.gender,
-            birthDate: entry?.player1Entry.birthDate,
-            email: entry?.player1Entry.email,
-            phoneNumber: entry?.player1Entry.phoneNumber,
-          })
-          entry?.set("connectedPlayer1", newPlayer1._id)
-        } else if (!args.input.isPlayer1New && args.input.connectedPlayer1) {
-          entry?.set("connectedPlayer1", args.input.connectedPlayer1)
-        }
-
-        // Migrate New Player 1 Data
-        if (args.input.migratePlayer1Data && args.input.connectedPlayer1) {
-          const player1 = await Player.findById(args.input.connectedPlayer1)
-          if (!player1)
-            throw new GraphQLError("Player 1 not found", {
-              extensions: { code: "NOT_FOUND" },
-            })
-          const migrationPlayer1Data = Object.entries(
-            args.input.migratePlayer1Data
-          ).reduce(
-            (acc, [key, value]) => {
-              if (value) {
-                acc[key] =
-                  entry?.player1Entry[key as keyof typeof entry.player1Entry]
-              }
-              return acc
-            },
-            {} as Record<string, any>
-          )
-          await Player.findByIdAndUpdate(player1?._id, migrationPlayer1Data)
-        }
-
-        // Assign Player 2
-        if (args.input.isPlayer2New && entry?.player2Entry) {
-          const newPlayer2 = await Player.create({
-            firstName: entry?.player2Entry.firstName,
-            middleName: entry?.player2Entry.middleName || "",
-            lastName: entry?.player2Entry.lastName,
-            suffix: entry?.player2Entry.suffix || "",
-            gender: entry?.player2Entry.gender,
-            birthDate: entry?.player2Entry.birthDate,
-            email: entry?.player2Entry.email,
-            phoneNumber: entry?.player2Entry.phoneNumber,
-          })
-          entry?.set("connectedPlayer2", newPlayer2._id)
-        } else if (!args.input.isPlayer2New && args.input.connectedPlayer2) {
-          entry?.set("connectedPlayer2", args.input.connectedPlayer2)
-        }
-
-        // Migrate New Player 2 Data
-        if (
-          args.input.migratePlayer2Data &&
-          args.input.connectedPlayer2 &&
-          entry?.player2Entry
-        ) {
-          const player2 = await Player.findById(args.input.connectedPlayer2)
-          if (!player2)
-            throw new GraphQLError("Player 2 not found", {
-              extensions: { code: "NOT_FOUND" },
-            })
-          const migrationPlayer2Data = Object.entries(
-            args.input.migratePlayer2Data
-          ).reduce(
-            (acc, [key, value]) => {
-              if (value && entry.player2Entry) {
-                acc[key] =
-                  entry.player2Entry[key as keyof typeof entry.player2Entry]
-              }
-              return acc
-            },
-            {} as Record<string, any>
-          )
-
-          await Player.findByIdAndUpdate(player2?._id, migrationPlayer2Data)
-        }
-
-        entry?.set("statuses", [
-          ...entry.statuses,
+        const updatedEntry = await Entry.findByIdAndUpdate(
+          args.input.entry,
           {
-            status: "ASSIGNED",
-            date: new Date(),
-            by: ctx.user ? ctx.user._id : null,
+            ...existingEntry,
+            // Player 1
+            ...(args.input.isPlayer1New
+              ? await (async () => {
+                  if (!existingEntry.player1Entry) {
+                    throw new GraphQLError("Player 1 entry data not found", {
+                      extensions: { code: "BAD_USER_INPUT" },
+                    })
+                  }
+                  const { player1Entry } = existingEntry
+                  const newPlayer1 = await Player.create({
+                    firstName: player1Entry.firstName,
+                    middleName: player1Entry.middleName || "",
+                    lastName: player1Entry.lastName,
+                    suffix: player1Entry.suffix || "",
+                    gender: player1Entry.gender,
+                    birthDate: player1Entry.birthDate,
+                    email: player1Entry.email,
+                    phoneNumber: player1Entry.phoneNumber,
+                  })
+
+                  return { connectedPlayer1: newPlayer1._id }
+                })()
+              : await (async () => {
+                  if (!existingEntry.player1Entry) {
+                    throw new GraphQLError("Player 1 entry data not found", {
+                      extensions: { code: "BAD_USER_INPUT" },
+                    })
+                  }
+                  const { connectedPlayer1, migratePlayer1Data } = args.input
+                  if (migratePlayer1Data && connectedPlayer1) {
+                    const player1 = await Player.findById(connectedPlayer1)
+                    if (!player1)
+                      throw new GraphQLError("Player 1 not found", {
+                        extensions: { code: "NOT_FOUND" },
+                      })
+                    const migrationPlayer1Data = Object.entries(
+                      migratePlayer1Data
+                    ).reduce(
+                      (acc, [key, value]) => {
+                        if (value) {
+                          acc[key] =
+                            existingEntry?.player1Entry[
+                              key as keyof typeof existingEntry.player1Entry
+                            ]
+                        }
+                        return acc
+                      },
+                      {} as Record<string, any>
+                    )
+                    await Player.findByIdAndUpdate(
+                      player1?._id,
+                      migrationPlayer1Data,
+                      {
+                        new: true,
+                      }
+                    )
+
+                    return {
+                      connectedPlayer1: player1?._id,
+                    }
+                  }
+                })()),
+            // Player 2
+            ...(args.input.isPlayer2New
+              ? await (async () => {
+                  if (!existingEntry.player2Entry) {
+                    throw new GraphQLError("Player 2 entry data not found", {
+                      extensions: { code: "BAD_USER_INPUT" },
+                    })
+                  }
+                  const { player2Entry } = existingEntry
+                  const newPlayer2 = await Player.create({
+                    firstName: player2Entry.firstName,
+                    middleName: player2Entry.middleName || "",
+                    lastName: player2Entry.lastName,
+                    suffix: player2Entry.suffix || "",
+                    gender: player2Entry.gender,
+                    birthDate: player2Entry.birthDate,
+                    email: player2Entry.email,
+                    phoneNumber: player2Entry.phoneNumber,
+                  })
+
+                  return { connectedPlayer2: newPlayer2._id }
+                })()
+              : await (async () => {
+                  const { connectedPlayer2, migratePlayer2Data } = args.input
+                  if (
+                    migratePlayer2Data &&
+                    connectedPlayer2 &&
+                    existingEntry?.player2Entry
+                  ) {
+                    const player2 = await Player.findById(connectedPlayer2)
+                    if (!player2)
+                      throw new GraphQLError("Player 2 not found", {
+                        extensions: { code: "NOT_FOUND" },
+                      })
+                    const migrationPlayer2Data = Object.entries(
+                      migratePlayer2Data
+                    ).reduce(
+                      (acc, [key, value]) => {
+                        if (value) {
+                          acc[key] = existingEntry?.player2Entry
+                            ? existingEntry.player2Entry[
+                                key as keyof typeof existingEntry.player2Entry
+                              ]
+                            : undefined
+                        }
+                        return acc
+                      },
+                      {} as Record<string, any>
+                    )
+                    await Player.findByIdAndUpdate(
+                      player2?._id,
+                      migrationPlayer2Data
+                    )
+                    return {
+                      connectedPlayer2: player2?._id,
+                    }
+                  }
+                })()),
+            // Statuses
+            statuses: [
+              ...(existingEntry?.statuses || []),
+              {
+                status: "ASSIGNED",
+                date: new Date(),
+                by: ctx.user!._id,
+              },
+              {
+                status: "LEVEL_PENDING",
+                date: new Date(),
+                by: ctx.user!._id,
+              },
+            ],
           },
           {
-            status: "LEVEL_PENDING",
-            date: new Date(),
-            by: ctx.user ? ctx.user._id : null,
-          },
-        ])
-        await entry?.save()
+            new: true,
+            populate: {
+              path: "event",
+              populate: { path: "tournament" },
+            },
+          }
+        )
 
         pubsub.publish(SUB_TRIGGER, {
           entryChanged: {
             type: "ASSIGN",
             entry: {
-              _id: entry._id,
+              _id: updatedEntry?._id,
               dateUpdated: new Date(),
-              entryNumber: entry.entryNumber,
-              entryKey: entry.entryKey,
+              entryNumber: updatedEntry?.entryNumber,
+              entryKey: updatedEntry?.entryKey,
               playerList: {
                 player1Name:
-                  entry.player1Entry.firstName +
+                  updatedEntry?.player1Entry.firstName +
                   " " +
-                  entry.player1Entry.lastName,
-                player2Name: entry.player2Entry
-                  ? entry.player2Entry.firstName +
+                  updatedEntry?.player1Entry.lastName,
+                player2Name: updatedEntry?.player2Entry
+                  ? updatedEntry?.player2Entry.firstName +
                     " " +
-                    entry.player2Entry.lastName
+                    updatedEntry?.player2Entry.lastName
                   : null,
               },
-              eventName: (entry.event as any).name,
-              tournamentName: (entry.event.tournament as any).name,
-              club: entry.club,
-              isInSoftware: entry.isInSoftware,
-              isEarlyBird: entry.isEarlyBird,
+              eventName: updatedEntry?.event?.name,
+              tournamentName: updatedEntry?.event?.tournament?.name,
+              club: updatedEntry?.club,
+              isInSoftware: updatedEntry?.isInSoftware,
+              isEarlyBird: updatedEntry?.isEarlyBird,
               currentStatus:
-                entry?.statuses[entry?.statuses?.length - 1]?.status ||
-                "PENDING",
+                updatedEntry?.statuses[updatedEntry?.statuses?.length - 1]
+                  ?.status || "PENDING",
             },
           },
         })

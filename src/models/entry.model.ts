@@ -122,12 +122,10 @@ const entrySchema = new Schema<IEntry>(
     isInSoftware: {
       type: Boolean,
       required: true,
-      default: false,
     },
     isEarlyBird: {
       type: Boolean,
       required: true,
-      default: false,
     },
     statuses: {
       type: [entryStatusLogSchema],
