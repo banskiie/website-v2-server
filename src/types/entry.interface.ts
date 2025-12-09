@@ -1,4 +1,4 @@
-import type { ObjectId } from "mongoose"
+import type { ObjectId, Types } from "mongoose"
 import { Document } from "mongoose"
 import type { IEvent } from "./event.interface.js"
 import type { Gender, IRemark, IRemarkInput } from "./shared.interface.js"
@@ -40,7 +40,7 @@ export interface IEntryStatusLog {
 }
 
 export interface IEntry extends Document {
-  _id: ObjectId
+  _id: Types.ObjectId
   entryNumber: string
   entryKey: string
   event: IEvent
@@ -59,11 +59,11 @@ export interface IEntryStatusLogInput {
   status: EntryStatus
   date: Date
   reason?: string
-  by?: ObjectId
+  by?: Types.ObjectId
 }
 
 export interface IEntryInput extends Request {
-  _id: ObjectId
+  _id: Types.ObjectId
   entryNumber: string
   entryKey: string
   event: IEvent
@@ -74,8 +74,8 @@ export interface IEntryInput extends Request {
   isEarlyBird: boolean
   statuses: IEntryStatusLogInput[]
   remarks?: IRemarkInput[]
-  connectedPlayer1?: ObjectId
-  connectedPlayer2?: ObjectId
+  connectedPlayer1?: Types.ObjectId
+  connectedPlayer2?: Types.ObjectId
   isPlayer1New?: boolean
   isPlayer2New?: boolean
   migratePlayer1Data?: Partial<IMigratePlayerData>
@@ -94,11 +94,11 @@ export interface IMigratePlayerData {
 }
 
 export interface IAssignPlayersInput extends Request {
-  entry: ObjectId
+  entry: Types.ObjectId
   isPlayer1New: boolean
   isPlayer2New?: boolean
-  connectedPlayer1?: ObjectId
-  connectedPlayer2?: ObjectId
+  connectedPlayer1?: Types.ObjectId
+  connectedPlayer2?: Types.ObjectId
   migratePlayer1Data?: Partial<IMigratePlayerData>
   migratePlayer2Data?: Partial<IMigratePlayerData>
 }

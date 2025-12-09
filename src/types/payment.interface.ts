@@ -1,4 +1,4 @@
-import type { ObjectId } from "mongoose"
+import type { ObjectId, Types } from "mongoose"
 import { Document } from "mongoose"
 import type { IEntry } from "./entry.interface.js"
 import type { IRemark, IRemarkInput } from "./shared.interface.js"
@@ -32,11 +32,10 @@ export interface IEntryList {
 }
 
 export interface IPayment extends Document {
-  _id: ObjectId
+  _id: Types.ObjectId
   payerName: string
   referenceNumber?: string
   amount: number
-  // entry: IEntry
   method: PaymentMethod
   statuses: IPaymentStatusLog[]
   proofOfPaymentURL: string
@@ -48,20 +47,19 @@ export interface IPayment extends Document {
 export interface IPaymentStatusLogInput {
   status: PaymentStatus
   date: Date
-  by?: ObjectId
+  by?: Types.ObjectId
 }
 
 export interface IEntryListInput {
-  entry: ObjectId[]
+  entry: Types.ObjectId[]
   isFullyPaid: boolean
 }
 
 export interface IPaymentInput extends Request {
-  _id: ObjectId
+  _id: Types.ObjectId
   payerName: string
   referenceNumber?: string
   amount: number
-  // entry: IEntry
   method: PaymentMethod
   statuses: IPaymentStatusLogInput[]
   proofOfPaymentURL: string

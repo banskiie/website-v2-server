@@ -44,13 +44,14 @@ export default gql`
     proofOfPaymentURL: String!
     paymentDate: DateTime!
     remarks: [Remark]
-    entryList: [EntryList!]
+    entryList: [EntryList]
   }
 
   type PaymentConnection {
     total: Int!
     pages: Int!
     edges: [PaymentEdge!]!
+    pageInfo: PageInfo!
   }
 
   type EntryPlayerInfo {
@@ -65,11 +66,9 @@ export default gql`
     referenceNumber: String
     amount: Int!
     method: PaymentMethod
-    statuses: [PaymentStatusLog!]
-    proofOfPaymentURL: String!
     paymentDate: DateTime!
-    remarks: [Remark]
-    entryList: [EntryList]
+    currentStatus: PaymentStatus!
+    entries: String
   }
 
   type PaymentEdge {
@@ -92,6 +91,7 @@ export default gql`
     payerName: String!
     referenceNumber: String
     amount: Int!
+    method: PaymentMethod!
     proofOfPaymentURL: String!
     paymentDate: DateTime!
     entryList: [EntryListInput!]
@@ -142,7 +142,8 @@ export default gql`
 
   type PaymentAction {
     type: PaymentActionType!
-    payment: Payment!
+    payment: PaymentNode
+    payments: [PaymentNode]
   }
 
   type Subscription {

@@ -6,7 +6,7 @@ import type { IRemark, IRemarkInput } from "./shared.interface.js"
 import type { PaymentMethod } from "./payment.interface.js"
 
 export interface IRefund extends Document {
-  _id: ObjectId
+  _id: Types.ObjectId
   payerName: string
   referenceNumber: string
   amount: number
@@ -19,7 +19,7 @@ export interface IRefund extends Document {
 }
 
 export interface IRefundInput extends Request {
-  _id: ObjectId
+  _id: Types.ObjectId
   payerName: string
   referenceNumber: string
   amount: number
@@ -28,5 +28,5 @@ export interface IRefundInput extends Request {
   proofOfPaymentURL: string
   paymentDate: Date
   remarks: IRemarkInput[]
-  uploadedBy: ObjectId
+  uploadedBy: Types.ObjectId
 }

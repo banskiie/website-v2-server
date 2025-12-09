@@ -60,7 +60,7 @@ export interface IRemark {
 export interface IRemarkInput {
   remark: string
   date: Date
-  by: ObjectId
+  by: Types.ObjectId
 }
 
 // Enums

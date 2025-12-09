@@ -21,7 +21,7 @@ export interface IDevice {
 }
 
 export interface IUser extends Document {
-  _id: ObjectId
+  _id: Types.ObjectId
   name: string
   email: string
   contactNumber: string
@@ -33,7 +33,7 @@ export interface IUser extends Document {
 }
 
 export interface IUserInput extends Request {
-  _id?: ObjectId
+  _id?: Types.ObjectId
   name: string
   email: string
   contactNumber: string

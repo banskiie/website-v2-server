@@ -9,7 +9,7 @@ export interface IComment {
 }
 
 export interface IVideo extends Document {
-  _id: ObjectId
+  _id: Types.ObjectId
   title: string
   youtubeId: string
   youtubeUrl: string
@@ -19,11 +19,11 @@ export interface IVideo extends Document {
 }
 
 export interface IVideoInput extends Request {
-  _id?: ObjectId
+  _id?: Types.ObjectId
   title: string
   youtubeId: string
   youtubeUrl: string
-  players?: ObjectId[]
+  players?: Types.ObjectId[]
   dateUploaded: Date
-  uploadedBy?: ObjectId
+  uploadedBy?: Types.ObjectId
 }

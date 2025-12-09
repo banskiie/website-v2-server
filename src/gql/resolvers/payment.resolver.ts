@@ -1,4 +1,7 @@
-import type { IPaymentInput } from "../../types/payment.interface.js"
+import {
+  PaymentStatus,
+  type IPaymentInput,
+} from "../../types/payment.interface.js"
 import Payment from "../../models/payment.model.js"
 import { Role } from "../../types/user.interface.js"
 import { compose, validateAuth, validateInput } from "../../helpers/validate.js"
@@ -9,10 +12,7 @@ import { fromCursor, toCursor } from "../../helpers/cursor.js"
 import { Types, type PipelineStage } from "mongoose"
 import Entry from "../../models/entry.model.js"
 import { pubsub } from "../../conf/pubsub.js"
-import { PAYMONGO_TEST_API_KEY } from "../../conf/env.js"
-// import { CreatePaymentSchema, UpdatePaymentSchema, TransferPaymentToOtherEntrySchema } from "../../validators/payment.validator.js"
-import axios from "axios"
-import { transporter } from "../../lib/mailer.js"
+
 import { ObjectId } from "mongodb"
 
 const SUB_TRIGGER = "ENTRY_CHANGED"
@@ -122,47 +122,8 @@ const paymentResolvers = {
                 : { $lt: new Types.ObjectId(id) }),
             }
           }
-          const partial = await Payment.aggregate([
-            { $match: { _id: new ObjectId("68facc17577059aaa607d555") } },
-            {
-              $lookup: {
-                from: "entries",
-                let: {
-                  entryIds: {
-                    $map: {
-                      input: "$entryList",
-                      as: "e",
-                      in: { $toObjectId: "$$e.entry" },
-                    },
-                  },
-                },
-                pipeline: [
-                  { $match: { $expr: { $in: ["$_id", "$$entryIds"] } } },
-                ],
-                as: "entryDocs",
-              },
-            },
-            // 👇 stop here for now
-            { $project: { entryList: 1, entryDocs: 1 } },
-          ])
 
           const pipeline: PipelineStage[] = [
-            {
-              $lookup: {
-                from: "users",
-                localField: "remarks.by",
-                foreignField: "_id",
-                as: "remarksBy",
-              },
-            },
-            {
-              $lookup: {
-                from: "users",
-                localField: "statuses.by",
-                foreignField: "_id",
-                as: "statusesBy",
-              },
-            },
             {
               $lookup: {
                 from: "entries",
@@ -173,87 +134,19 @@ const paymentResolvers = {
             },
             {
               $addFields: {
-                statuses: {
-                  $map: {
-                    input: "$statuses",
-                    as: "status",
-                    in: {
-                      $mergeObjects: [
-                        "$$status",
-                        {
-                          by: {
-                            $arrayElemAt: [
-                              {
-                                $filter: {
-                                  input: "$statusesBy",
-                                  as: "user",
-                                  cond: { $eq: ["$$user._id", "$$status.by"] },
-                                },
-                              },
-                              0,
-                            ],
-                          },
-                        },
-                      ],
-                    },
-                  },
+                currentStatus: {
+                  $arrayElemAt: ["$statuses.status", -1],
                 },
-                remarks: {
-                  $map: {
-                    input: "$remarks",
-                    as: "remark",
+                entries: {
+                  $reduce: {
+                    input: "$entryDocs.entryNumber",
+                    initialValue: "",
                     in: {
-                      $mergeObjects: [
-                        "$$remark",
-                        {
-                          by: {
-                            $arrayElemAt: [
-                              {
-                                $filter: {
-                                  input: "$remarksBy",
-                                  as: "user",
-                                  cond: { $eq: ["$$user._id", "$$remark.by"] },
-                                },
-                              },
-                              0,
-                            ],
-                          },
-                        },
+                      $cond: [
+                        { $eq: ["$$value", ""] },
+                        "$$this",
+                        { $concat: ["$$value", ", ", "$$this"] },
                       ],
-                    },
-                  },
-                },
-                entryList: {
-                  $map: {
-                    input: "$entryList",
-                    as: "item",
-                    in: {
-                      isFullyPaid: "$$item.isFullyPaid",
-                      entry: {
-                        $let: {
-                          vars: {
-                            matched: {
-                              $arrayElemAt: [
-                                {
-                                  $filter: {
-                                    input: "$entryDocs",
-                                    as: "entryDoc",
-                                    cond: {
-                                      $eq: ["$$entryDoc._id", "$$item.entry"],
-                                    },
-                                  },
-                                },
-                                0,
-                              ],
-                            },
-                          },
-                          in: {
-                            _id: "$$matched._id",
-                            entryNumber: "$$matched.entryNumber",
-                            entryKey: "$$matched.entryKey",
-                          },
-                        },
-                      },
                     },
                   },
                 },
@@ -275,11 +168,9 @@ const paymentResolvers = {
                 referenceNumber: 1,
                 amount: 1,
                 method: 1,
-                statuses: 1,
-                proofOfPaymentURL: 1,
                 paymentDate: 1,
-                remarks: 1,
-                entryList: 1,
+                currentStatus: 1,
+                entries: 1,
               },
             },
           ]
@@ -348,7 +239,16 @@ const paymentResolvers = {
           )
         }
 
-        const payment = await Payment.create(args.input)
+        const payment = await Payment.create({
+          ...args.input,
+          statuses: [
+            {
+              status: PaymentStatus.PENDING,
+              date: new Date(),
+              by: ctx.user?._id,
+            },
+          ],
+        })
         // Notify via subscription
         pubsub.publish(SUB_TRIGGER, {
           paymentChanged: { type: "CREATE", payment },

@@ -1,4 +1,4 @@
-import type { ObjectId } from "mongoose"
+import type { Types } from "mongoose"
 import { Document } from "mongoose"
 import type { IPlayer } from "./player.interface.js"
 import type { ITournament } from "./tournament.interface.js"
@@ -29,7 +29,7 @@ export interface IJerseyStatusLog {
 }
 
 export interface IJersey extends Document {
-  _id: ObjectId
+  _id: Types.ObjectId
   size: JerseySize
   statuses: IJerseyStatusLog[]
   player: IPlayer
@@ -37,9 +37,9 @@ export interface IJersey extends Document {
 }
 
 export interface IJerseyInput extends Request {
-  _id?: ObjectId
+  _id?: Types.ObjectId
   size: JerseySize
   statuses: IJerseyStatusLog[]
-  player: ObjectId
-  tournament: ObjectId
+  player: Types.ObjectId
+  tournament: Types.ObjectId
 }

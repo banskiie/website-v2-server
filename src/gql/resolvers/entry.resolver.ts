@@ -6,17 +6,17 @@ import { fromCursor, toCursor } from "../../helpers/cursor.js"
 import { compose, validateAuth, validateInput } from "../../helpers/validate.js"
 import Entry from "../../models/entry.model.js"
 import type { IContext, IDataTableInput } from "../../types/shared.interface.js"
-import { Role } from "../../types/user.interface.js"
+import { Role, type IUser } from "../../types/user.interface.js"
 import {
   AssignPlayersSchema,
   CreateEntrySchema,
   RegisterEntrySchema,
   UpdateEntrySchema,
 } from "../../validators/entry.validator.js"
-import type {
+import {
   EntryStatus,
-  IAssignPlayersInput,
-  IEntryInput,
+  type IAssignPlayersInput,
+  type IEntryInput,
 } from "../../types/entry.interface.js"
 import { transporter } from "../../lib/mailer.js"
 import Tournament from "../../models/tournament.model.js"
@@ -25,6 +25,7 @@ import { render } from "@react-email/components"
 import RegistrationConfirmationEmail from "../../../emails/registration-email.js"
 import { createElement } from "react"
 import Player from "../../models/player.model.js"
+import User from "../../models/user.model.js"
 import ApprovedEmail from "../../../emails/approved-email.js"
 import RejectedEmail from "../../../emails/rejected-email.js"
 import CancelledEmail from "../../../emails/cancelled-email.js"
@@ -352,7 +353,7 @@ const entryResolvers = {
           })
 
         const levelApproved = entry.statuses.find(
-          (s) => s.status === "LEVEL_APPROVED"
+          (s: any) => s.status === "LEVEL_APPROVED"
         )
         if (levelApproved) checkDate = addDays(endOfDay(levelApproved.date), 3) // 3 days after level approved date, still early bird
 
@@ -618,31 +619,7 @@ const entryResolvers = {
           })
         const entry = await Entry.findByIdAndUpdate(
           args.input._id,
-          {
-            ...args.input,
-            statuses: [
-              ...(checkEntry?.statuses || []),
-              ...(!!(
-                (event.type === "DOUBLES" &&
-                  args.input.connectedPlayer1 &&
-                  args.input.connectedPlayer2) ||
-                (event.type === "SINGLES" && args.input.connectedPlayer1)
-              )
-                ? [
-                    {
-                      status: "ASSIGNED",
-                      date: new Date(),
-                      by: ctx.user!._id,
-                    },
-                    {
-                      status: "LEVEL_PENDING",
-                      date: new Date(),
-                      by: ctx.user!._id,
-                    },
-                  ]
-                : []),
-            ],
-          },
+          args.input,
           {
             new: true,
             populate: {
@@ -834,16 +811,29 @@ const entryResolvers = {
             // Statuses
             statuses: [
               ...(existingEntry?.statuses || []),
-              {
-                status: "ASSIGNED",
-                date: new Date(),
-                by: ctx.user!._id,
-              },
-              {
-                status: "LEVEL_PENDING",
-                date: new Date(),
-                by: ctx.user!._id,
-              },
+              ...(() => {
+                const currentStatus =
+                  existingEntry?.statuses[existingEntry?.statuses.length - 1]
+                    ?.status
+                if (
+                  currentStatus === EntryStatus.PENDING ||
+                  currentStatus === EntryStatus.LEVEL_PENDING ||
+                  currentStatus === EntryStatus.ASSIGNED
+                )
+                  return [
+                    {
+                      status: "ASSIGNED",
+                      date: new Date(),
+                      by: ctx.user!._id,
+                    },
+                    {
+                      status: "LEVEL_PENDING",
+                      date: new Date(),
+                      by: ctx.user!._id,
+                    },
+                  ]
+                else return []
+              })(),
             ],
           },
           {
@@ -920,65 +910,102 @@ const entryResolvers = {
       })
     )(async (_: any, args: { _id: string }, ctx: IContext) => {
       try {
-        const entry = await Entry.findById(args._id).populate("event")
-        if (!entry)
+        const existingEntry = await Entry.findById(args._id).lean()
+        if (!existingEntry)
           throw new GraphQLError("Entry not found", {
             extensions: { code: "NOT_FOUND" },
           })
-        const event = await Event.findById(entry.event._id)
-        if (!event)
-          throw new GraphQLError("Event not found", {
-            extensions: { code: "NOT_FOUND" },
-          })
-        const tournament = await Tournament.findById(event.tournament)
-        if (!tournament)
-          throw new GraphQLError("Tournament not found", {
+        const updatedEntry = await Entry.findByIdAndUpdate(
+          args._id,
+          {
+            ...existingEntry,
+            // Statuses
+            statuses: [
+              ...(existingEntry?.statuses || []),
+              {
+                status: EntryStatus.LEVEL_APPROVED,
+                date: new Date(),
+                by: ctx.user!._id,
+              },
+              {
+                status: EntryStatus.PAYMENT_PENDING,
+                date: new Date(),
+                by: ctx.user!._id,
+              },
+            ],
+          },
+          {
+            new: true,
+            populate: {
+              path: "event",
+              populate: { path: "tournament" },
+            },
+          }
+        )
+
+        if (!updatedEntry)
+          throw new GraphQLError("Entry not found", {
             extensions: { code: "NOT_FOUND" },
           })
 
-        entry?.set("statuses", [
-          ...entry.statuses,
-          {
-            status: "LEVEL_APPROVED",
-            date: new Date(),
-            by: ctx.user ? ctx.user._id : null,
-          },
-          {
-            status: "PAYMENT_PENDING",
-            date: new Date(),
-            by: ctx.user ? ctx.user._id : null,
-          },
-        ])
-        await entry?.save()
         pubsub.publish(SUB_TRIGGER, {
-          entryChanged: { type: "APPROVE", entry },
+          entryChanged: {
+            type: "APPROVE",
+            entry: {
+              _id: updatedEntry?._id,
+              dateUpdated: new Date(),
+              entryNumber: updatedEntry?.entryNumber,
+              entryKey: updatedEntry?.entryKey,
+              playerList: {
+                player1Name:
+                  updatedEntry?.player1Entry.firstName +
+                  " " +
+                  updatedEntry?.player1Entry.lastName,
+                player2Name: updatedEntry?.player2Entry
+                  ? updatedEntry?.player2Entry.firstName +
+                    " " +
+                    updatedEntry?.player2Entry.lastName
+                  : null,
+              },
+              eventName: updatedEntry?.event?.name,
+              tournamentName: updatedEntry?.event?.tournament?.name,
+              club: updatedEntry?.club,
+              isInSoftware: updatedEntry?.isInSoftware,
+              isEarlyBird: updatedEntry?.isEarlyBird,
+              currentStatus:
+                updatedEntry?.statuses[updatedEntry?.statuses?.length - 1]
+                  ?.status || "PENDING",
+            },
+          },
         })
 
-        const entryEventAmountDetails =
-          await entryResolvers.Query.entryEventAmountDetails(
-            _,
-            {
-              referenceNumber: `${entry.entryNumber}_${entry.entryKey}`,
-            },
-            ctx
-          )
-        // Email user
         await transporter.sendMail({
-          from: `"${tournament.name}" <${process.env.SMTP_USER}>`,
-          to: [entry.player1Entry.email, entry.player2Entry?.email]
+          from: `"${updatedEntry?.event?.tournament?.name}" <${process.env.SMTP_USER}>`,
+          to: [
+            updatedEntry.player1Entry.email,
+            updatedEntry.player2Entry?.email,
+          ]
             .filter(Boolean)
             .join(", "),
           cc: [process.env.SMTP_USER, "development@c-one.ph"].join(", "),
-          subject: `Entry Approved and Ready for Payment | ${tournament.name}`,
+          subject: `Entry Approved and Ready for Payment | ${updatedEntry?.event?.tournament?.name}`,
           html: await render(
             createElement(ApprovedEmail, {
-              entry,
-              event,
-              tournament,
-              entryEventAmountDetails,
+              entry: updatedEntry,
+              event: updatedEntry.event,
+              tournament: updatedEntry.event.tournament,
+              entryEventAmountDetails:
+                await entryResolvers.Query.entryEventAmountDetails(
+                  _,
+                  {
+                    referenceNumber: `${updatedEntry.entryNumber}_${updatedEntry.entryKey}`,
+                  },
+                  ctx
+                ),
             })
           ),
         })
+
         return {
           ok: true,
           message: "Entry approved successfully",
@@ -998,49 +1025,87 @@ const entryResolvers = {
         ctx: IContext
       ) => {
         try {
-          const entry = await Entry.findById(args.input._id).populate("event")
-          if (!entry)
+          const existingEntry = await Entry.findById(args.input._id).lean()
+          if (!existingEntry)
             throw new GraphQLError("Entry not found", {
               extensions: { code: "NOT_FOUND" },
             })
-          const event = await Event.findById(entry.event._id)
-          if (!event)
-            throw new GraphQLError("Event not found", {
-              extensions: { code: "NOT_FOUND" },
-            })
-          const tournament = await Tournament.findById(event.tournament)
-          if (!tournament)
-            throw new GraphQLError("Tournament not found", {
+          const updatedEntry = await Entry.findByIdAndUpdate(
+            args.input._id,
+            {
+              ...existingEntry,
+              // Statuses
+              statuses: [
+                ...(existingEntry?.statuses || []),
+                {
+                  status: EntryStatus.REJECTED,
+                  date: new Date(),
+                  by: ctx.user!._id,
+                  reason: args.input.reason,
+                },
+              ],
+            },
+            {
+              new: true,
+              populate: {
+                path: "event",
+                populate: { path: "tournament" },
+              },
+            }
+          )
+
+          if (!updatedEntry)
+            throw new GraphQLError("Entry not found", {
               extensions: { code: "NOT_FOUND" },
             })
 
-          entry?.set("statuses", [
-            ...entry.statuses,
-            {
-              status: "REJECTED",
-              date: new Date(),
-              by: ctx.user ? ctx.user._id : null,
-              reason: args.input.reason,
-            },
-          ])
-          await entry?.save()
           pubsub.publish(SUB_TRIGGER, {
-            entryChanged: { type: "REJECT", entry },
+            entryChanged: {
+              type: "REJECT",
+              entry: {
+                _id: updatedEntry?._id,
+                dateUpdated: new Date(),
+                entryNumber: updatedEntry?.entryNumber,
+                entryKey: updatedEntry?.entryKey,
+                playerList: {
+                  player1Name:
+                    updatedEntry?.player1Entry.firstName +
+                    " " +
+                    updatedEntry?.player1Entry.lastName,
+                  player2Name: updatedEntry?.player2Entry
+                    ? updatedEntry?.player2Entry.firstName +
+                      " " +
+                      updatedEntry?.player2Entry.lastName
+                    : null,
+                },
+                eventName: updatedEntry?.event?.name,
+                tournamentName: updatedEntry?.event?.tournament?.name,
+                club: updatedEntry?.club,
+                isInSoftware: updatedEntry?.isInSoftware,
+                isEarlyBird: updatedEntry?.isEarlyBird,
+                currentStatus:
+                  updatedEntry?.statuses[updatedEntry?.statuses?.length - 1]
+                    ?.status || "PENDING",
+              },
+            },
           })
 
           // Email user
           await transporter.sendMail({
-            from: `"${tournament.name}" <${process.env.SMTP_USER}>`,
-            to: [entry.player1Entry.email, entry.player2Entry?.email]
+            from: `"${updatedEntry.event.tournament.name}" <${process.env.SMTP_USER}>`,
+            to: [
+              updatedEntry.player1Entry.email,
+              updatedEntry.player2Entry?.email,
+            ]
               .filter(Boolean)
               .join(", "),
             cc: [process.env.SMTP_USER, "development@c-one.ph"].join(", "),
-            subject: `Entry Rejected | ${tournament.name}`,
+            subject: `Entry Rejected | ${updatedEntry.event.tournament.name}`,
             html: await render(
               createElement(RejectedEmail, {
-                entry,
-                event,
-                tournament,
+                entry: updatedEntry,
+                event: updatedEntry.event,
+                tournament: updatedEntry.event.tournament,
               })
             ),
           })

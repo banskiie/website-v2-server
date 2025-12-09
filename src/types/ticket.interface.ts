@@ -31,7 +31,7 @@ export interface OTP {
 }
 
 export interface ITicket extends Document {
-  _id: ObjectId
+  _id: Types.ObjectId
   email: string
   name?: string
   otps: OTP[]
@@ -41,10 +41,10 @@ export interface ITicket extends Document {
 }
 
 export interface ITicketInput extends Request {
-  _id?: ObjectId
+  _id?: Types.ObjectId
   email: string
   name?: string
   otps: OTP[]
-  assignedTo?: ObjectId
+  assignedTo?: Types.ObjectId
   conversation: ITicketConversation[]
 }

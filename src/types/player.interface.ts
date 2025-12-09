@@ -43,7 +43,7 @@ export interface IValidDocument {
 }
 
 export interface IPlayer extends Document {
-  _id: ObjectId
+  _id: Types.ObjectId
   firstName: string
   middleName?: string
   lastName: string
@@ -58,7 +58,7 @@ export interface IPlayer extends Document {
 }
 
 export interface IPlayerInput extends Request {
-  _id: ObjectId
+  _id: Types.ObjectId
   firstName: string
   middleName?: string
   lastName: string

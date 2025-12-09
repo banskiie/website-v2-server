@@ -186,13 +186,10 @@ export default gql`
     entryStatusHistory(referenceNumber: String!): [EntryStatusLog]
   }
 
-  input PaymentTransactionInput {
-    amount: Float! # + / -
-    method: PaymentMethod!
-    payment: ID
-    refund: ID
-    moveEntry: ID
-    date: DateTime!
+  enum PaymentTransactionType {
+    PAYMENT
+    REFUND
+    MOVE_ENTRY
   }
 
   type Mutation {
@@ -205,7 +202,6 @@ export default gql`
     approveEntry(_id: ID!): Response!
     rejectEntry(input: CancelEntryInput!): Response!
     cancelEntry(input: CancelEntryInput!): Response!
-    createPaymentTransaction(input: PaymentTransactionInput!): Response!
   }
 
   enum EntryEventType {

@@ -26,7 +26,7 @@ export enum EventCurrency {
 }
 
 export interface IEvent extends Document {
-  _id: ObjectId
+  _id: Types.ObjectId
   name: string
   gender: EventGender
   type: EventType
@@ -42,7 +42,7 @@ export interface IEvent extends Document {
 }
 
 export interface IEventInput extends Request {
-  _id: ObjectId
+  _id: Types.ObjectId
   name: string
   gender: EventGender
   type: EventType
@@ -52,7 +52,7 @@ export interface IEventInput extends Request {
   location: EventLocation
   maxAge?: number
   minAge?: number
-  tournament: ObjectId
+  tournament: Types.ObjectId
   isDissolved: boolean
   maxEntries: number
 }

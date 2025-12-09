@@ -25,7 +25,7 @@ export interface ITournamentBanks {
 }
 
 export interface ITournament extends Document {
-  _id: ObjectId
+  _id: Types.ObjectId
   name: string
   settings: ITournamentSettings
   dates: ITournamentDates
@@ -34,7 +34,7 @@ export interface ITournament extends Document {
 }
 
 export interface ICreateTournamentInput extends Request {
-  _id?: ObjectId
+  _id?: Types.ObjectId
   name: string
   settings: ITournamentSettings
   dates: ITournamentDates
@@ -43,7 +43,7 @@ export interface ICreateTournamentInput extends Request {
 }
 
 export interface IUpdateTournamentInput extends Request {
-  _id: ObjectId
+  _id: Types.ObjectId
   name?: string
   settings?: Partial<ITournamentSettings>
   dates?: Partial<ITournamentDates>
