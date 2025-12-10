@@ -34,6 +34,13 @@ export default gql`
     by: User
   }
 
+  type StatusLog {
+    status: String!
+    date: DateTime!
+    reason: String
+    by: User
+  }
+
   type Entry {
     _id: ID!
     entryNumber: String!
@@ -165,6 +172,7 @@ export default gql`
     amount: Float!
     deadline: DateTime!
     isEarlyBird: Boolean!
+    entry: Entry!
   }
 
   input CancelEntryInput {
@@ -183,7 +191,7 @@ export default gql`
     ): EntryConnection!
     # New Queries
     entryEventAmountDetails(referenceNumber: String!): EventAmountDetails
-    entryStatusHistory(referenceNumber: String!): [EntryStatusLog]
+    entryStatusHistory(referenceNumber: String!): [StatusLog]
   }
 
   enum PaymentTransactionType {

@@ -9,12 +9,9 @@ export default gql`
 
   enum PaymentStatus {
     PENDING
-    PARTIALLY_PAID
-    PAID
     VERIFIED
     DUPLICATE
     REJECTED
-    REFUNDED
   }
 
   type PaymentStatusLog {

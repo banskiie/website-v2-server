@@ -117,7 +117,7 @@ const CheckStatusEmail = ({
                       </span>
                       {s.reason && (
                         <span className="block text-slate-400 text-xs italic">
-                          Reason: {s.reason}
+                          Note: {s.reason}
                         </span>
                       )}
                       <span className="block text-slate-400 text-xs italic">

@@ -5,14 +5,12 @@ export const PaymentMethodEnum = z.enum([
   "BANK_TRANSFER",
   "OVER_THE_COUNTER",
 ])
+
 export const PaymentStatusEnum = z.enum([
   "PENDING",
-  "PARTIALLY_PAID",
-  "PAID",
   "VERIFIED",
   "DUPLICATE",
   "REJECTED",
-  "REFUNDED",
 ])
 
 export const RemarkInputSchema = z.object({

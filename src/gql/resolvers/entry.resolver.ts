@@ -30,6 +30,8 @@ import ApprovedEmail from "../../../emails/approved-email.js"
 import RejectedEmail from "../../../emails/rejected-email.js"
 import CancelledEmail from "../../../emails/cancelled-email.js"
 import CheckStatusEmail from "../../../emails/check-status-email.js"
+import Payment from "../../models/payment.model.js"
+import type { IPayment } from "../../types/payment.interface.js"
 
 const SUB_TRIGGER = "ENTRY_CHANGED"
 
@@ -385,6 +387,7 @@ const entryResolvers = {
           amount,
           deadline: isEarlyBird ? checkDate! : registrationPaymentEnd!,
           isEarlyBird,
+          entry
         }
       } catch (error) {
         console.error(error)
@@ -398,40 +401,65 @@ const entryResolvers = {
     )(async (_: any, args: { referenceNumber: string }) => {
       try {
         const [entryNumber, entryKey] = args.referenceNumber.split("_")
-        const entry = await Entry.findOne({ entryNumber, entryKey }).populate(
-          "statuses.by event"
-        )
+        const entry = await Entry.findOne({ entryNumber, entryKey }).populate([
+          { path: "statuses.by" },
+          { path: "event", populate: { path: "tournament" } },
+        ])
+
         if (!entry)
           throw new GraphQLError("Entry not found", {
             extensions: { code: "NOT_FOUND" },
           })
-        const event = await Event.findById(entry.event._id)
-        if (!event)
-          throw new GraphQLError("Event not found", {
-            extensions: { code: "NOT_FOUND" },
-          })
-        const tournament = await Tournament.findById(event.tournament)
-        if (!tournament)
-          throw new GraphQLError("Tournament not found", {
-            extensions: { code: "NOT_FOUND" },
-          })
+
+        const payments = await Payment.find({
+          "entryList.entry": entry?._id,
+        })
+          .select("statuses entryList amount referenceNumber")
+          .populate("entryList.entry")
+
+        const paymentStatuses = payments.length
+          ? payments.reduce((acc: any[], p: IPayment) => {
+              p.statuses.forEach((status) => {
+                acc.push({
+                  status:
+                    status.status === "PENDING"
+                      ? "PAYMENT_PENDING"
+                      : status.status,
+                  date: status.date,
+                  by: status.by || null,
+                  reason: `Payment of ₱${p.amount} for [${p.entryList.map((e) => e.entry.entryNumber).join(", ")}] (Ref: ${p.referenceNumber})`,
+                })
+              })
+              return acc
+            }, [])
+          : []
+
+        const mergedStatuses = [...entry.statuses, ...paymentStatuses].sort(
+          (a, b) => a.date.getTime() - b.date.getTime()
+        )
+
         await transporter.sendMail({
-          from: `"${tournament.name}" <${process.env.SMTP_USER}>`,
+          from: `"${entry.event.tournament.name}" <${process.env.SMTP_USER}>`,
           to: [entry.player1Entry.email, entry.player2Entry?.email]
             .filter(Boolean)
             .join(", "),
           cc: [process.env.SMTP_USER, "development@c-one.ph"].join(", "),
-          subject: `Check Entry Status | ${tournament.name}`,
+          subject: `Check Entry Status | ${entry.event.tournament.name}`,
           html: await render(
             createElement(CheckStatusEmail, {
-              entry,
-              event,
-              tournament,
+              entry: {
+                ...entry.toObject(),
+                statuses: mergedStatuses,
+              } as any,
+              event: entry.event,
+              tournament: entry.event.tournament,
             })
           ),
         })
 
-        return entry.statuses
+        console.log(mergedStatuses)
+
+        return [...entry.statuses]
       } catch (error) {
         throw error
       }
