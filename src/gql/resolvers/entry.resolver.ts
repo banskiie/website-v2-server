@@ -455,12 +455,6 @@ const entryResolvers = {
             },
           ],
         })
-
-        // Notify via subscription
-        pubsub.publish(SUB_TRIGGER, {
-          entryChanged: { type: "REGISTER", entry },
-        })
-
         const event = await Event.findById(args.input.event)
         if (!event)
           throw new GraphQLError("Event not found", {
@@ -472,6 +466,38 @@ const entryResolvers = {
           throw new GraphQLError("Tournament not found", {
             extensions: { code: "NOT_FOUND" },
           })
+
+        // Notify via subscription
+        pubsub.publish(SUB_TRIGGER, {
+          entryChanged: {
+            type: "CREATE",
+            entry: {
+              _id: entry._id,
+              dateUpdated: new Date(),
+              entryNumber: entry.entryNumber,
+              entryKey: entry.entryKey,
+              playerList: {
+                player1Name:
+                  entry.player1Entry.firstName +
+                  " " +
+                  entry.player1Entry.lastName,
+                player2Name: entry.player2Entry
+                  ? entry.player2Entry.firstName +
+                    " " +
+                    entry.player2Entry.lastName
+                  : null,
+              },
+              eventName: event.name,
+              tournamentName: tournament.name,
+              club: entry.club,
+              isInSoftware: entry.isInSoftware,
+              isEarlyBird: entry.isEarlyBird,
+              currentStatus:
+                entry?.statuses[entry?.statuses?.length - 1]?.status ||
+                "PENDING",
+            },
+          },
+        })
 
         return {
           ok: true,
