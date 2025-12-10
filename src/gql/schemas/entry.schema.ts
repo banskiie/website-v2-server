@@ -219,6 +219,8 @@ export default gql`
     DELETE
     ASSIGN
     APPROVE
+    PAID
+    PARTIALLY_PAID
     REJECT
     CANCEL
   }

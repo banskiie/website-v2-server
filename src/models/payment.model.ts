@@ -21,10 +21,13 @@ const PaymentStatusLog = new Schema<IPaymentStatusLog>(
   { _id: false }
 )
 
-const EntryList = new Schema<IEntryList>({
-  entry: { type: Schema.Types.ObjectId, ref: "Entry", required: true },
-  isFullyPaid: { type: Boolean, default: false, required: true },
-})
+const EntryList = new Schema<IEntryList>(
+  {
+    entry: { type: Schema.Types.ObjectId, ref: "Entry", required: true },
+    isFullyPaid: { type: Boolean, default: false, required: true },
+  },
+  { _id: false }
+)
 
 const Payment = new Schema<IPayment>(
   {

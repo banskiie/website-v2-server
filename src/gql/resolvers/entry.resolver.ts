@@ -387,7 +387,7 @@ const entryResolvers = {
           amount,
           deadline: isEarlyBird ? checkDate! : registrationPaymentEnd!,
           isEarlyBird,
-          entry
+          entry,
         }
       } catch (error) {
         console.error(error)
@@ -396,7 +396,7 @@ const entryResolvers = {
     }),
     entryStatusHistory: compose(
       validateAuth({
-        allowedRoles: [Role.ADMIN, Role.ORGANIZER, Role.SUPPORT],
+        requireSignIn: false,
       })
     )(async (_: any, args: { referenceNumber: string }) => {
       try {
@@ -419,14 +419,11 @@ const entryResolvers = {
 
         const paymentStatuses = payments.length
           ? payments.reduce((acc: any[], p: IPayment) => {
-              p.statuses.forEach((status) => {
+              p.statuses.forEach(({ status, date, by }) => {
                 acc.push({
-                  status:
-                    status.status === "PENDING"
-                      ? "PAYMENT_PENDING"
-                      : status.status,
-                  date: status.date,
-                  by: status.by || null,
+                  status: status == "SENT" ? "PAYMENT_SENT" : status,
+                  date: date,
+                  by: by || null,
                   reason: `Payment of ₱${p.amount} for [${p.entryList.map((e) => e.entry.entryNumber).join(", ")}] (Ref: ${p.referenceNumber})`,
                 })
               })
@@ -457,9 +454,7 @@ const entryResolvers = {
           ),
         })
 
-        console.log(mergedStatuses)
-
-        return [...entry.statuses]
+        return mergedStatuses
       } catch (error) {
         throw error
       }
@@ -473,8 +468,19 @@ const entryResolvers = {
       validateInput(RegisterEntrySchema)
     )(async (_: any, args: { input: IEntryInput }) => {
       try {
+        const event = await Event.findById(args.input.event).populate(
+          "tournament"
+        )
+
+        const { earlyBirdRegistrationEnd } = event.tournament.dates
+        const { hasEarlyBird = false } = event.tournament.settings?.hasEarlyBird
+
         const entry = await Entry.create({
           ...args.input,
+          isEarlyBird: !!(hasEarlyBird && earlyBirdRegistrationEnd)
+            ? // Now
+              new Date() <= earlyBirdRegistrationEnd
+            : false,
           statuses: [
             {
               status: "PENDING",
@@ -483,17 +489,6 @@ const entryResolvers = {
             },
           ],
         })
-        const event = await Event.findById(args.input.event)
-        if (!event)
-          throw new GraphQLError("Event not found", {
-            extensions: { code: "NOT_FOUND" },
-          })
-
-        const tournament = await Tournament.findById(event.tournament!)
-        if (!tournament)
-          throw new GraphQLError("Tournament not found", {
-            extensions: { code: "NOT_FOUND" },
-          })
 
         // Notify via subscription
         pubsub.publish(SUB_TRIGGER, {
@@ -516,7 +511,7 @@ const entryResolvers = {
                   : null,
               },
               eventName: event.name,
-              tournamentName: tournament.name,
+              tournamentName: event.tournament.name,
               club: entry.club,
               isInSoftware: entry.isInSoftware,
               isEarlyBird: entry.isEarlyBird,

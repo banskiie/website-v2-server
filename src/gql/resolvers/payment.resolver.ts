@@ -13,9 +13,14 @@ import { Types, type PipelineStage } from "mongoose"
 import Entry from "../../models/entry.model.js"
 import { pubsub } from "../../conf/pubsub.js"
 
-import { ObjectId } from "mongodb"
+import { transporter } from "../../lib/mailer.js"
+import { render } from "@react-email/components"
+import { createElement } from "react"
+import PaymentSentEmail from "../../../emails/payment-sent-email.js"
+import type { ITournament } from "../../types/tournament.interface.js"
+import { EntryStatus } from "../../types/entry.interface.js"
 
-const SUB_TRIGGER = "ENTRY_CHANGED"
+const SUB_TRIGGER = "PAYMENT_CHANGED"
 
 const paymentResolvers = {
   Query: {
@@ -222,7 +227,12 @@ const paymentResolvers = {
         // Find all entries that exist in the DB
         const existingEntries = await Entry.find({
           _id: { $in: entryIds },
-        }).select("_id")
+        }).populate([
+          {
+            path: "event",
+            populate: { path: "tournament" },
+          },
+        ])
 
         // Convert them to string for easy comparison
         const existingIds = existingEntries.map((e) => e._id.toString())
@@ -234,8 +244,36 @@ const paymentResolvers = {
 
         // If there are missing entries, throw an error
         if (missingIds.length > 0) {
-          throw new Error(
-            `The following entry IDs do not exist: ${missingIds.join(", ")}`
+          throw new GraphQLError("Some entries not found.", {
+            extensions: { code: "NOT_FOUND" },
+          })
+        }
+
+        const latestEntryStatuses = existingEntries.map(
+          (entry) => entry.statuses[entry.statuses.length - 1]?.status
+        )
+
+        if (
+          latestEntryStatuses.some(
+            (status) =>
+              ![
+                EntryStatus.PAYMENT_PENDING,
+                EntryStatus.PAYMENT_PARTIALLY_PAID,
+              ].includes(status as EntryStatus)
+          )
+        ) {
+          throw new GraphQLError(
+            `The following entries cannot be paid due to their current entry status: [${existingEntries
+              .filter(
+                (_, i) =>
+                  latestEntryStatuses[i] !== EntryStatus.PAYMENT_PENDING &&
+                  latestEntryStatuses[i] !== EntryStatus.PAYMENT_PARTIALLY_PAID
+              )
+              .map((e) => e.entryNumber)
+              .join(", ")}]`,
+            {
+              extensions: { code: "INVALID_OPERATION" },
+            }
           )
         }
 
@@ -243,33 +281,152 @@ const paymentResolvers = {
           ...args.input,
           statuses: [
             {
-              status: PaymentStatus.PENDING,
+              status: PaymentStatus.SENT,
               date: new Date(),
               by: ctx.user?._id,
             },
           ],
         })
+
+        const totalFullyPaidFees = existingEntries.reduce((total, entry) => {
+          const isEarlyBird = entry.isEarlyBird
+          const isDoubles = entry.event.type === "DOUBLES"
+          const entryFee =
+            ((isEarlyBird
+              ? entry.event.earlyBirdPricePerPlayer
+              : entry.event.pricePerPlayer) || 0) * (isDoubles ? 2 : 1)
+          const isFullyPaidFee = args.input.entryList.find(
+            (log) => log.entry.toString() === entry._id.toString()
+          )?.isFullyPaid
+            ? entryFee
+            : 0
+          // Skip if not fully paid
+          return total + isFullyPaidFee
+        }, 0)
+
+        await Promise.all(
+          args.input.entryList.map(async (log, _, logArray) => {
+            const thisEntry = await Entry.findById(log.entry)
+              .populate("event")
+              .lean()
+            if (!thisEntry)
+              throw new GraphQLError("Entry not found", {
+                extensions: { code: "NOT_FOUND" },
+              })
+
+            const isEarlyBird = thisEntry.isEarlyBird
+            const isDoubles = thisEntry.event.type === "DOUBLES"
+            const totalEntryFee =
+              ((isEarlyBird
+                ? thisEntry?.event?.earlyBirdPricePerPlayer
+                : thisEntry?.event?.pricePerPlayer) || 0) * (isDoubles ? 2 : 1)
+
+            const paidValue = log.isFullyPaid
+              ? totalEntryFee
+              : payment.amount - totalFullyPaidFees
+
+            const updatedEntry = await Entry.findByIdAndUpdate(
+              log.entry,
+              {
+                $push: {
+                  statuses: {
+                    status: log.isFullyPaid
+                      ? EntryStatus.PAYMENT_PAID
+                      : EntryStatus.PAYMENT_PARTIALLY_PAID,
+                    date: new Date(),
+                    by: null,
+                    reason: `${Number(paidValue).toLocaleString("en-US", {
+                      style: "currency",
+                      currency: thisEntry.event?.currency || "PHP",
+                    })} - Payment Reference No.: ${payment.referenceNumber}`,
+                  },
+                },
+              },
+              {
+                new: true,
+                populate: {
+                  path: "event",
+                  populate: { path: "tournament" },
+                },
+              }
+            )
+            pubsub.publish("ENTRY_CHANGED", {
+              entryChanged: {
+                type: log.isFullyPaid ? "PAID" : "PARTIALLY_PAID",
+                entry: {
+                  _id: updatedEntry?._id,
+                  dateUpdated: new Date(),
+                  entryNumber: updatedEntry?.entryNumber,
+                  entryKey: updatedEntry?.entryKey,
+                  playerList: {
+                    player1Name:
+                      updatedEntry?.player1Entry.firstName +
+                      " " +
+                      updatedEntry?.player1Entry.lastName,
+                    player2Name: updatedEntry?.player2Entry
+                      ? updatedEntry?.player2Entry.firstName +
+                        " " +
+                        updatedEntry?.player2Entry.lastName
+                      : null,
+                  },
+                  eventName: updatedEntry?.event?.name,
+                  tournamentName: updatedEntry?.event?.tournament?.name,
+                  club: updatedEntry?.club,
+                  isInSoftware: updatedEntry?.isInSoftware,
+                  isEarlyBird: updatedEntry?.isEarlyBird,
+                  currentStatus:
+                    updatedEntry?.statuses[updatedEntry?.statuses?.length - 1]
+                      ?.status || "PENDING",
+                },
+              },
+            })
+          })
+        )
+
         // Notify via subscription
         pubsub.publish(SUB_TRIGGER, {
-          paymentChanged: { type: "CREATE", payment },
+          paymentChanged: {
+            type: "CREATE",
+            payment: {
+              _id: payment._id,
+              payerName: payment.payerName,
+              referenceNumber: payment.referenceNumber,
+              amount: payment.amount,
+              method: payment.method,
+              paymentDate: payment.paymentDate,
+              currentStatus: PaymentStatus.SENT,
+              entries: existingEntries
+                .map((entry) => entry.entryNumber)
+                .join(", "),
+            },
+          },
         })
 
-        // Email user and admin about new entry 1
-        // await transporter.sendMail({
-        //   from: `"${tournament.name}" <${process.env.SMTP_USER}>`,
-        //   to: [entry.player1Entry.email, entry.player2Entry?.email]
-        //     .filter(Boolean)
-        //     .join(", "),
-        //   cc: [process.env.SMTP_USER, "development@c-one.ph"].join(", "),
-        //   subject: `${tournament.name} | Registration Under Review`,
-        //   html: await render(
-        //     createElement(RegistrationConfirmationEmail, {
-        //       entry,
-        //       event,
-        //       tournament,
-        //     })
-        //   ),
-        // })
+        // Email Details
+        const tournament = existingEntries[0]?.event?.tournament
+        const allPlayersEmails = existingEntries
+          .flatMap((entry) => [
+            entry.player1Entry.email,
+            entry.player2Entry?.email,
+          ])
+          .filter(
+            (email, index, self) => email && self.indexOf(email) === index
+          ) // unique emails
+
+        //Email user and admin about new entry 1
+        await transporter.sendMail({
+          from: `"${tournament?.name}" <${process.env.SMTP_USER}>`,
+          to: allPlayersEmails.filter(Boolean).join(", "),
+          cc: [process.env.SMTP_USER, "development@c-one.ph"].join(", "),
+          subject: `${tournament?.name} | Payment Sent Under Review`,
+          html: await render(
+            createElement(PaymentSentEmail, {
+              payment,
+              entries: existingEntries,
+              tournament: tournament as ITournament, // Ensure type matches or handle undefined
+            })
+          ),
+        })
 
         return {
           ok: true,

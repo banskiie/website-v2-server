@@ -7,7 +7,7 @@ export const PaymentMethodEnum = z.enum([
 ])
 
 export const PaymentStatusEnum = z.enum([
-  "PENDING",
+  "SENT",
   "VERIFIED",
   "DUPLICATE",
   "REJECTED",

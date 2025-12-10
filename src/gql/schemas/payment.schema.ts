@@ -8,7 +8,7 @@ export default gql`
   }
 
   enum PaymentStatus {
-    PENDING
+    SENT
     VERIFIED
     DUPLICATE
     REJECTED
