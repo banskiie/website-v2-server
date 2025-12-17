@@ -45,7 +45,10 @@ const paymentResolvers = {
               path: "player1Entry player2Entry", // optional, if you also want their details
             },
           })
-          .lean() // optional: improves performance if you don’t need mongoose methods
+          .populate({
+            path: "statuses.by", // 👈 populate the 'by' field in statuses
+            model: "User", // 👈 make sure this matches your user model name
+          })
 
         if (!payment)
           throw new GraphQLError("Payment not found", {
