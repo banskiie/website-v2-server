@@ -17,7 +17,7 @@ import {
 } from "@react-email/components"
 import { endOfDay, format } from "date-fns"
 
-const RegistrationConfirmationEmail = ({
+const ApprovedEmail = ({
   entry,
   event,
   tournament,
@@ -336,4 +336,4 @@ const RegistrationConfirmationEmail = ({
   )
 }
 
-export default RegistrationConfirmationEmail
+export default ApprovedEmail

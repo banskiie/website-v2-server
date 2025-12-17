@@ -18,6 +18,7 @@ export default gql`
     status: PaymentStatus!
     date: DateTime!
     by: User
+    reason: String
   }
 
   type EntryShortInfo {
@@ -129,6 +130,9 @@ export default gql`
     createPayment(input: CreatePaymentInput!): Response!
     updatePayment(input: UpdatePaymentInput!): Response!
     transferPaymentToOtherEntry(input: TransferPaymentInput!): Response!
+    verifyPayment(_id: ID!): Response!
+    rejectPayment(_id: ID!): Response!
+    duplicatePayment(_id: ID!): Response!
   }
 
   enum PaymentActionType {

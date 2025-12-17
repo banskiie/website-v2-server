@@ -17,6 +17,7 @@ const PaymentStatusLog = new Schema<IPaymentStatusLog>(
     },
     date: { type: Date, required: true },
     by: { type: Schema.Types.ObjectId, ref: "User" },
+    reason: { type: String },
   },
   { _id: false }
 )

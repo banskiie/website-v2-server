@@ -19,6 +19,8 @@ import { createElement } from "react"
 import PaymentSentEmail from "../../../emails/payment-sent-email.js"
 import type { ITournament } from "../../types/tournament.interface.js"
 import { EntryStatus } from "../../types/entry.interface.js"
+import entryResolvers from "./entry.resolver.js"
+import VerifiedEmail from "../../../emails/verified-email.js"
 
 const SUB_TRIGGER = "PAYMENT_CHANGED"
 
@@ -491,6 +493,168 @@ const paymentResolvers = {
         return {
           ok: true,
           message: "Payment Transffered successfully",
+        }
+      } catch (error) {
+        throw error
+      }
+    }),
+    verifyPayment: compose(
+      validateAuth({
+        allowedRoles: [Role.ACCOUNTING, Role.ADMIN],
+      })
+    )(async (_: any, args: { _id: string }, ctx: IContext) => {
+      try {
+        if (!ctx.user)
+          throw new GraphQLError("Unauthorized", {
+            extensions: { code: "UNAUTHORIZED" },
+          })
+        const payment = await Payment.findById(args._id).populate(
+          "entryList.entry"
+        )
+        if (!payment)
+          throw new GraphQLError("Payment not found", {
+            extensions: { code: "NOT_FOUND" },
+          })
+        payment.statuses.push({
+          status: PaymentStatus.VERIFIED,
+          date: new Date(),
+          by: ctx.user._id,
+        })
+        await payment.save()
+        pubsub.publish(SUB_TRIGGER, {
+          paymentChanged: { type: "UPDATE", payment },
+        })
+
+        await Promise.all(
+          payment.entryList.map(async (e) => {
+            const entry = await Entry.findById(e.entry._id).populate({
+              path: "event",
+              populate: { path: "tournament" },
+            })
+            if (!entry) return
+
+            if (e.isFullyPaid)
+              entry.statuses.push(
+                {
+                  status: EntryStatus.PAYMENT_VERIFIED,
+                  date: new Date(),
+                  by: ctx.user?._id,
+                  reason: `Payment Reference No.: ${payment.referenceNumber}`,
+                },
+                {
+                  status: EntryStatus.VERIFIED,
+                  date: new Date(),
+                  by: ctx.user?._id,
+                }
+              )
+
+            await entry.save()
+
+            const updatedEntry = await Entry.findById(entry._id).populate({
+              path: "event",
+              populate: { path: "tournament" },
+            })
+            if (!updatedEntry) return
+
+            await transporter.sendMail({
+              from: `"${updatedEntry?.event?.tournament?.name}" <${process.env.SMTP_USER}>`,
+              to: [
+                updatedEntry.player1Entry.email,
+                updatedEntry.player2Entry?.email,
+              ]
+                .filter(Boolean)
+                .join(", "),
+              cc: [process.env.SMTP_USER, "development@c-one.ph"].join(", "),
+              subject: `Entry Verified 🥳 | ${updatedEntry?.event?.tournament?.name}`,
+              html: await render(
+                createElement(VerifiedEmail, {
+                  entry: updatedEntry,
+                  event: updatedEntry.event,
+                  tournament: updatedEntry.event.tournament,
+                  entryEventAmountDetails:
+                    await entryResolvers.Query.entryEventAmountDetails(
+                      _,
+                      {
+                        referenceNumber: `${updatedEntry.entryNumber}_${updatedEntry.entryKey}`,
+                      },
+                      ctx
+                    ),
+                })
+              ),
+            })
+
+            pubsub.publish("ENTRY_CHANGED", {
+              entryChanged: {
+                type: e.isFullyPaid ? "VERIFIED" : "PARTIALLY_PAID",
+                entry: {
+                  _id: entry._id,
+                  dateUpdated: new Date(),
+                  entryNumber: entry.entryNumber,
+                  entryKey: entry.entryKey,
+                  playerList: {
+                    player1Name:
+                      entry.player1Entry.firstName +
+                      " " +
+                      entry.player1Entry.lastName,
+                    player2Name: entry.player2Entry
+                      ? entry.player2Entry.firstName +
+                        " " +
+                        entry.player2Entry.lastName
+                      : null,
+                  },
+                  eventName: entry.event.name,
+                  tournamentName: entry.event.tournament.name,
+                  club: entry.club,
+                  isInSoftware: entry.isInSoftware,
+                  isEarlyBird: entry.isEarlyBird,
+                  currentStatus:
+                    entry.statuses[entry.statuses.length - 1]?.status ||
+                    "PENDING",
+                },
+              },
+            })
+          })
+        )
+        return {
+          ok: true,
+          message: "Payment verified successfully",
+        }
+      } catch (error) {
+        throw error
+      }
+    }),
+    rejectPayment: compose(
+      validateAuth({
+        allowedRoles: [Role.ACCOUNTING, Role.ADMIN],
+      })
+    )(async (_: any, args: { _id: string; reason?: string }, ctx: IContext) => {
+      try {
+        if (!ctx.user)
+          throw new GraphQLError("Unauthorized", {
+            extensions: { code: "UNAUTHORIZED" },
+          })
+        const payment = await Payment.findById(args._id)
+        if (!payment)
+          throw new GraphQLError("Payment not found", {
+            extensions: { code: "NOT_FOUND" },
+          })
+        payment.statuses.push({
+          status:
+            args.reason == "DUPLICATE"
+              ? PaymentStatus.DUPLICATE
+              : PaymentStatus.REJECTED,
+          date: new Date(),
+          by: ctx.user._id,
+          reason:
+            args.reason || "Payment details did not meet the requirements.",
+        })
+        await payment.save()
+        pubsub.publish(SUB_TRIGGER, {
+          paymentChanged: { type: "UPDATE", payment },
+        })
+        return {
+          ok: true,
+          message: "Payment verified successfully",
         }
       } catch (error) {
         throw error

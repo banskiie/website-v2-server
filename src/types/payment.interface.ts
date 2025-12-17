@@ -21,6 +21,7 @@ export interface IPaymentStatusLog {
   status: PaymentStatus
   date: Date
   by?: IUser
+  reason?: string
 }
 
 export interface IEntryList {

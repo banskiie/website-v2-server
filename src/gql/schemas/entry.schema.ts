@@ -221,6 +221,7 @@ export default gql`
     APPROVE
     PAID
     PARTIALLY_PAID
+    VERIFIED
     REJECT
     CANCEL
   }
