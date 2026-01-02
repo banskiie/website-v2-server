@@ -4,6 +4,7 @@ import {
   type IEntry,
   type IPlayerEntry,
   type IEntryStatusLog,
+  TransactionType,
 } from "../types/entry.interface.js"
 import { Gender } from "../types/shared.interface.js"
 import { JerseySize } from "../types/jersey.interface.js"
@@ -80,6 +81,34 @@ const entryStatusLogSchema = new Schema<IEntryStatusLog>(
   { _id: false }
 )
 
+const transactionsSchema = new Schema(
+  {
+    transactionId: {
+      type: String,
+      required: false,
+    },
+    transactionType: {
+      type: String,
+      enum: Object.values(TransactionType),
+      required: true,
+    },
+    pendingAmount: {
+      type: Number,
+      required: true,
+    },
+    amountChanged: {
+      type: Number,
+      required: true,
+    },
+    transactionDate: {
+      type: Date,
+      required: true,
+      default: Date.now,
+    },
+  },
+  { _id: false, timestamps: false }
+)
+
 const entrySchema = new Schema<IEntry>(
   {
     entryNumber: {
@@ -133,6 +162,10 @@ const entrySchema = new Schema<IEntry>(
       type: [entryStatusLogSchema],
       required: true,
       default: [],
+    },
+    transactions: {
+      type: [transactionsSchema],
+      required: false,
     },
     remarks: {
       type: [Remark],

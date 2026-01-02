@@ -140,7 +140,8 @@ export default gql`
   type TournamentOption {
     label: String!
     value: ID!
-    hasEarlyBird: Boolean!
+    hasEarlyBird: Boolean
+    earlyBirdRegistrationEnd: DateTime
   }
 
   type Query {

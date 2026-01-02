@@ -102,7 +102,7 @@ const VerifiedEmail = ({
               </Text>
               <Text>
                 We are pleased to inform you that your registration for the{" "}
-                <strong>{tournament?.name || "Placeholder"}</strong> has been
+                <strong>{tournament?.name || "Placeholder"}</strong> has been{" "}
                 <strong>successfully verified</strong> and is complete.
               </Text>
               <Text>

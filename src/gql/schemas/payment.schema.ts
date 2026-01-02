@@ -131,7 +131,7 @@ export default gql`
     updatePayment(input: UpdatePaymentInput!): Response!
     transferPaymentToOtherEntry(input: TransferPaymentInput!): Response!
     verifyPayment(_id: ID!): Response!
-    rejectPayment(_id: ID!): Response!
+    rejectPayment(_id: ID!, reason: String): Response!
     duplicatePayment(_id: ID!): Response!
   }
 

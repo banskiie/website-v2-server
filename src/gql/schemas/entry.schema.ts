@@ -7,12 +7,20 @@ export default gql`
     LEVEL_PENDING
     LEVEL_APPROVED
     PAYMENT_PENDING
+    PAYMENT_REJECTED
     PAYMENT_PARTIALLY_PAID
     PAYMENT_PAID
     PAYMENT_VERIFIED
     VERIFIED
     REJECTED
     CANCELLED
+  }
+
+  enum TransactionType {
+    INITIAL_FEE
+    BALANCE_PAYMENT
+    REVERT_TRANSACTION
+    REFUND_PAYMENT
   }
 
   type PlayerEntry {
@@ -41,6 +49,14 @@ export default gql`
     by: User
   }
 
+  type Transaction {
+    transactionId: String
+    transactionType: TransactionType!
+    pendingAmount: Float!
+    amountChanged: Float!
+    transactionDate: DateTime!
+  }
+
   type Entry {
     _id: ID!
     entryNumber: String!
@@ -54,6 +70,7 @@ export default gql`
     isInSoftware: Boolean!
     isEarlyBird: Boolean!
     statuses: [EntryStatusLog!]!
+    transactions: [Transaction!]
     remarks: [Remark!]
     tournament: Tournament!
   }
@@ -206,7 +223,6 @@ export default gql`
     assignPlayers(input: assignPlayersInput!): Response!
     updateEntry(input: UpdateEntryInput!): Response!
     deleteEntry(_id: ID!): Response!
-    # New Mutations
     approveEntry(_id: ID!): Response!
     rejectEntry(input: CancelEntryInput!): Response!
     cancelEntry(input: CancelEntryInput!): Response!

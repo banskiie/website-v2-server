@@ -9,7 +9,8 @@
     "declarationMap": true,
     "noUncheckedIndexedAccess": true,
     "exactOptionalPropertyTypes": true,
-    "strict": true,
+    "strict": true, // Keep strict mode
+    "noImplicitAny": false, // Allow the use of 'any'
     "jsx": "react-jsx",
     "verbatimModuleSyntax": true,
     "isolatedModules": true,

@@ -12,12 +12,20 @@ export enum EntryStatus {
   LEVEL_PENDING = "LEVEL_PENDING",
   LEVEL_APPROVED = "LEVEL_APPROVED",
   PAYMENT_PENDING = "PAYMENT_PENDING",
+  PAYMENT_REJECTED = "PAYMENT_REJECTED",
   PAYMENT_PARTIALLY_PAID = "PAYMENT_PARTIALLY_PAID",
   PAYMENT_PAID = "PAYMENT_PAID",
   PAYMENT_VERIFIED = "PAYMENT_VERIFIED",
   VERIFIED = "VERIFIED",
   REJECTED = "REJECTED",
   CANCELLED = "CANCELLED",
+}
+
+export enum TransactionType {
+  INITIAL_FEE = "INITIAL_FEE",
+  BALANCE_PAYMENT = "BALANCE_PAYMENT",
+  REVERT_TRANSACTION = "REVERT_TRANSACTION",
+  REFUND_PAYMENT = "REFUND_PAYMENT",
 }
 
 export interface IPlayerEntry {
@@ -39,6 +47,14 @@ export interface IEntryStatusLog {
   by?: IUser
 }
 
+export interface ITransactions {
+  transactionId: string
+  transactionType: TransactionType
+  pendingAmount: number
+  amountChanged: number
+  transactionDate: Date
+}
+
 export interface IEntry extends Document {
   _id: Types.ObjectId
   entryNumber: string
@@ -51,6 +67,7 @@ export interface IEntry extends Document {
   connectedPlayer2?: IPlayer
   isInSoftware: boolean
   isEarlyBird: boolean
+  transactions?: ITransactions[]
   statuses: IEntryStatusLog[]
   remarks?: IRemark[]
 }

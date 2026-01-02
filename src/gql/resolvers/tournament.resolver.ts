@@ -223,12 +223,13 @@ export default {
     ),
     tournamentOptions: compose(validateAuth())(async () => {
       return await Tournament.find({ isActive: true })
-        .select("_id name settings.hasEarlyBird")
+        .select("_id name settings.hasEarlyBird dates.earlyBirdRegistrationEnd")
         .then((response) =>
           response.map((val) => ({
             label: val.name,
             value: val._id,
             hasEarlyBird: val.settings.hasEarlyBird,
+            earlyBirdRegistrationEnd: val.dates.earlyBirdRegistrationEnd,
           }))
         )
     }),

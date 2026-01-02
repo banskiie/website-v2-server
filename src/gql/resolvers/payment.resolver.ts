@@ -18,9 +18,10 @@ import { render } from "@react-email/components"
 import { createElement } from "react"
 import PaymentSentEmail from "../../../emails/payment-sent-email.js"
 import type { ITournament } from "../../types/tournament.interface.js"
-import { EntryStatus } from "../../types/entry.interface.js"
+import { EntryStatus, TransactionType } from "../../types/entry.interface.js"
 import entryResolvers from "./entry.resolver.js"
 import VerifiedEmail from "../../../emails/verified-email.js"
+import PaymentRejectedEmail from "../../../emails/payment-rejected.js"
 
 const SUB_TRIGGER = "PAYMENT_CHANGED"
 
@@ -524,20 +525,56 @@ const paymentResolvers = {
           by: ctx.user._id,
         })
         await payment.save()
+        const entryIds = payment.entryList.map((e) => e.entry._id)
+        const existingEntries = await Entry.find({
+          _id: { $in: entryIds },
+        }).populate([
+          {
+            path: "event",
+            populate: { path: "tournament" },
+          },
+        ])
+        // Notify via subscription
         pubsub.publish(SUB_TRIGGER, {
-          paymentChanged: { type: "UPDATE", payment },
+          paymentChanged: {
+            type: "UPDATE",
+            payment: {
+              _id: payment._id,
+              payerName: payment.payerName,
+              referenceNumber: payment.referenceNumber,
+              amount: payment.amount,
+              method: payment.method,
+              paymentDate: payment.paymentDate,
+              currentStatus: PaymentStatus.VERIFIED,
+              entries: existingEntries
+                .map((entry) => entry.entryNumber)
+                .join(", "),
+            },
+          },
         })
+
+        const fullyPaidEntryIds = payment.entryList
+          .filter((e) => e.isFullyPaid)
+          .map((e) => e.entry._id.toString())
+
+        const totalFullyPaidFees = existingEntries.reduce((total, entry) => {
+          if (!fullyPaidEntryIds.includes(entry._id.toString())) return total
+          const pendingAmount =
+            entry.transactions?.[entry.transactions.length - 1]
+              ?.pendingAmount || 0
+          return total + pendingAmount
+        }, 0)
 
         await Promise.all(
           payment.entryList.map(async (e) => {
-            const entry = await Entry.findById(e.entry._id).populate({
+            const fetchedEntry = await Entry.findById(e.entry._id).populate({
               path: "event",
               populate: { path: "tournament" },
             })
-            if (!entry) return
+            if (!fetchedEntry) return
 
             if (e.isFullyPaid)
-              entry.statuses.push(
+              fetchedEntry.statuses.push(
                 {
                   status: EntryStatus.PAYMENT_VERIFIED,
                   date: new Date(),
@@ -551,9 +588,28 @@ const paymentResolvers = {
                 }
               )
 
-            await entry.save()
+            const currentPendingAmount =
+              fetchedEntry?.transactions?.[
+                fetchedEntry?.transactions.length - 1
+              ]?.pendingAmount || 0
 
-            const updatedEntry = await Entry.findById(entry._id).populate({
+            fetchedEntry?.transactions?.push({
+              transactionId: payment._id.toString(),
+              transactionType: TransactionType.BALANCE_PAYMENT,
+              pendingAmount:
+                currentPendingAmount -
+                (e.isFullyPaid
+                  ? currentPendingAmount
+                  : payment.amount - totalFullyPaidFees),
+              amountChanged: payment.amount,
+              transactionDate: new Date(),
+            })
+
+            await fetchedEntry.save()
+
+            const updatedEntry = await Entry.findById(
+              fetchedEntry._id
+            ).populate({
               path: "event",
               populate: { path: "tournament" },
             })
@@ -590,6 +646,166 @@ const paymentResolvers = {
               entryChanged: {
                 type: e.isFullyPaid ? "VERIFIED" : "PARTIALLY_PAID",
                 entry: {
+                  _id: fetchedEntry._id,
+                  dateUpdated: new Date(),
+                  entryNumber: fetchedEntry.entryNumber,
+                  entryKey: fetchedEntry.entryKey,
+                  playerList: {
+                    player1Name:
+                      fetchedEntry.player1Entry.firstName +
+                      " " +
+                      fetchedEntry.player1Entry.lastName,
+                    player2Name: fetchedEntry.player2Entry
+                      ? fetchedEntry.player2Entry.firstName +
+                        " " +
+                        fetchedEntry.player2Entry.lastName
+                      : null,
+                  },
+                  eventName: fetchedEntry.event.name,
+                  tournamentName: fetchedEntry.event.tournament.name,
+                  club: fetchedEntry.club,
+                  isInSoftware: fetchedEntry.isInSoftware,
+                  isEarlyBird: fetchedEntry.isEarlyBird,
+                  currentStatus:
+                    fetchedEntry.statuses[fetchedEntry.statuses.length - 1]
+                      ?.status || "PENDING",
+                },
+              },
+            })
+          })
+        )
+        return {
+          ok: true,
+          message: "Payment verified successfully",
+        }
+      } catch (error) {
+        throw error
+      }
+    }),
+    rejectPayment: compose(
+      validateAuth({
+        allowedRoles: [Role.ACCOUNTING, Role.ADMIN],
+      })
+    )(async (_: any, args: { _id: string; reason?: string }, ctx: IContext) => {
+      try {
+        if (!ctx.user)
+          throw new GraphQLError("Unauthorized", {
+            extensions: { code: "UNAUTHORIZED" },
+          })
+        const payment = await Payment.findById(args._id).populate(
+          "entryList.entry"
+        )
+        if (!payment)
+          throw new GraphQLError("Payment not found", {
+            extensions: { code: "NOT_FOUND" },
+          })
+        payment.statuses.push({
+          status:
+            args.reason == "DUPLICATE"
+              ? PaymentStatus.DUPLICATE
+              : PaymentStatus.REJECTED,
+          date: new Date(),
+          by: ctx.user._id,
+          reason:
+            args.reason ||
+            `Payment details did not meet the requirements. | Payment Reference No.: ${payment.referenceNumber}`,
+        })
+        await payment.save()
+        const entryIds = payment.entryList.map((e) => e.entry._id)
+        const existingEntries = await Entry.find({
+          _id: { $in: entryIds },
+        }).populate([
+          {
+            path: "event",
+            populate: { path: "tournament" },
+          },
+        ])
+        // Notify via subscription
+        pubsub.publish(SUB_TRIGGER, {
+          paymentChanged: {
+            type: "UPDATE",
+            payment: {
+              _id: payment._id,
+              payerName: payment.payerName,
+              referenceNumber: payment.referenceNumber,
+              amount: payment.amount,
+              method: payment.method,
+              paymentDate: payment.paymentDate,
+              currentStatus:
+                args.reason == "DUPLICATE"
+                  ? PaymentStatus.DUPLICATE
+                  : PaymentStatus.REJECTED,
+              entries: existingEntries
+                .map((entry) => entry.entryNumber)
+                .join(", "),
+            },
+          },
+        })
+
+        // Email Details
+        const tournament = existingEntries[0]?.event?.tournament
+        const allPlayersEmails = existingEntries
+          .flatMap((entry) => [
+            entry.player1Entry.email,
+            entry.player2Entry?.email,
+          ])
+          .filter(
+            (email, index, self) => email && self.indexOf(email) === index
+          ) // unique emails
+
+        //Email user and admin about new entry 1
+        await transporter.sendMail({
+          from: `"${tournament?.name}" <${process.env.SMTP_USER}>`,
+          to: allPlayersEmails.filter(Boolean).join(", "),
+          cc: [process.env.SMTP_USER, "development@c-one.ph"].join(", "),
+          subject: `${tournament?.name} | Payment Rejected`,
+          html: await render(
+            createElement(PaymentRejectedEmail, {
+              payment,
+              entries: existingEntries,
+              tournament: tournament as ITournament, // Ensure type matches or handle undefined
+            })
+          ),
+        })
+
+        await Promise.all(
+          payment.entryList.map(async (e) => {
+            const entry = await Entry.findById(e.entry._id).populate({
+              path: "event",
+              populate: { path: "tournament" },
+            })
+            if (!entry) return
+
+            const latestStatus =
+              entry.statuses[entry.statuses.length - 2]?.status
+
+            if (e.isFullyPaid)
+              entry.statuses.push(
+                {
+                  status: EntryStatus.PAYMENT_REJECTED,
+                  date: new Date(),
+                  by: ctx.user?._id,
+                  reason: `Payment Reference No.: ${payment.referenceNumber}`,
+                },
+                {
+                  status: latestStatus || EntryStatus.PAYMENT_PENDING,
+                  date: new Date(),
+                  by: ctx.user?._id,
+                }
+              )
+
+            await entry.save()
+
+            const updatedEntry = await Entry.findById(entry._id).populate({
+              path: "event",
+              populate: { path: "tournament" },
+            })
+            if (!updatedEntry) return
+
+            pubsub.publish("ENTRY_CHANGED", {
+              entryChanged: {
+                type: e.isFullyPaid ? "VERIFIED" : "PARTIALLY_PAID",
+                entry: {
                   _id: entry._id,
                   dateUpdated: new Date(),
                   entryNumber: entry.entryNumber,
@@ -618,43 +834,7 @@ const paymentResolvers = {
             })
           })
         )
-        return {
-          ok: true,
-          message: "Payment verified successfully",
-        }
-      } catch (error) {
-        throw error
-      }
-    }),
-    rejectPayment: compose(
-      validateAuth({
-        allowedRoles: [Role.ACCOUNTING, Role.ADMIN],
-      })
-    )(async (_: any, args: { _id: string; reason?: string }, ctx: IContext) => {
-      try {
-        if (!ctx.user)
-          throw new GraphQLError("Unauthorized", {
-            extensions: { code: "UNAUTHORIZED" },
-          })
-        const payment = await Payment.findById(args._id)
-        if (!payment)
-          throw new GraphQLError("Payment not found", {
-            extensions: { code: "NOT_FOUND" },
-          })
-        payment.statuses.push({
-          status:
-            args.reason == "DUPLICATE"
-              ? PaymentStatus.DUPLICATE
-              : PaymentStatus.REJECTED,
-          date: new Date(),
-          by: ctx.user._id,
-          reason:
-            args.reason || "Payment details did not meet the requirements.",
-        })
-        await payment.save()
-        pubsub.publish(SUB_TRIGGER, {
-          paymentChanged: { type: "UPDATE", payment },
-        })
+
         return {
           ok: true,
           message: "Payment verified successfully",

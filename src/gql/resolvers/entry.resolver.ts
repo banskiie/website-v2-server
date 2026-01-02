@@ -15,6 +15,7 @@ import {
 } from "../../validators/entry.validator.js"
 import {
   EntryStatus,
+  TransactionType,
   type IAssignPlayersInput,
   type IEntryInput,
 } from "../../types/entry.interface.js"
@@ -339,7 +340,7 @@ const entryResolvers = {
       })
     )(async (_: any, args: { referenceNumber: string }) => {
       try {
-        let checkDate = undefined // date to check early bird against
+        let checkDate: Date | undefined = undefined // date to check early bird against
         const [entryNumber, entryKey] = args.referenceNumber.split("_")
         const entry = await Entry.findOne({ entryNumber, entryKey }).populate(
           "event"
@@ -368,20 +369,22 @@ const entryResolvers = {
         )
           ? checkDate
           : earlyBirdRegistrationEnd!
-        const isEarlyBird =
-          (now <= checkDate || entry.isEarlyBird) &&
-          tournament.settings.hasEarlyBird
+        const isEarlyBird = entry.isEarlyBird
+
+        // const amount =
+        //   (entry.event?.type === "DOUBLES" ? 2 : 1) *
+        //   parseInt(
+        //     String(
+        //       // Get early bird price if applicable
+        //       isEarlyBird
+        //         ? entry.event.earlyBirdPricePerPlayer || 0
+        //         : entry.event.pricePerPlayer || 0
+        //     )
+        //   )
 
         const amount =
-          (entry.event?.type === "DOUBLES" ? 2 : 1) *
-          parseInt(
-            String(
-              // Get early bird price if applicable
-              isEarlyBird
-                ? entry.event.earlyBirdPricePerPlayer || 0
-                : entry.event.pricePerPlayer || 0
-            )
-          )
+          entry?.transactions?.[entry?.transactions?.length - 1]?.pendingAmount ||
+          0
 
         return {
           amount,
@@ -475,17 +478,35 @@ const entryResolvers = {
         const { earlyBirdRegistrationEnd } = event.tournament.dates
         const { hasEarlyBird = false } = event.tournament.settings?.hasEarlyBird
 
+        const isEarlyBird = !!(hasEarlyBird && earlyBirdRegistrationEnd)
+          ? new Date() <= earlyBirdRegistrationEnd
+          : false
+
         const entry = await Entry.create({
           ...args.input,
-          isEarlyBird: !!(hasEarlyBird && earlyBirdRegistrationEnd)
-            ? // Now
-              new Date() <= earlyBirdRegistrationEnd
-            : false,
+          isEarlyBird,
           statuses: [
             {
               status: "PENDING",
               date: new Date(),
               by: null,
+            },
+          ],
+          transactions: [
+            {
+              transactionId: null,
+              transactionType: TransactionType.INITIAL_FEE,
+              pendingAmount:
+                event.type === "DOUBLES"
+                  ? 2 *
+                    (isEarlyBird
+                      ? event.earlyBirdPricePerPlayer
+                      : event.pricePerPlayer)
+                  : isEarlyBird
+                    ? event.earlyBirdPricePerPlayer
+                    : event.pricePerPlayer,
+              amountChanged: 0,
+              transactionDate: new Date(),
             },
           ],
         })
@@ -537,8 +558,21 @@ const entryResolvers = {
       validateInput(CreateEntrySchema)
     )(async (_: any, args: { input: IEntryInput }, ctx: IContext) => {
       try {
+        const event = await Event.findById(args.input.event)
+        if (!event)
+          throw new GraphQLError("Event not found", {
+            extensions: { code: "NOT_FOUND" },
+          })
+
+        const tournament = await Tournament.findById(event.tournament!)
+        if (!tournament)
+          throw new GraphQLError("Tournament not found", {
+            extensions: { code: "NOT_FOUND" },
+          })
+
         const entry = await Entry.create({
           ...args.input,
+          isEarlyBird: args.input.isEarlyBird,
           statuses: [
             {
               status: "PENDING",
@@ -560,6 +594,23 @@ const entryResolvers = {
                 ]
               : []),
           ],
+          transactions: [
+            {
+              transactionId: null,
+              transactionType: TransactionType.INITIAL_FEE,
+              pendingAmount:
+                event.type === "DOUBLES"
+                  ? 2 *
+                    (args.input.isEarlyBird
+                      ? event.earlyBirdPricePerPlayer
+                      : event.pricePerPlayer)
+                  : args.input.isEarlyBird
+                    ? event.earlyBirdPricePerPlayer
+                    : event.pricePerPlayer,
+              amountChanged: 0,
+              transactionDate: new Date(),
+            },
+          ],
         })
 
         // reusing another resolver
@@ -578,18 +629,6 @@ const entryResolvers = {
           },
           ctx
         )
-
-        const event = await Event.findById(args.input.event)
-        if (!event)
-          throw new GraphQLError("Event not found", {
-            extensions: { code: "NOT_FOUND" },
-          })
-
-        const tournament = await Tournament.findById(event.tournament!)
-        if (!tournament)
-          throw new GraphQLError("Tournament not found", {
-            extensions: { code: "NOT_FOUND" },
-          })
 
         // Email user and admin about new entry
         await transporter.sendMail({
@@ -633,9 +672,7 @@ const entryResolvers = {
               club: entry.club,
               isInSoftware: entry.isInSoftware,
               isEarlyBird: entry.isEarlyBird,
-              currentStatus:
-                entry?.statuses[entry?.statuses?.length - 1]?.status ||
-                "PENDING",
+              currentStatus: EntryStatus.LEVEL_PENDING,
             },
           },
         })
