@@ -1,4 +1,4 @@
-import type { ObjectId } from "mongoose"
+import { Types } from "mongoose"
 import { Document } from "mongoose"
 import type { IEntry } from "./entry.interface.js"
 import type { IUser } from "./user.interface.js"
@@ -10,10 +10,10 @@ export interface IRefund extends Document {
   payerName: string
   referenceNumber: string
   amount: number
-  entry: IEntry
+  entryList: IEntry[]
   method: PaymentMethod
-  proofOfPaymentURL: string
-  paymentDate: Date
+  proofOfRefundURL: string
+  refundDate: Date
   remarks: IRemark[]
   uploadedBy: IUser
 }
@@ -23,10 +23,10 @@ export interface IRefundInput extends Request {
   payerName: string
   referenceNumber: string
   amount: number
-  entry: IEntry
+  entryList: string[]
   method: PaymentMethod
-  proofOfPaymentURL: string
-  paymentDate: Date
+  proofOfRefundURL: string
+  refundDate: Date
   remarks: IRemarkInput[]
   uploadedBy: Types.ObjectId
 }

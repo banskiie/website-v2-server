@@ -45,7 +45,7 @@
   },
   "devDependencies": {
     "@faker-js/faker": "^10.0.0",
-    "@react-email/preview-server": "^4.3.0",
+    "@react-email/preview-server": "^5.1.1",
     "@types/cookie-parser": "^1.4.9",
     "@types/cors": "^2.8.19",
     "@types/express": "^5.0.3",

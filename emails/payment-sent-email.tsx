@@ -103,9 +103,10 @@ const PaymentSentEmail = ({
                 </span>
                 <span className="block">
                   Method:{" "}
-                  <span className="underline">
+                  <span className="underline capitalize">
                     {" "}
-                    {payment?.method || "Placeholder"}
+                    {payment?.method.replaceAll("_", " ").toLocaleLowerCase() ||
+                      "Placeholder"}
                   </span>
                 </span>
                 <span className="block">
@@ -113,7 +114,9 @@ const PaymentSentEmail = ({
                   <ul className="list-disc text-sm pl-5 m-0 mt-1">
                     {entries?.map((e) => (
                       <li key={e._id.toString()}>
-                        <span className="font-bold">{e.entryNumber}</span>{" "}
+                        <span className="font-bold">
+                          {e.event.name} ({e.event.type}) - ({e.entryNumber})
+                        </span>{" "}
                         {payment?.entryList?.some(
                           (entry) =>
                             entry.entry.toString() === e._id.toString() &&

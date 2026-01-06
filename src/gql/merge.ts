@@ -12,30 +12,33 @@ import tournamentSchema from "./schemas/tournament.schema.js"
 import userSchema from "./schemas/user.schema.js"
 import ticketSchema from "./schemas/ticket.schema.js"
 import videoSchema from "./schemas/video.schema.js"
+import refundSchema from "./schemas/refund.schema.js"
 
 // Resolvers
-import authResolver from "./resolvers/auth.resolver.js"
-import entryResolver from "./resolvers/entry.resolver.js"
-import eventResolver from "./resolvers/event.resolver.js"
-import jerseyResolver from "./resolvers/jersey.resolver.js"
-import paymentResolver from "./resolvers/payment.resolver.js"
-import playerResolver from "./resolvers/player.resolver.js"
-import tournamentResolver from "./resolvers/tournament.resolver.js"
-import userResolver from "./resolvers/user.resolver.js"
-import ticketResolver from "./resolvers/ticket.resolver.js"
-import videoResolver from "./resolvers/video.resolver.js"
+import authResolvers from "./resolvers/auth.resolver.js"
+import entryResolvers from "./resolvers/entry.resolver.js"
+import eventResolvers from "./resolvers/event.resolver.js"
+import jerseyResolvers from "./resolvers/jersey.resolver.js"
+import paymentResolvers from "./resolvers/payment.resolver.js"
+import playerResolvers from "./resolvers/player.resolver.js"
+import tournamentResolvers from "./resolvers/tournament.resolver.js"
+import userResolvers from "./resolvers/user.resolver.js"
+import ticketResolvers from "./resolvers/ticket.resolver.js"
+import videoResolvers from "./resolvers/video.resolver.js"
+import refundResolvers from "./resolvers/refund.resolver.js"
 
 const resolvers = mergeResolvers([
-  authResolver,
-  tournamentResolver,
-  userResolver,
-  eventResolver,
-  playerResolver,
-  videoResolver,
-  jerseyResolver,
-  entryResolver,
-  paymentResolver,
-  ticketResolver,
+  authResolvers,
+  tournamentResolvers,
+  userResolvers,
+  eventResolvers,
+  playerResolvers,
+  videoResolvers,
+  jerseyResolvers,
+  entryResolvers,
+  paymentResolvers,
+  ticketResolvers,
+  refundResolvers,
 ])
 
 const typeDefs = mergeTypeDefs([
@@ -50,6 +53,7 @@ const typeDefs = mergeTypeDefs([
   paymentSchema,
   ticketSchema,
   videoSchema,
+  refundSchema,
 ])
 
 export { resolvers, typeDefs }

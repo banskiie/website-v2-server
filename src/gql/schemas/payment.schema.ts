@@ -1,12 +1,6 @@
 import { gql } from "graphql-tag"
 
 export default gql`
-  enum PaymentMethod {
-    GCASH
-    BANK_TRANSFER
-    OVER_THE_COUNTER
-  }
-
   enum PaymentStatus {
     SENT
     VERIFIED

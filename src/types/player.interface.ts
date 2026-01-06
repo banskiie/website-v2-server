@@ -1,4 +1,4 @@
-import type { ObjectId } from "mongoose"
+import { Types } from "mongoose"
 import { Document } from "mongoose"
 import type { Gender } from "./shared.interface.js"
 

@@ -6,16 +6,16 @@ import type { IRefund } from "../types/refund.interface.js"
 const Refund = new Schema<IRefund>(
   {
     payerName: { type: String, required: true },
-    referenceNumber: { type: String, required: true, unique: true },
+    referenceNumber: { type: String, required: true },
     amount: { type: Number, required: true },
-    entry: { type: Schema.Types.ObjectId, ref: "Entry", required: true },
+    entryList: [{ type: Schema.Types.ObjectId, ref: "User", required: true }],
     method: {
       type: String,
       enum: Object.values(PaymentMethod),
       required: true,
     },
-    proofOfPaymentURL: { type: String, required: true },
-    paymentDate: { type: Date, required: true },
+    proofOfRefundURL: { type: String, required: true },
+    refundDate: { type: Date, required: true },
     remarks: [Remark],
     uploadedBy: { type: Schema.Types.ObjectId, ref: "User", required: true },
   },

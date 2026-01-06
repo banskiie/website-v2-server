@@ -1,4 +1,4 @@
-import type { ObjectId } from "mongoose"
+import { Types } from "mongoose"
 import { Document } from "mongoose"
 import type { IUser } from "./user.interface.js"
 
@@ -16,7 +16,7 @@ export interface IAttachment {
 
 export interface ITicketConversation {
   sender: TicketSender
-  agent?: IUser | ObjectId
+  agent?: IUser | Types.ObjectId
   message: string
   attachment?: IAttachment
   attachmentUrl?: string

@@ -63,4 +63,10 @@ export default gql`
     MALE
     FEMALE
   }
+
+  enum PaymentMethod {
+    GCASH
+    BANK_TRANSFER
+    OVER_THE_COUNTER
+  }
 `
