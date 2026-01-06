@@ -383,8 +383,8 @@ const entryResolvers = {
         //   )
 
         const amount =
-          entry?.transactions?.[entry?.transactions?.length - 1]?.pendingAmount ||
-          0
+          entry?.transactions?.[entry?.transactions?.length - 1]
+            ?.pendingAmount || 0
 
         return {
           amount,
@@ -458,6 +458,44 @@ const entryResolvers = {
         })
 
         return mergedStatuses
+      } catch (error) {
+        throw error
+      }
+    }),
+    searchEntryOptionsByKeyword: compose(
+      validateAuth({
+        requireSignIn: false,
+      })
+    )(async (_: any, args: { keyword: string }) => {
+      try {
+        const filteredEntries = await Entry.find({
+          $or: [
+            { entryNumber: { $regex: args.keyword, $options: "i" } },
+            { entryKey: { $regex: args.keyword, $options: "i" } },
+          ],
+        })
+          .populate("event")
+          .limit(10)
+
+        return filteredEntries.map((entry) => ({
+          label: entry.entryNumber,
+          value: entry.entryNumber,
+          event: entry.event.name,
+          players: [
+            {
+              firstName: entry.player1Entry.firstName,
+              lastName: entry.player1Entry.lastName,
+            },
+            ...(entry.player2Entry
+              ? [
+                  {
+                    firstName: entry.player2Entry.firstName,
+                    lastName: entry.player2Entry.lastName,
+                  },
+                ]
+              : []),
+          ],
+        }))
       } catch (error) {
         throw error
       }

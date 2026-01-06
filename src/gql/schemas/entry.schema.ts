@@ -197,6 +197,18 @@ export default gql`
     reason: String!
   }
 
+  type ShortPlayerInfo {
+    firstName: String!
+    lastName: String!
+  }
+
+  type EntryOption {
+    label: String!
+    value: ID!
+    event: String!
+    players: [ShortPlayerInfo]
+  }
+
   type Query {
     entry(_id: ID!): Entry!
     entries(
@@ -209,6 +221,7 @@ export default gql`
     # New Queries
     entryEventAmountDetails(referenceNumber: String!): EventAmountDetails
     entryStatusHistory(referenceNumber: String!): [StatusLog]
+    searchEntryOptionsByKeyword(keyword: String!): [EntryOption!]!
   }
 
   enum PaymentTransactionType {
