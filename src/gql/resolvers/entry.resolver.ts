@@ -462,24 +462,38 @@ const entryResolvers = {
         throw error
       }
     }),
-    searchEntryOptionsByKeyword: compose(
+    allActiveEntryOptions: compose(
       validateAuth({
         requireSignIn: false,
       })
     )(async (_: any, args: { keyword: string }) => {
       try {
-        const filteredEntries = await Entry.find({
-          $or: [
-            { entryNumber: { $regex: args.keyword, $options: "i" } },
-            { entryKey: { $regex: args.keyword, $options: "i" } },
-          ],
+        const activeEntries = await Entry.find({
+          statuses: {
+            $elemMatch: {
+              status: {
+                $in: [
+                  "PAYMENT_PAID",
+                  "PAYMENT_VERIFIED",
+                  "PAYMENT_PARTIALLY_PAID",
+                ],
+              },
+            },
+          },
         })
-          .populate("event")
-          .limit(10)
+          .populate({
+            path: "event",
+            populate: {
+              path: "tournament",
+            },
+          })
+          .then(
+            (entries) =>
+              entries.filter((entry) => !!entry.event?.tournament?.isActive) // Filter out entries without a tournament
+          )
 
-        return filteredEntries.map((entry) => ({
-          label: entry.entryNumber,
-          value: entry.entryNumber,
+        return activeEntries.map((entry) => ({
+          entryNumber: entry.entryNumber,
           event: entry.event.name,
           players: [
             {
