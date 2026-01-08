@@ -14,6 +14,10 @@ import { render } from "@react-email/components"
 import { createElement } from "react"
 import type { ITournament } from "../../types/tournament.interface.js"
 import RefundEmail from "../../../emails/refund-email.js"
+import {
+  CreateRefundSchema,
+  UpdateRefundSchema,
+} from "../../validators/refund.validator.js"
 
 const SUB_TRIGGER = "REFUND_CHANGED"
 
@@ -219,8 +223,8 @@ const refundResolvers = {
     createRefund: compose(
       validateAuth({
         requireSignIn: false,
-      })
-      // validateInput(CreateRefundSchema)
+      }),
+      validateInput(CreateRefundSchema)
     )(async (_: any, args: { input: IRefundInput }, ctx: IContext) => {
       try {
         const refundedEntries = await Entry.find({
@@ -293,8 +297,8 @@ const refundResolvers = {
     updateRefund: compose(
       validateAuth({
         allowedRoles: [Role.ACCOUNTING, Role.ADMIN],
-      })
-      // validateInput(UpdateEntrySchema)
+      }),
+      validateInput(UpdateRefundSchema)
     )(async (_: any, args: { input: IRefundInput }) => {
       try {
         const refundedEntries = await Entry.find({
