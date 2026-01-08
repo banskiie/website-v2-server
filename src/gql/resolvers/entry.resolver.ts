@@ -462,11 +462,61 @@ const entryResolvers = {
         throw error
       }
     }),
-    allActiveEntryOptions: compose(
+    activePaymentEntryOptions: compose(
       validateAuth({
         requireSignIn: false,
       })
-    )(async (_: any, args: { keyword: string }) => {
+    )(async () => {
+      try {
+        const activeEntries = await Entry.find({
+          $expr: {
+            $in: [
+              { $arrayElemAt: ["$statuses.status", -1] },
+              ["PAYMENT_PENDING", "PAYMENT_PARTIALLY_PAID"],
+            ],
+          },
+        })
+          .populate({
+            path: "event",
+            populate: {
+              path: "tournament",
+            },
+          })
+          .then(
+            (entries) =>
+              entries.filter((entry) => !!entry.event?.tournament?.isActive) // Filter out entries without a tournament
+          )
+
+        return activeEntries.map((entry) => ({
+          entryNumber: entry.entryNumber,
+          eventName: entry.event.name,
+          players: [
+            {
+              firstName: entry.player1Entry.firstName,
+              lastName: entry.player1Entry.lastName,
+            },
+            ...(entry.player2Entry
+              ? [
+                  {
+                    firstName: entry.player2Entry.firstName,
+                    lastName: entry.player2Entry.lastName,
+                  },
+                ]
+              : []),
+          ],
+          currentStatus: entry.statuses[entry.statuses.length - 1]?.status,
+          remainingFee:
+            entry.transactions?.[entry?.transactions.length - 1]?.pendingAmount,
+        }))
+      } catch (error) {
+        throw error
+      }
+    }),
+    activeRefundEntryOptions: compose(
+      validateAuth({
+        requireSignIn: false,
+      })
+    )(async () => {
       try {
         const activeEntries = await Entry.find({
           statuses: {

@@ -208,6 +208,14 @@ export default gql`
     players: [ShortPlayerInfo]
   }
 
+  type ExtendedEntryOption {
+    entryNumber: String!
+    eventName: String!
+    players: [ShortPlayerInfo]
+    currentStatus: EntryStatus
+    remainingFee: Float!
+  }
+
   type Query {
     entry(_id: ID!): Entry!
     entries(
@@ -220,7 +228,8 @@ export default gql`
     # New Queries
     entryEventAmountDetails(referenceNumber: String!): EventAmountDetails
     entryStatusHistory(referenceNumber: String!): [StatusLog]
-    allActiveEntryOptions: [EntryOption]
+    activeRefundEntryOptions: [EntryOption]
+    activePaymentEntryOptions: [ExtendedEntryOption]
   }
 
   enum PaymentTransactionType {
