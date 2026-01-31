@@ -8,6 +8,14 @@ export default gql`
     REJECTED
   }
 
+  enum TransferEntryStatus  {
+    PAYMENT_PENDING
+    PAYMENT_PARTIALLY_PAID
+    VERIFIED
+    REJECTED
+    CANCELLED
+  }
+
   type PaymentStatusLog {
     status: PaymentStatus!
     date: DateTime!
@@ -25,6 +33,14 @@ export default gql`
     entry: EntryShortInfo!
     isFullyPaid: Boolean!
   }
+
+  input TransferPaymentInput {
+    _id: ID!
+    entryList: [EntryListInput!]!
+    remarks: [RemarkInput!]
+    oldEntriesStatus: TransferEntryStatus
+  }
+
 
   type Payment {
     _id: ID!
@@ -69,14 +85,14 @@ export default gql`
   }
 
   input EntryListInput {
-    entry: [ID!]!
+    entry: [String!]!
     isFullyPaid: Boolean!
   }
 
   input PaymentStatusLogInput {
     status: PaymentStatus!
     date: DateTime!
-    by: ID!
+    by: ID
   }
 
   input CreatePaymentInput {
@@ -102,13 +118,6 @@ export default gql`
     entryList: [EntryListInput!]
   }
 
-  input TransferPaymentInput {
-    _id: ID!
-    entryList: [EntryListInput!]
-    remarks: [RemarkInput!]
-    statuses: [PaymentStatusLogInput!]
-  }
-
   type Query {
     payment(_id: ID!): Payment!
     payments(
@@ -118,6 +127,8 @@ export default gql`
       filter: [Filter]
       sort: Sort
     ): PaymentConnection!
+    paymentsByEntryId(entryId: ID!): [Payment!]!
+    checkDuplicateReference(referenceNumber: String!): [Payment!]!
   }
 
   type Mutation {

@@ -1,6 +1,8 @@
 import {
   PaymentStatus,
+  TransferEntryStatus,
   type IPaymentInput,
+  type ITransferPaymentInput,
 } from "../../types/payment.interface.js"
 import Payment from "../../models/payment.model.js"
 import { Role } from "../../types/user.interface.js"
@@ -18,10 +20,12 @@ import { render } from "@react-email/components"
 import { createElement } from "react"
 import PaymentSentEmail from "../../../emails/payment-sent-email.js"
 import type { ITournament } from "../../types/tournament.interface.js"
-import { EntryStatus, TransactionType } from "../../types/entry.interface.js"
+import { EntryStatus, TransactionType, type IEntry } from "../../types/entry.interface.js"
 import entryResolvers from "./entry.resolver.js"
 import VerifiedEmail from "../../../emails/verified-email.js"
 import PaymentRejectedEmail from "../../../emails/payment-rejected.js"
+import jerseyModel from "../../models/jersey.model.js"
+import { JerseyStatus } from "../../types/jersey.interface.js"
 
 const SUB_TRIGGER = "PAYMENT_CHANGED"
 
@@ -40,15 +44,19 @@ const paymentResolvers = {
       try {
         const payment = await Payment.findById(args._id)
           .populate({
-            path: "entryList.entry", // 👈 populate the nested entry field
-            model: "Entry", // 👈 make sure this matches your model name
+            path: "entryList.entry",
+            model: "Entry",
             populate: {
-              path: "player1Entry player2Entry", // optional, if you also want their details
+              path: "player1Entry player2Entry",
             },
           })
           .populate({
-            path: "statuses.by", // 👈 populate the 'by' field in statuses
-            model: "User", // 👈 make sure this matches your user model name
+            path: "statuses.by",
+            select: "name email"
+          })
+          .populate({
+            path: "remarks.by",
+            select: "name email"
           })
 
         if (!payment)
@@ -61,6 +69,86 @@ const paymentResolvers = {
         throw error
       }
     }),
+    paymentsByEntryId: compose(
+      validateAuth({
+        allowedRoles: [
+          Role.ADMIN,
+          Role.ORGANIZER,
+          Role.SUPPORT,
+          Role.ACCOUNTING,
+        ],
+      })
+    )(async (_: any, args: { entryId: string }, ctx: IContext) => {
+      try {
+        const entry = await Entry.findById(args.entryId);
+
+        if (!entry) {
+          throw new GraphQLError("Entry not found", {
+            extensions: { code: "NOT_FOUND" },
+          });
+        }
+
+        const payments = await Payment.find({
+          "entryList.entry": new Types.ObjectId(args.entryId)
+        })
+          .populate({
+            path: "entryList.entry",
+            model: "Entry",
+            populate: {
+              path: "player1Entry player2Entry",
+            },
+          })
+          .populate({
+            path: "statuses.by",
+            select: "name email"
+          })
+          .populate({
+            path: "remarks.by",
+            select: "name email"
+          })
+          .sort({ paymentDate: -1 })
+
+        return payments;
+      } catch (error) {
+        throw error;
+      }
+    }),
+    checkDuplicateReference: compose(
+      validateAuth({
+        allowedRoles: [
+          Role.ADMIN,
+          Role.SUPPORT,
+          Role.ACCOUNTING,
+        ],
+      })
+    )(async (_: any, args: { referenceNumber: string }) => {
+      try {
+        const payments = await Payment.find({
+          referenceNumber: args.referenceNumber
+        })
+          .populate({
+            path: "entryList.entry",
+            model: "Entry",
+            populate: {
+              path: "player1Entry player2Entry",
+            },
+          })
+          .populate({
+            path: "statuses.by",
+            select: "name email contactNumber username role isActive createdAt updatedAt"
+          })
+          .populate({
+            path: "remarks.by",
+            select: "name email contactNumber username role isActive createdAt updatedAt"
+          })
+          .sort({ createdAt: -1 })
+
+        return payments
+      } catch (error) {
+        throw error
+      }
+    }),
+
     payments: compose(
       validateAuth({
         allowedRoles: [Role.ADMIN, Role.ORGANIZER, Role.SUPPORT],
@@ -217,7 +305,7 @@ const paymentResolvers = {
               hasNextPage: data.length > first,
             },
           }
-        } catch (error) {}
+        } catch (error) { }
       }
     ),
   },
@@ -226,13 +314,12 @@ const paymentResolvers = {
       validateAuth({
         requireSignIn: false,
       })
-      // validateInput(CreatePaymentSchema)
     )(async (_: any, args: { input: IPaymentInput }, ctx: IContext) => {
       try {
-        const entryIds = args.input.entryList.flatMap((e) => e.entry)
-        // Find all entries that exist in the DB
+        const entryNumbers = args.input.entryList.flatMap((e) => e.entry)
+
         const existingEntries = await Entry.find({
-          _id: { $in: entryIds },
+          entryNumber: { $in: entryNumbers },
         }).populate([
           {
             path: "event",
@@ -240,17 +327,13 @@ const paymentResolvers = {
           },
         ])
 
-        // Convert them to string for easy comparison
-        const existingIds = existingEntries.map((e) => e._id.toString())
+        const existingEntryNumbers = existingEntries.map((e) => e.entryNumber)
+        const missingEntryNumbers = entryNumbers.filter(
+          (num) => !existingEntryNumbers.includes(num)
+        )
 
-        // Find missing IDs
-        const missingIds = entryIds
-          .map((id) => id.toString())
-          .filter((id) => !existingIds.includes(id))
-
-        // If there are missing entries, throw an error
-        if (missingIds.length > 0) {
-          throw new GraphQLError("Some entries not found.", {
+        if (missingEntryNumbers.length > 0) {
+          throw new GraphQLError(`Entries not found: ${missingEntryNumbers.join(', ')}`, {
             extensions: { code: "NOT_FOUND" },
           })
         }
@@ -283,8 +366,62 @@ const paymentResolvers = {
           )
         }
 
+        type PaymentDistributionItem = {
+          entryId: Types.ObjectId;
+          entry: IEntry
+          amountPaid: number;
+          isFullyPaid: boolean;
+          newPendingAmount: number;
+        }
+
+        const entriesWithPending = existingEntries.map(entry => {
+          const lastTransaction = entry.transactions?.[entry.transactions?.length - 1]
+          const pendingAmount = lastTransaction?.pendingAmount || 0
+
+          return {
+            entry,
+            pendingAmount
+          }
+        })
+
+        const totalPendingAmount = entriesWithPending.reduce((sum, item) => sum + item.pendingAmount, 0)
+
+        const totalPaymentAmount = args.input.amount
+        let remainingPayment = totalPaymentAmount
+
+        const sortedEntries = [...entriesWithPending].sort((a, b) => b.pendingAmount - a.pendingAmount)
+
+        const paymentDistribution: PaymentDistributionItem[] = []
+
+        for (const item of sortedEntries) {
+          if (remainingPayment <= 0) break
+
+          const amountForThisEntry = Math.min(remainingPayment, item.pendingAmount)
+          const isFullyPaid = amountForThisEntry >= item.pendingAmount
+
+          paymentDistribution.push({
+            entryId: item.entry._id,
+            entry: item.entry,
+            amountPaid: amountForThisEntry,
+            isFullyPaid,
+            newPendingAmount: item.pendingAmount - amountForThisEntry
+          })
+
+          remainingPayment -= amountForThisEntry
+        }
+
+        if (remainingPayment > 0) {
+          // Payment exceeds total pending amount - this could be an overpayment
+          // handle this differently (sa refund)
+          console.warn(`Payment exceeds total pending amount by ₱${remainingPayment}. Overpayment detected.`)
+        }
+
         const payment = await Payment.create({
           ...args.input,
+          entryList: paymentDistribution.map(item => ({
+            entry: [item.entryId],
+            isFullyPaid: item.isFullyPaid
+          })),
           statuses: [
             {
               status: PaymentStatus.SENT,
@@ -294,58 +431,33 @@ const paymentResolvers = {
           ],
         })
 
-        const totalFullyPaidFees = existingEntries.reduce((total, entry) => {
-          const isEarlyBird = entry.isEarlyBird
-          const isDoubles = entry.event.type === "DOUBLES"
-          const entryFee =
-            ((isEarlyBird
-              ? entry.event.earlyBirdPricePerPlayer
-              : entry.event.pricePerPlayer) || 0) * (isDoubles ? 2 : 1)
-          const isFullyPaidFee = args.input.entryList.find(
-            (log) => log.entry.toString() === entry._id.toString()
-          )?.isFullyPaid
-            ? entryFee
-            : 0
-          // Skip if not fully paid
-          return total + isFullyPaidFee
-        }, 0)
-
         await Promise.all(
-          args.input.entryList.map(async (log, _, logArray) => {
-            const thisEntry = await Entry.findById(log.entry)
-              .populate("event")
-              .lean()
-            if (!thisEntry)
-              throw new GraphQLError("Entry not found", {
-                extensions: { code: "NOT_FOUND" },
-              })
+          paymentDistribution.map(async (dist) => {
+            const thisEntry = dist.entry
 
-            const isEarlyBird = thisEntry.isEarlyBird
-            const isDoubles = thisEntry.event.type === "DOUBLES"
-            const totalEntryFee =
-              ((isEarlyBird
-                ? thisEntry?.event?.earlyBirdPricePerPlayer
-                : thisEntry?.event?.pricePerPlayer) || 0) * (isDoubles ? 2 : 1)
+            const newStatus = dist.newPendingAmount <= 0
+              ? EntryStatus.PAYMENT_PAID
+              : EntryStatus.PAYMENT_PARTIALLY_PAID
 
-            const paidValue = log.isFullyPaid
-              ? totalEntryFee
-              : payment.amount - totalFullyPaidFees
+            const newTransaction = {
+              transactionId: payment._id.toString(),
+              transactionType: TransactionType.BALANCE_PAYMENT,
+              pendingAmount: dist.newPendingAmount,
+              amountChanged: dist.amountPaid,
+              transactionDate: new Date(),
+            }
 
             const updatedEntry = await Entry.findByIdAndUpdate(
-              log.entry,
+              thisEntry._id,
               {
                 $push: {
                   statuses: {
-                    status: log.isFullyPaid
-                      ? EntryStatus.PAYMENT_PAID
-                      : EntryStatus.PAYMENT_PARTIALLY_PAID,
+                    status: newStatus,
                     date: new Date(),
-                    by: null,
-                    reason: `${Number(paidValue).toLocaleString("en-US", {
-                      style: "currency",
-                      currency: thisEntry.event?.currency || "PHP",
-                    })} - Payment Reference No.: ${payment.referenceNumber}`,
+                    by: ctx.user?._id || null,
+                    reason: `Payment of ₱${dist.amountPaid.toFixed(2)} - Payment Ref: ${payment.referenceNumber}`,
                   },
+                  transactions: newTransaction
                 },
               },
               {
@@ -356,32 +468,34 @@ const paymentResolvers = {
                 },
               }
             )
+
+            if (!updatedEntry) return
             pubsub.publish("ENTRY_CHANGED", {
               entryChanged: {
-                type: log.isFullyPaid ? "PAID" : "PARTIALLY_PAID",
+                type: dist.isFullyPaid ? "PAID" : "PARTIALLY_PAID",
                 entry: {
-                  _id: updatedEntry?._id,
+                  _id: updatedEntry._id,
                   dateUpdated: new Date(),
-                  entryNumber: updatedEntry?.entryNumber,
-                  entryKey: updatedEntry?.entryKey,
+                  entryNumber: updatedEntry.entryNumber,
+                  entryKey: updatedEntry.entryKey,
                   playerList: {
                     player1Name:
-                      updatedEntry?.player1Entry.firstName +
+                      updatedEntry.player1Entry.firstName +
                       " " +
-                      updatedEntry?.player1Entry.lastName,
-                    player2Name: updatedEntry?.player2Entry
-                      ? updatedEntry?.player2Entry.firstName +
-                        " " +
-                        updatedEntry?.player2Entry.lastName
+                      updatedEntry.player1Entry.lastName,
+                    player2Name: updatedEntry.player2Entry
+                      ? updatedEntry.player2Entry.firstName +
+                      " " +
+                      updatedEntry.player2Entry.lastName
                       : null,
                   },
-                  eventName: updatedEntry?.event?.name,
-                  tournamentName: updatedEntry?.event?.tournament?.name,
-                  club: updatedEntry?.club,
-                  isInSoftware: updatedEntry?.isInSoftware,
-                  isEarlyBird: updatedEntry?.isEarlyBird,
+                  eventName: (updatedEntry.event as any).name,
+                  tournamentName: (updatedEntry.event as any).tournament?.name,
+                  club: updatedEntry.club,
+                  isInSoftware: updatedEntry.isInSoftware,
+                  isEarlyBird: updatedEntry.isEarlyBird,
                   currentStatus:
-                    updatedEntry?.statuses[updatedEntry?.statuses?.length - 1]
+                    updatedEntry.statuses[updatedEntry.statuses.length - 1]
                       ?.status || "PENDING",
                 },
               },
@@ -389,7 +503,6 @@ const paymentResolvers = {
           })
         )
 
-        // Notify via subscription
         pubsub.publish(SUB_TRIGGER, {
           paymentChanged: {
             type: "CREATE",
@@ -408,7 +521,6 @@ const paymentResolvers = {
           },
         })
 
-        // Email Details
         const tournament = existingEntries[0]?.event?.tournament
         const allPlayersEmails = existingEntries
           .flatMap((entry) => [
@@ -417,9 +529,8 @@ const paymentResolvers = {
           ])
           .filter(
             (email, index, self) => email && self.indexOf(email) === index
-          ) // unique emails
+          )
 
-        //Email user and admin about new entry 1
         await transporter.sendMail({
           from: `"${tournament?.name}" <${process.env.SMTP_USER}>`,
           to: allPlayersEmails.filter(Boolean).join(", "),
@@ -429,7 +540,7 @@ const paymentResolvers = {
             createElement(PaymentSentEmail, {
               payment,
               entries: existingEntries,
-              tournament: tournament as ITournament, // Ensure type matches or handle undefined
+              tournament: tournament as ITournament,
             })
           ),
         })
@@ -446,57 +557,68 @@ const paymentResolvers = {
       validateAuth({
         allowedRoles: [Role.ACCOUNTING, Role.ADMIN],
       })
-      // validateInput(UpdateEntrySchema)
     )(async (_: any, args: { input: IPaymentInput }) => {
       try {
+        const entryNumbers = args.input.entryList.flatMap((e) => e.entry)
+        const existingEntries = await Entry.find({
+          entryNumber: { $in: entryNumbers },
+        })
+
+        const existingEntryNumbers = existingEntries.map((e) => e.entryNumber)
+        const missingEntryNumbers = entryNumbers.filter(
+          (num) => !existingEntryNumbers.includes(num)
+        )
+
+        if (missingEntryNumbers.length > 0) {
+          throw new GraphQLError(`Entries not found: ${missingEntryNumbers.join(', ')}`, {
+            extensions: { code: "NOT_FOUND" },
+          })
+        }
+
+        const paymentData = {
+          ...args.input,
+          entryList: args.input.entryList.map(item => ({
+            entry: existingEntries
+              .filter(entry => item.entry.includes(entry.entryNumber))
+              .map(entry => entry._id),
+            isFullyPaid: item.isFullyPaid
+          })),
+        }
+
         const payment = await Payment.findByIdAndUpdate(
           args.input._id,
-          args.input,
+          paymentData,
           {
             new: true,
           }
         )
+
         if (!payment)
           throw new GraphQLError("Payment not found", {
             extensions: { code: "NOT_FOUND" },
           })
 
         pubsub.publish(SUB_TRIGGER, {
-          paymentChange: { type: "UPDATE", payment },
+          paymentChanged: {
+            type: "UPDATE",
+            payment: {
+              _id: payment._id,
+              payerName: payment.payerName,
+              referenceNumber: payment.referenceNumber,
+              amount: payment.amount,
+              method: payment.method,
+              paymentDate: payment.paymentDate,
+              currentStatus: payment.statuses[payment.statuses.length - 1]?.status || PaymentStatus.SENT,
+              entries: existingEntries
+                .map((entry) => entry.entryNumber)
+                .join(", "),
+            },
+          },
         })
+
         return {
           ok: true,
           message: "Payment updated successfully",
-        }
-      } catch (error) {
-        throw error
-      }
-    }),
-    transferPaymentToOtherEntry: compose(
-      validateAuth({
-        allowedRoles: [Role.ACCOUNTING, Role.ADMIN],
-      })
-      // validateInput(UpdateEntrySchema)
-    )(async (_: any, args: { input: IPaymentInput }) => {
-      try {
-        const payment = await Payment.findByIdAndUpdate(
-          args.input._id,
-          args.input,
-          {
-            new: true,
-          }
-        )
-        if (!payment)
-          throw new GraphQLError("Payment not found", {
-            extensions: { code: "NOT_FOUND" },
-          })
-
-        pubsub.publish(SUB_TRIGGER, {
-          paymentChange: { type: "UPDATE", payment },
-        })
-        return {
-          ok: true,
-          message: "Payment Transffered successfully",
         }
       } catch (error) {
         throw error
@@ -512,19 +634,31 @@ const paymentResolvers = {
           throw new GraphQLError("Unauthorized", {
             extensions: { code: "UNAUTHORIZED" },
           })
+
         const payment = await Payment.findById(args._id).populate(
           "entryList.entry"
         )
+
         if (!payment)
           throw new GraphQLError("Payment not found", {
             extensions: { code: "NOT_FOUND" },
           })
+
+        const currentStatus = payment.statuses[payment.statuses.length - 1]?.status
+        if (currentStatus === PaymentStatus.VERIFIED) {
+          throw new GraphQLError("Payment is already verified", {
+            extensions: { code: "INVALID_OPERATION" },
+          })
+        }
+
         payment.statuses.push({
           status: PaymentStatus.VERIFIED,
           date: new Date(),
-          by: ctx.user._id,
+          by: ctx.user,
         })
+
         await payment.save()
+
         const entryIds = payment.entryList.map((e) => e.entry._id)
         const existingEntries = await Entry.find({
           _id: { $in: entryIds },
@@ -534,7 +668,7 @@ const paymentResolvers = {
             populate: { path: "tournament" },
           },
         ])
-        // Notify via subscription
+
         pubsub.publish(SUB_TRIGGER, {
           paymentChanged: {
             type: "UPDATE",
@@ -557,84 +691,136 @@ const paymentResolvers = {
           .filter((e) => e.isFullyPaid)
           .map((e) => e.entry._id.toString())
 
-        const totalFullyPaidFees = existingEntries.reduce((total, entry) => {
-          if (!fullyPaidEntryIds.includes(entry._id.toString())) return total
-          const pendingAmount =
-            entry.transactions?.[entry.transactions.length - 1]
-              ?.pendingAmount || 0
-          return total + pendingAmount
-        }, 0)
+        const entriesWithPaymentAmount = await Promise.all(
+          existingEntries.map(async (entry) => {
+            const paymentTransaction = entry.transactions?.find(
+              t => t.transactionId === payment._id.toString() &&
+                t.transactionType === TransactionType.BALANCE_PAYMENT
+            )
+
+            return {
+              entry,
+              amountPaid: paymentTransaction?.amountChanged || 0,
+              isFullyPaid: fullyPaidEntryIds.includes(entry._id.toString()),
+              currentPendingAmount: entry.transactions?.[entry.transactions.length - 1]?.pendingAmount || 0
+            }
+          })
+        )
 
         await Promise.all(
-          payment.entryList.map(async (e) => {
-            const fetchedEntry = await Entry.findById(e.entry._id).populate({
-              path: "event",
-              populate: { path: "tournament" },
-            })
-            if (!fetchedEntry) return
-
-            if (e.isFullyPaid)
-              fetchedEntry.statuses.push(
+          entriesWithPaymentAmount.map(async ({ entry, amountPaid, isFullyPaid, currentPendingAmount }) => {
+            if (isFullyPaid) {
+              entry.statuses.push(
                 {
                   status: EntryStatus.PAYMENT_VERIFIED,
                   date: new Date(),
-                  by: ctx.user?._id,
+                  by: ctx.user,
                   reason: `Payment Reference No.: ${payment.referenceNumber}`,
                 },
                 {
                   status: EntryStatus.VERIFIED,
                   date: new Date(),
-                  by: ctx.user?._id,
+                  by: ctx.user,
                 }
               )
 
-            const currentPendingAmount =
-              fetchedEntry?.transactions?.[
-                fetchedEntry?.transactions.length - 1
-              ]?.pendingAmount || 0
+              const paymentTransactionIndex = entry.transactions?.findIndex(
+                t => t.transactionId === payment._id.toString() &&
+                  t.transactionType === TransactionType.BALANCE_PAYMENT
+              )
 
-            fetchedEntry?.transactions?.push({
-              transactionId: payment._id.toString(),
-              transactionType: TransactionType.BALANCE_PAYMENT,
-              pendingAmount:
-                currentPendingAmount -
-                (e.isFullyPaid
-                  ? currentPendingAmount
-                  : payment.amount - totalFullyPaidFees),
-              amountChanged: payment.amount,
-              transactionDate: new Date(),
+              if (paymentTransactionIndex !== -1 && paymentTransactionIndex !== undefined) {
+                if (entry.transactions && entry.transactions[paymentTransactionIndex]) {
+                  entry.transactions[paymentTransactionIndex].pendingAmount = 0
+                  entry.markModified('transactions')
+                }
+              } else {
+                entry.transactions?.push({
+                  transactionId: payment._id.toString(),
+                  transactionType: TransactionType.BALANCE_PAYMENT,
+                  pendingAmount: 0,
+                  amountChanged: amountPaid,
+                  transactionDate: new Date(),
+                })
+              }
+            } else {
+              entry.statuses.push({
+                status: EntryStatus.PAYMENT_VERIFIED,
+                date: new Date(),
+                by: ctx.user,
+                reason: `Payment Reference No.: ${payment.referenceNumber}`,
+              })
+
+              const paymentTransactionIndex = entry.transactions?.findIndex(
+                t => t.transactionId === payment._id.toString() &&
+                  t.transactionType === TransactionType.BALANCE_PAYMENT
+              )
+
+              if (paymentTransactionIndex !== -1 && paymentTransactionIndex !== undefined) {
+                if (entry.transactions && entry.transactions[paymentTransactionIndex]) {
+                  const transaction = entry.transactions[paymentTransactionIndex]
+                  if (transaction.pendingAmount < 0) {
+                    transaction.pendingAmount = Math.max(transaction.pendingAmount, 0)
+                    entry.markModified('transactions')
+                  }
+                }
+              }
+            }
+
+            const jersey = await jerseyModel.findOne({
+              player: {
+                $in: [
+                  entry.connectedPlayer1,
+                  entry.connectedPlayer2
+                ].filter(Boolean)
+              },
+              tournament: entry.event.tournament._id
             })
 
-            await fetchedEntry.save()
+            if (jersey) {
+              jersey.statuses.push({
+                status: JerseyStatus.PAID,
+                dateUpdated: new Date(),
+              })
+              await jersey.save()
 
-            const updatedEntry = await Entry.findById(
-              fetchedEntry._id
-            ).populate({
-              path: "event",
-              populate: { path: "tournament" },
-            })
-            if (!updatedEntry) return
+              const populatedJersey = await jerseyModel.findById(jersey._id)
+                .populate("player")
+                .populate("tournament")
+                .populate("statuses")
+
+              if (populatedJersey) {
+                pubsub.publish("JERSEY_CHANGED", {
+                  jerseyChanged: {
+                    type: "UPDATE",
+                    jersey: populatedJersey
+                  }
+                })
+              }
+            }
+
+            await entry.save()
 
             await transporter.sendMail({
-              from: `"${updatedEntry?.event?.tournament?.name}" <${process.env.SMTP_USER}>`,
+              from: `"${entry?.event?.tournament?.name}" <${process.env.SMTP_USER}>`,
               to: [
-                updatedEntry.player1Entry.email,
-                updatedEntry.player2Entry?.email,
+                entry.player1Entry.email,
+                entry.player2Entry?.email,
               ]
                 .filter(Boolean)
                 .join(", "),
               cc: [process.env.SMTP_USER, "development@c-one.ph"].join(", "),
-              subject: `Entry Verified 🥳 | ${updatedEntry?.event?.tournament?.name}`,
+              subject: `Entry Verified 🥳 | ${entry?.event?.tournament?.name}`,
               html: await render(
                 createElement(VerifiedEmail, {
-                  entry: updatedEntry,
-                  event: updatedEntry.event,
-                  tournament: updatedEntry.event.tournament,
+                  entry: entry,
+                  event: entry.event,
+                  tournament: entry.event.tournament,
                   entryEventAmountDetails:
                     await entryResolvers.Query.entryEventAmountDetails(
                       _,
                       {
-                        referenceNumber: `${updatedEntry.entryNumber}_${updatedEntry.entryKey}`,
+                        referenceNumber: `${entry.entryNumber}_${entry.entryKey}`,
                       },
                       ctx
                     ),
@@ -644,41 +830,430 @@ const paymentResolvers = {
 
             pubsub.publish("ENTRY_CHANGED", {
               entryChanged: {
-                type: e.isFullyPaid ? "VERIFIED" : "PARTIALLY_PAID",
+                type: isFullyPaid ? "VERIFIED" : "PARTIALLY_PAID",
                 entry: {
-                  _id: fetchedEntry._id,
+                  _id: entry._id,
                   dateUpdated: new Date(),
-                  entryNumber: fetchedEntry.entryNumber,
-                  entryKey: fetchedEntry.entryKey,
+                  entryNumber: entry.entryNumber,
+                  entryKey: entry.entryKey,
                   playerList: {
                     player1Name:
-                      fetchedEntry.player1Entry.firstName +
+                      entry.player1Entry.firstName +
                       " " +
-                      fetchedEntry.player1Entry.lastName,
-                    player2Name: fetchedEntry.player2Entry
-                      ? fetchedEntry.player2Entry.firstName +
-                        " " +
-                        fetchedEntry.player2Entry.lastName
+                      entry.player1Entry.lastName,
+                    player2Name: entry.player2Entry
+                      ? entry.player2Entry.firstName +
+                      " " +
+                      entry.player2Entry.lastName
                       : null,
                   },
-                  eventName: fetchedEntry.event.name,
-                  tournamentName: fetchedEntry.event.tournament.name,
-                  club: fetchedEntry.club,
-                  isInSoftware: fetchedEntry.isInSoftware,
-                  isEarlyBird: fetchedEntry.isEarlyBird,
+                  eventName: entry.event.name,
+                  tournamentName: entry.event.tournament.name,
+                  club: entry.club,
+                  isInSoftware: entry.isInSoftware,
+                  isEarlyBird: entry.isEarlyBird,
                   currentStatus:
-                    fetchedEntry.statuses[fetchedEntry.statuses.length - 1]
+                    entry.statuses[entry.statuses.length - 1]
                       ?.status || "PENDING",
                 },
               },
             })
           })
         )
+
         return {
           ok: true,
           message: "Payment verified successfully",
         }
       } catch (error) {
+        throw error
+      }
+    }),
+    transferPaymentToOtherEntry: compose(
+      validateAuth({
+        allowedRoles: [Role.ACCOUNTING, Role.ADMIN],
+      })
+    )(async (_: any, args: { input: ITransferPaymentInput }, ctx: IContext) => {
+      try {
+        const payment = await Payment.findById(args.input._id).populate("entryList.entry")
+
+        if (!payment) {
+          throw new GraphQLError("Payment not found", {
+            extensions: { code: "NOT_FOUND" },
+          })
+        }
+
+        const currentStatus = payment.statuses[payment.statuses.length - 1]?.status
+        if (currentStatus !== PaymentStatus.SENT) {
+          throw new GraphQLError("Only payments with SENT status can be transferred", {
+            extensions: { code: "INVALID_OPERATION" },
+          })
+        }
+
+        const newEntryNumbers = args.input.entryList.flatMap((e) => e.entry)
+
+        const newEntries = await Entry.find({
+          entryNumber: { $in: newEntryNumbers },
+        }).populate([
+          {
+            path: "event",
+            populate: { path: "tournament" },
+          }
+        ])
+
+        const existingEntryNumbers = newEntries.map((e) => e.entryNumber)
+        const missingEntryNumbers = newEntryNumbers.filter(
+          (num) => !existingEntryNumbers.includes(num)
+        )
+
+        if (missingEntryNumbers.length > 0) {
+          throw new GraphQLError(
+            `Entries not found: ${missingEntryNumbers.join(", ")}`,
+            {
+              extensions: { code: "NOT_FOUND" },
+            }
+          )
+        }
+
+        const latestEntryStatuses = newEntries.map(
+          (entry) => entry.statuses[entry.statuses.length - 1]?.status
+        )
+
+        const invalidEntries = newEntries.filter(
+          (_, i) =>
+            ![
+              EntryStatus.PAYMENT_PENDING,
+              EntryStatus.PAYMENT_PARTIALLY_PAID,
+            ].includes(latestEntryStatuses[i] as EntryStatus)
+        )
+
+        if (invalidEntries.length > 0) {
+          throw new GraphQLError(
+            `The following entries cannot receive payment due to their current status: [${invalidEntries
+              .map((e) => e.entryNumber)
+              .join(", ")}]`,
+            {
+              extensions: { code: "INVALID_OPERATION" },
+            }
+          )
+        }
+
+        const oldEntries = await Entry.find({
+          _id: { $in: payment.entryList.map((e) => e.entry._id) },
+        }).populate([
+          {
+            path: "event",
+            populate: { path: "tournament" },
+          },
+        ])
+
+        const originalEntriesInfo = oldEntries.map(entry => ({
+          entryNumber: entry.entryNumber,
+          entryKey: entry.entryKey,
+          fullReference: `${entry.entryNumber}_${entry.entryKey}`
+        }))
+
+        const originalEntriesDisplay = originalEntriesInfo
+          .map(e => e.fullReference)
+          .join(", ")
+
+        const getEntryStatusFromTransferStatus = (transferStatus: TransferEntryStatus): EntryStatus => {
+          switch (transferStatus) {
+            case TransferEntryStatus.PAYMENT_PENDING:
+              return EntryStatus.PAYMENT_PENDING
+            case TransferEntryStatus.PAYMENT_PARTIALLY_PAID:
+              return EntryStatus.PAYMENT_PARTIALLY_PAID
+            case TransferEntryStatus.VERIFIED:
+              return EntryStatus.VERIFIED
+            case TransferEntryStatus.REJECTED:
+              return EntryStatus.REJECTED
+            case TransferEntryStatus.CANCELLED:
+              return EntryStatus.CANCELLED
+            default:
+              return EntryStatus.PAYMENT_PENDING
+          }
+        }
+
+        const oldEntriesNewStatus = args.input.oldEntriesStatus
+          ? getEntryStatusFromTransferStatus(args.input.oldEntriesStatus)
+          : EntryStatus.PAYMENT_PENDING
+
+        const allowedOldEntryStatuses = [
+          TransferEntryStatus.PAYMENT_PENDING,
+          TransferEntryStatus.PAYMENT_PARTIALLY_PAID,
+          TransferEntryStatus.REJECTED,
+          TransferEntryStatus.CANCELLED,
+          TransferEntryStatus.VERIFIED
+        ]
+
+        if (args.input.oldEntriesStatus && !allowedOldEntryStatuses.includes(args.input.oldEntriesStatus)) {
+          throw new GraphQLError(
+            `Invalid status for old entries. Allowed statuses: ${allowedOldEntryStatuses.join(", ")}`,
+            {
+              extensions: { code: "INVALID_OPERATION" },
+            }
+          )
+        }
+
+        await Promise.all(
+          oldEntries.map(async (entry) => {
+            const originalTransactionIndex = entry.transactions?.findIndex(
+              (t) =>
+                t.transactionId === payment._id.toString() &&
+                t.transactionType === TransactionType.BALANCE_PAYMENT
+            )
+
+            if (originalTransactionIndex !== undefined && originalTransactionIndex !== -1) {
+              const originalTransaction = entry.transactions?.[originalTransactionIndex]
+
+              if (!originalTransaction) return
+
+              const restoredPendingAmount = (originalTransaction?.pendingAmount ?? 0) +
+                (originalTransaction?.amountChanged ?? 0)
+
+              if (entry.transactions) {
+                entry.transactions.splice(originalTransactionIndex, 1)
+              }
+
+              if (entry.transactions && entry.transactions.length > 0) {
+                const lastTransaction = entry.transactions[entry.transactions.length - 1]
+                if (lastTransaction) {
+                  lastTransaction.pendingAmount = Math.max(restoredPendingAmount, 0)
+                }
+              }
+
+              entry.statuses.push({
+                status: oldEntriesNewStatus,
+                date: new Date(),
+                by: ctx.user,
+                reason: `Payment transferred - ₱${originalTransaction.amountChanged?.toFixed(2) || '0.00'} removed. Entry status set to ${oldEntriesNewStatus}.`,
+              })
+
+              await entry.save()
+
+              pubsub.publish("ENTRY_CHANGED", {
+                entryChanged: {
+                  type: "UPDATE",
+                  entry: {
+                    _id: entry._id,
+                    dateUpdated: new Date(),
+                    entryNumber: entry.entryNumber,
+                    entryKey: entry.entryKey,
+                    playerList: {
+                      player1Name:
+                        entry.player1Entry.firstName +
+                        " " +
+                        entry.player1Entry.lastName,
+                      player2Name: entry.player2Entry
+                        ? entry.player2Entry.firstName +
+                        " " +
+                        entry.player2Entry.lastName
+                        : null,
+                    },
+                    eventName: (entry.event as any).name,
+                    tournamentName: (entry.event as any).tournament?.name,
+                    club: entry.club,
+                    isInSoftware: entry.isInSoftware,
+                    isEarlyBird: entry.isEarlyBird,
+                    currentStatus: oldEntriesNewStatus,
+                  },
+                },
+              })
+            }
+          })
+        )
+
+        const entriesWithPending = newEntries.map((entry) => {
+          const lastTransaction = entry.transactions?.[entry.transactions?.length - 1]
+          const pendingAmount = lastTransaction?.pendingAmount ?? 0
+
+          return {
+            entry,
+            pendingAmount,
+            entryNumber: entry.entryNumber,
+            entryKey: entry.entryKey,
+          }
+        })
+
+        const totalPendingAmount = entriesWithPending.reduce(
+          (sum, item) => sum + item.pendingAmount,
+          0
+        )
+
+        const totalPaymentAmount = payment.amount
+        let remainingPayment = totalPaymentAmount
+
+        const sortedEntries = [...entriesWithPending].sort(
+          (a, b) => b.pendingAmount - a.pendingAmount
+        )
+
+        const paymentDistribution: {
+          entryId: Types.ObjectId
+          entry: IEntry
+          entryNumber: string
+          entryKey: string
+          amountPaid: number
+          isFullyPaid: boolean
+          newPendingAmount: number
+        }[] = []
+
+        for (const item of sortedEntries) {
+          if (remainingPayment <= 0) break
+
+          const amountForThisEntry = Math.min(remainingPayment, item.pendingAmount)
+          const isFullyPaid = amountForThisEntry >= item.pendingAmount
+
+          paymentDistribution.push({
+            entryId: item.entry._id,
+            entry: item.entry,
+            entryNumber: item.entryNumber,
+            entryKey: item.entryKey,
+            amountPaid: amountForThisEntry,
+            isFullyPaid,
+            newPendingAmount: item.pendingAmount - amountForThisEntry,
+          })
+
+          remainingPayment -= amountForThisEntry
+        }
+
+        await Promise.all(
+          paymentDistribution.map(async (dist) => {
+            const thisEntry = dist.entry
+
+            const newStatus = dist.newPendingAmount <= 0
+              ? EntryStatus.PAYMENT_PAID
+              : EntryStatus.PAYMENT_PARTIALLY_PAID
+
+            const newTransaction = {
+              transactionId: payment._id.toString(),
+              transactionType: TransactionType.BALANCE_PAYMENT,
+              pendingAmount: dist.newPendingAmount,
+              amountChanged: dist.amountPaid,
+              transactionDate: new Date(),
+            }
+
+            const updatedEntry = await Entry.findByIdAndUpdate(
+              thisEntry._id,
+              {
+                $push: {
+                  statuses: {
+                    status: newStatus,
+                    date: new Date(),
+                    by: ctx.user,
+                    reason: `Payment transferred - ₱${dist.amountPaid.toFixed(2)} originally from Entry ${originalEntriesDisplay}`,
+                  },
+                  transactions: newTransaction,
+                },
+              },
+              {
+                new: true,
+                populate: {
+                  path: "event",
+                  populate: { path: "tournament" },
+                },
+              }
+            )
+
+            if (!updatedEntry) return
+
+            pubsub.publish("ENTRY_CHANGED", {
+              entryChanged: {
+                type: "UPDATE",
+                entry: {
+                  _id: updatedEntry._id,
+                  dateUpdated: new Date(),
+                  entryNumber: updatedEntry.entryNumber,
+                  entryKey: updatedEntry.entryKey,
+                  playerList: {
+                    player1Name:
+                      updatedEntry.player1Entry.firstName +
+                      " " +
+                      updatedEntry.player1Entry.lastName,
+                    player2Name: updatedEntry.player2Entry
+                      ? updatedEntry.player2Entry.firstName +
+                      " " +
+                      updatedEntry.player2Entry.lastName
+                      : null,
+                  },
+                  eventName: (updatedEntry.event as any).name,
+                  tournamentName: (updatedEntry.event as any).tournament?.name,
+                  club: updatedEntry.club,
+                  isInSoftware: updatedEntry.isInSoftware,
+                  isEarlyBird: updatedEntry.isEarlyBird,
+                  currentStatus: newStatus,
+                },
+              },
+            })
+          })
+        )
+
+        const updatedEntryList = args.input.entryList.map(entryListInput => {
+          const entryIdsInGroup = newEntries
+            .filter(entry => entryListInput.entry.includes(entry.entryNumber))
+            .map(entry => entry._id)
+
+          const isGroupFullyPaid = paymentDistribution
+            .filter(dist => entryListInput.entry.includes(dist.entryNumber))
+            .every(dist => dist.isFullyPaid)
+
+          return {
+            entry: entryIdsInGroup,
+            isFullyPaid: isGroupFullyPaid
+          }
+        })
+
+        const updatedPayment = await Payment.findByIdAndUpdate(
+          payment._id,
+          {
+            entryList: updatedEntryList,
+            $push: {
+              statuses: {
+                status: PaymentStatus.SENT,
+                date: new Date(),
+                by: ctx.user,
+                reason: `Payment transferred from ${originalEntriesDisplay} to new entries. Old entries set to ${oldEntriesNewStatus}.`,
+              },
+              ...(args.input.remarks && args.input.remarks.length > 0 && {
+                remarks: args.input.remarks.map(remark => ({
+                  ...remark,
+                  by: ctx.user
+                }))
+              }),
+            },
+          },
+          { new: true }
+        ).populate("entryList.entry")
+
+        if (!updatedPayment) {
+          throw new GraphQLError("Failed to update payment", {
+            extensions: { code: "INTERNAL_ERROR" },
+          })
+        }
+
+        pubsub.publish(SUB_TRIGGER, {
+          paymentChanged: {
+            type: "TRANSFER",
+            payments: [
+              {
+                _id: updatedPayment._id,
+                payerName: updatedPayment.payerName,
+                referenceNumber: updatedPayment.referenceNumber,
+                amount: updatedPayment.amount,
+                method: updatedPayment.method,
+                paymentDate: updatedPayment.paymentDate,
+                currentStatus: PaymentStatus.SENT,
+                entries: newEntries.map((entry) => entry.entryNumber).join(", "),
+              },
+            ],
+          },
+        })
+
+        return {
+          ok: true,
+          message: `Payment successfully transferred from ${originalEntriesDisplay} to new entries. Original entries set to ${oldEntriesNewStatus}.`,
+        }
+      } catch (error) {
+        console.error("Transfer payment error:", error)
         throw error
       }
     }),
@@ -688,10 +1263,10 @@ const paymentResolvers = {
       })
     )(async (_: any, args: { _id: string; reason?: string }, ctx: IContext) => {
       try {
-        if (!ctx.user)
-          throw new GraphQLError("Unauthorized", {
-            extensions: { code: "UNAUTHORIZED" },
-          })
+        // if (!ctx.user)
+        //   throw new GraphQLError("Unauthorized", {
+        //     extensions: { code: "UNAUTHORIZED" },
+        //   })
         const payment = await Payment.findById(args._id).populate(
           "entryList.entry"
         )
@@ -705,7 +1280,7 @@ const paymentResolvers = {
               ? PaymentStatus.DUPLICATE
               : PaymentStatus.REJECTED,
           date: new Date(),
-          by: ctx.user._id,
+          by: ctx.user,
           reason:
             args.reason ||
             `Payment details did not meet the requirements. | Payment Reference No.: ${payment.referenceNumber}`,
@@ -720,7 +1295,6 @@ const paymentResolvers = {
             populate: { path: "tournament" },
           },
         ])
-        // Notify via subscription
         pubsub.publish(SUB_TRIGGER, {
           paymentChanged: {
             type: "UPDATE",
@@ -742,7 +1316,6 @@ const paymentResolvers = {
           },
         })
 
-        // Email Details
         const tournament = existingEntries[0]?.event?.tournament
         const allPlayersEmails = existingEntries
           .flatMap((entry) => [
@@ -751,9 +1324,8 @@ const paymentResolvers = {
           ])
           .filter(
             (email, index, self) => email && self.indexOf(email) === index
-          ) // unique emails
+          )
 
-        //Email user and admin about new entry 1
         await transporter.sendMail({
           from: `"${tournament?.name}" <${process.env.SMTP_USER}>`,
           to: allPlayersEmails.filter(Boolean).join(", "),
@@ -763,7 +1335,7 @@ const paymentResolvers = {
             createElement(PaymentRejectedEmail, {
               payment,
               entries: existingEntries,
-              tournament: tournament as ITournament, // Ensure type matches or handle undefined
+              tournament: tournament as ITournament,
             })
           ),
         })
@@ -784,13 +1356,13 @@ const paymentResolvers = {
                 {
                   status: EntryStatus.PAYMENT_REJECTED,
                   date: new Date(),
-                  by: ctx.user?._id,
+                  by: ctx.user,
                   reason: `Payment Reference No.: ${payment.referenceNumber}`,
                 },
                 {
                   status: latestStatus || EntryStatus.PAYMENT_PENDING,
                   date: new Date(),
-                  by: ctx.user?._id,
+                  by: ctx.user,
                 }
               )
 
@@ -817,8 +1389,8 @@ const paymentResolvers = {
                       entry.player1Entry.lastName,
                     player2Name: entry.player2Entry
                       ? entry.player2Entry.firstName +
-                        " " +
-                        entry.player2Entry.lastName
+                      " " +
+                      entry.player2Entry.lastName
                       : null,
                   },
                   eventName: entry.event.name,

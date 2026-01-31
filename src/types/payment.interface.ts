@@ -17,6 +17,14 @@ export enum PaymentStatus {
   REJECTED = "REJECTED",
 }
 
+export enum TransferEntryStatus {
+  PAYMENT_PENDING = "PAYMENT_PENDING",
+  PAYMENT_PARTIALLY_PAID = "PAYMENT_PARTIALLY_PAID",
+  VERIFIED = "VERIFIED",
+  REJECTED = "REJECTED",
+  CANCELLED = "CANCELLED",
+}
+
 export interface IPaymentStatusLog {
   status: PaymentStatus
   date: Date
@@ -49,8 +57,15 @@ export interface IPaymentStatusLogInput {
 }
 
 export interface IEntryListInput {
-  entry: Types.ObjectId[]
+  entry: string[]
   isFullyPaid: boolean
+}
+
+export interface ITransferPaymentInput {
+  _id: Types.ObjectId
+  entryList: IEntryListInput[]
+  remarks: IRemarkInput[]
+  oldEntriesStatus?: TransferEntryStatus
 }
 
 export interface IPaymentInput extends Request {

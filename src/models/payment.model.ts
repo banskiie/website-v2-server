@@ -33,7 +33,7 @@ const EntryList = new Schema<IEntryList>(
 const Payment = new Schema<IPayment>(
   {
     payerName: { type: String, required: true },
-    referenceNumber: { type: String, unique: true },
+    referenceNumber: { type: String, required: true },
     entryList: [EntryList],
     amount: { type: Number, required: true },
     method: {

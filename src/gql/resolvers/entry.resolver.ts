@@ -33,8 +33,37 @@ import CancelledEmail from "../../../emails/cancelled-email.js"
 import CheckStatusEmail from "../../../emails/check-status-email.js"
 import Payment from "../../models/payment.model.js"
 import type { IPayment } from "../../types/payment.interface.js"
+import { JerseyStatus } from "../../types/jersey.interface.js"
+import jerseyModel from "../../models/jersey.model.js"
+import type { IValidDocument } from "../../types/player.interface.js"
 
 const SUB_TRIGGER = "ENTRY_CHANGED"
+
+const replacePlayerDocumentsInDB = async (
+  playerId: Types.ObjectId | string,
+  newDocuments: IValidDocument[],
+  replaceAll: boolean = true,
+) => {
+  try {
+    const player = await Player.findById(playerId)
+    if (!player) return null
+
+    if (replaceAll) {
+      player.validDocuments = newDocuments
+    } else {
+      const documentsToKeep = player.validDocuments.filter(existingDoc => !newDocuments.some(
+        newDoc => newDoc.documentType === existingDoc.documentType
+      ))
+
+      player.validDocuments = [...documentsToKeep, ...newDocuments]
+    }
+    await player.save()
+    return player
+  } catch (error) {
+    console.error("Error replacing player documents in DB:", error)
+    throw error
+  }
+}
 
 const entryResolvers = {
   Query: {
@@ -397,6 +426,48 @@ const entryResolvers = {
         throw error
       }
     }),
+    paymentRemarksByEntryId: compose(
+      validateAuth({
+        allowedRoles: [Role.ADMIN, Role.SUPPORT, Role.ACCOUNTING],
+      })
+    )(async (_: any, args: { entryId: string }) => {
+      try {
+        const entry = await Entry.findById(args.entryId);
+
+        if (!entry) {
+          throw new GraphQLError("Entry not found", {
+            extensions: { code: "NOT_FOUND" },
+          });
+        }
+
+        const payments = await Payment.find({
+          "entryList.entry": new Types.ObjectId(args.entryId)
+        })
+          .populate({
+            path: "remarks.by",
+            model: "User",
+          })
+          .sort({ paymentDate: -1 });
+
+        const paymentRemarks = payments.flatMap(payment =>
+          (payment.remarks || []).map(remark => ({
+            paymentId: payment._id,
+            paymentReferenceNumber: payment.referenceNumber,
+            payerName: payment.payerName,
+            amount: payment.amount,
+            remark: remark.remark,
+            date: remark.date,
+            by: remark.by
+          }))
+        );
+
+        return paymentRemarks.sort((a, b) =>
+          new Date(b.date).getTime() - new Date(a.date).getTime()
+        );
+      } catch (error) {
+        throw error;
+      }
+    }),
     entryStatusHistory: compose(
       validateAuth({
         requireSignIn: false,
@@ -422,16 +493,16 @@ const entryResolvers = {
 
         const paymentStatuses = payments.length
           ? payments.reduce((acc: any[], p: IPayment) => {
-              p.statuses.forEach(({ status, date, by }) => {
-                acc.push({
-                  status: status == "SENT" ? "PAYMENT_SENT" : status,
-                  date: date,
-                  by: by || null,
-                  reason: `Payment of ₱${p.amount} for [${p.entryList.map((e) => e.entry.entryNumber).join(", ")}] (Ref: ${p.referenceNumber})`,
-                })
+            p.statuses.forEach(({ status, date, by }) => {
+              acc.push({
+                status: status == "SENT" ? "PAYMENT_SENT" : status,
+                date: date,
+                by: by || null,
+                reason: `Payment of ₱${p.amount} for [${p.entryList.map((e) => e.entry.entryNumber).join(", ")}] (Ref: ${p.referenceNumber})`,
               })
-              return acc
-            }, [])
+            })
+            return acc
+          }, [])
           : []
 
         const mergedStatuses = [...entry.statuses, ...paymentStatuses].sort(
@@ -472,7 +543,7 @@ const entryResolvers = {
           $expr: {
             $in: [
               { $arrayElemAt: ["$statuses.status", -1] },
-              ["PAYMENT_PENDING", "PAYMENT_PARTIALLY_PAID"],
+              ["PAYMENT_PENDING", "PAYMENT_PARTIALLY_PAID", "PAYMENT_PAID"],
             ],
           },
         })
@@ -497,11 +568,11 @@ const entryResolvers = {
             },
             ...(entry.player2Entry
               ? [
-                  {
-                    firstName: entry.player2Entry.firstName,
-                    lastName: entry.player2Entry.lastName,
-                  },
-                ]
+                {
+                  firstName: entry.player2Entry.firstName,
+                  lastName: entry.player2Entry.lastName,
+                },
+              ]
               : []),
           ],
           currentStatus: entry.statuses[entry.statuses.length - 1]?.status,
@@ -552,11 +623,11 @@ const entryResolvers = {
             },
             ...(entry.player2Entry
               ? [
-                  {
-                    firstName: entry.player2Entry.firstName,
-                    lastName: entry.player2Entry.lastName,
-                  },
-                ]
+                {
+                  firstName: entry.player2Entry.firstName,
+                  lastName: entry.player2Entry.lastName,
+                },
+              ]
               : []),
           ],
         }))
@@ -601,9 +672,9 @@ const entryResolvers = {
               pendingAmount:
                 event.type === "DOUBLES"
                   ? 2 *
-                    (isEarlyBird
-                      ? event.earlyBirdPricePerPlayer
-                      : event.pricePerPlayer)
+                  (isEarlyBird
+                    ? event.earlyBirdPricePerPlayer
+                    : event.pricePerPlayer)
                   : isEarlyBird
                     ? event.earlyBirdPricePerPlayer
                     : event.pricePerPlayer,
@@ -629,8 +700,8 @@ const entryResolvers = {
                   entry.player1Entry.lastName,
                 player2Name: entry.player2Entry
                   ? entry.player2Entry.firstName +
-                    " " +
-                    entry.player2Entry.lastName
+                  " " +
+                  entry.player2Entry.lastName
                   : null,
               },
               eventName: event.name,
@@ -661,40 +732,175 @@ const entryResolvers = {
     )(async (_: any, args: { input: IEntryInput }, ctx: IContext) => {
       try {
         const event = await Event.findById(args.input.event)
-        if (!event)
+        if (!event) {
           throw new GraphQLError("Event not found", {
             extensions: { code: "NOT_FOUND" },
           })
+        }
 
         const tournament = await Tournament.findById(event.tournament!)
-        if (!tournament)
+        if (!tournament) {
           throw new GraphQLError("Tournament not found", {
             extensions: { code: "NOT_FOUND" },
           })
+        }
 
-        const entry = await Entry.create({
+        // Prepare player documents
+        const player1Documents: IValidDocument[] = args.input.player1Entry.validDocuments
+          ? args.input.player1Entry.validDocuments.map(doc => ({
+            documentURL: doc.documentURL,
+            documentType: doc.documentType,
+            dateUploaded: doc.dateUploaded || new Date()
+          }))
+          : []
+
+        const player2Documents: IValidDocument[] = args.input.player2Entry?.validDocuments
+          ? args.input.player2Entry.validDocuments.map(doc => ({
+            documentURL: doc.documentURL,
+            documentType: doc.documentType,
+            dateUploaded: doc.dateUploaded || new Date()
+          }))
+          : []
+
+        // Handle player creation/connection during entry creation
+        let connectedPlayer1Id = args.input.connectedPlayer1
+        let connectedPlayer2Id = args.input.connectedPlayer2
+        let shouldHaveAssignedStatus = false
+
+        // Handle Player 1
+        if (args.input.isPlayer1New) {
+          // Create new player from player1Entry data
+          const newPlayer1 = await Player.create({
+            firstName: args.input.player1Entry.firstName,
+            middleName: args.input.player1Entry.middleName || "",
+            lastName: args.input.player1Entry.lastName,
+            suffix: args.input.player1Entry.suffix || "",
+            gender: args.input.player1Entry.gender,
+            birthDate: args.input.player1Entry.birthDate,
+            email: args.input.player1Entry.email,
+            phoneNumber: args.input.player1Entry.phoneNumber,
+            jerseySize: args.input.player1Entry.jerseySize,
+            validDocuments: player1Documents
+          })
+          connectedPlayer1Id = newPlayer1._id
+          shouldHaveAssignedStatus = true
+        } else if (args.input.connectedPlayer1) {
+          // Update existing player if migrate data is requested
+          if (args.input.migratePlayer1Data) {
+            const updateData: any = {}
+
+            // Map migration fields
+            Object.entries(args.input.migratePlayer1Data).forEach(([key, value]) => {
+              if (value && key in args.input.player1Entry) {
+                updateData[key] = args.input.player1Entry[key as keyof typeof args.input.player1Entry]
+              }
+            })
+
+            // Add documents if requested
+            if (player1Documents.length > 0 && args.input.migratePlayer1Data.validDocuments) {
+              const player1 = await Player.findById(args.input.connectedPlayer1)
+              if (player1) {
+                const existingDocumentURLs = new Set(player1.validDocuments.map(doc => doc.documentURL))
+                const newDocuments = player1Documents.filter(doc => !existingDocumentURLs.has(doc.documentURL))
+
+                if (newDocuments.length > 0) {
+                  updateData.$push = { validDocuments: { $each: newDocuments } }
+                }
+              }
+            }
+
+            if (Object.keys(updateData).length > 0) {
+              await Player.findByIdAndUpdate(args.input.connectedPlayer1, updateData)
+            }
+          }
+          shouldHaveAssignedStatus = true
+        }
+
+        // Handle Player 2 (if exists)
+        if (args.input.player2Entry) {
+          if (args.input.isPlayer2New) {
+            // Create new player from player2Entry data
+            const newPlayer2 = await Player.create({
+              firstName: args.input.player2Entry.firstName,
+              middleName: args.input.player2Entry.middleName || "",
+              lastName: args.input.player2Entry.lastName,
+              suffix: args.input.player2Entry.suffix || "",
+              gender: args.input.player2Entry.gender,
+              birthDate: args.input.player2Entry.birthDate,
+              email: args.input.player2Entry.email,
+              phoneNumber: args.input.player2Entry.phoneNumber,
+              jerseySize: args.input.player2Entry.jerseySize,
+              validDocuments: player2Documents
+            })
+            connectedPlayer2Id = newPlayer2._id
+            shouldHaveAssignedStatus = true
+          } else if (args.input.connectedPlayer2) {
+            // Update existing player if migrate data is requested
+            if (args.input.migratePlayer2Data) {
+              const updateData: any = {}
+
+              // Map migration fields
+              Object.entries(args.input.migratePlayer2Data).forEach(([key, value]) => {
+                if (value && args.input.player2Entry && key in args.input.player2Entry) {
+                  updateData[key] = args.input.player2Entry[key as keyof typeof args.input.player2Entry]
+                }
+              })
+
+              // Add documents if requested
+              if (player2Documents.length > 0 && args.input.migratePlayer2Data.validDocuments) {
+                const player2 = await Player.findById(args.input.connectedPlayer2)
+                if (player2) {
+                  const existingDocumentURLs = new Set(player2.validDocuments.map(doc => doc.documentURL))
+                  const newDocuments = player2Documents.filter(doc => !existingDocumentURLs.has(doc.documentURL))
+
+                  if (newDocuments.length > 0) {
+                    updateData.$push = { validDocuments: { $each: newDocuments } }
+                  }
+                }
+              }
+
+              if (Object.keys(updateData).length > 0) {
+                await Player.findByIdAndUpdate(args.input.connectedPlayer2, updateData)
+              }
+            }
+            shouldHaveAssignedStatus = true
+          }
+        }
+
+        // Prepare entry data
+        const entryData: any = {
           ...args.input,
+          connectedPlayer1: connectedPlayer1Id,
+          connectedPlayer2: connectedPlayer2Id,
           isEarlyBird: args.input.isEarlyBird,
+          player1Entry: {
+            ...args.input.player1Entry,
+            validDocuments: player1Documents,
+          },
+          ...(args.input.player2Entry && {
+            player2Entry: {
+              ...args.input.player2Entry,
+              validDocuments: player2Documents,
+            },
+          }),
           statuses: [
             {
               status: "PENDING",
               date: new Date(),
               by: null,
             },
-            ...(args.input.connectedPlayer1 || args.input.connectedPlayer2
-              ? [
-                  {
-                    status: "ASSIGNED",
-                    date: new Date(),
-                    by: ctx.user!._id,
-                  },
-                  {
-                    status: "LEVEL_PENDING",
-                    date: new Date(),
-                    by: ctx.user!._id,
-                  },
-                ]
-              : []),
+            ...(shouldHaveAssignedStatus ? [
+              {
+                status: "ASSIGNED",
+                date: new Date(),
+                by: ctx.user,
+              },
+              {
+                status: "LEVEL_PENDING",
+                date: new Date(),
+                by: ctx.user,
+              },
+            ] : []),
           ],
           transactions: [
             {
@@ -703,9 +909,9 @@ const entryResolvers = {
               pendingAmount:
                 event.type === "DOUBLES"
                   ? 2 *
-                    (args.input.isEarlyBird
-                      ? event.earlyBirdPricePerPlayer
-                      : event.pricePerPlayer)
+                  (args.input.isEarlyBird
+                    ? event.earlyBirdPricePerPlayer
+                    : event.pricePerPlayer)
                   : args.input.isEarlyBird
                     ? event.earlyBirdPricePerPlayer
                     : event.pricePerPlayer,
@@ -713,43 +919,52 @@ const entryResolvers = {
               transactionDate: new Date(),
             },
           ],
-        })
+        }
 
-        // reusing another resolver
-        await entryResolvers.Mutation.assignPlayers(
-          _,
-          {
-            input: {
-              entry: entry._id.toString(),
-              isPlayer1New: !!args.input.isPlayer1New,
-              isPlayer2New: !!args.input.isPlayer2New,
-              connectedPlayer1: args.input.connectedPlayer1,
-              connectedPlayer2: args.input.connectedPlayer2,
-              migratePlayer1Data: args.input.migratePlayer1Data,
-              migratePlayer2Data: args.input.migratePlayer2Data,
-            },
-          },
-          ctx
-        )
+        delete entryData.migratePlayer1Data
+        delete entryData.migratePlayer2Data
+        delete entryData.isPlayer1New
+        delete entryData.isPlayer2New
 
-        // Email user and admin about new entry
-        await transporter.sendMail({
-          from: `"${tournament.name}" <${process.env.SMTP_USER}>`,
-          to: [entry.player1Entry.email, entry.player2Entry?.email]
-            .filter(Boolean)
-            .join(", "),
-          cc: [process.env.SMTP_USER, "development@c-one.ph"].join(", "),
-          subject: `${tournament.name} | Registration Under Review`,
-          html: await render(
-            createElement(RegistrationConfirmationEmail, {
-              entry,
-              event,
-              tournament,
-            })
-          ),
-        })
+        const entry = await Entry.create(entryData)
 
-        // Notify via subscription
+        if (!entry) {
+          throw new GraphQLError("Failed to create entry", {
+            extensions: { code: "INTERNAL_SERVER_ERROR" },
+          })
+        }
+
+        try {
+          await transporter.sendMail({
+            from: `"${tournament.name}" <${process.env.SMTP_USER}>`,
+            to: [entry.player1Entry.email, entry.player2Entry?.email]
+              .filter(Boolean)
+              .join(", "),
+            cc: [process.env.SMTP_USER, "development@c-one.ph"].join(", "),
+            subject: `${tournament.name} | Registration Under Review`,
+            html: await render(
+              createElement(RegistrationConfirmationEmail, {
+                entry,
+                event,
+                tournament,
+              })
+            ),
+          })
+        } catch (emailError) {
+          console.error("Failed to send email:", emailError)
+          // Don't throw error here - entry was created successfully
+        }
+
+        // Populate for subscription
+        const populatedEntry = await Entry.findById(entry._id)
+          .populate({
+            path: "event",
+            populate: { path: "tournament" },
+          })
+          .lean()
+
+        const currentStatus = shouldHaveAssignedStatus ? EntryStatus.LEVEL_PENDING : EntryStatus.PENDING
+
         pubsub.publish(SUB_TRIGGER, {
           entryChanged: {
             type: "CREATE",
@@ -765,8 +980,8 @@ const entryResolvers = {
                   entry.player1Entry.lastName,
                 player2Name: entry.player2Entry
                   ? entry.player2Entry.firstName +
-                    " " +
-                    entry.player2Entry.lastName
+                  " " +
+                  entry.player2Entry.lastName
                   : null,
               },
               eventName: event.name,
@@ -774,7 +989,7 @@ const entryResolvers = {
               club: entry.club,
               isInSoftware: entry.isInSoftware,
               isEarlyBird: entry.isEarlyBird,
-              currentStatus: EntryStatus.LEVEL_PENDING,
+              currentStatus,
             },
           },
         })
@@ -784,7 +999,7 @@ const entryResolvers = {
           message: "Entry created successfully",
         }
       } catch (error) {
-        console.error(error)
+        console.error("Create entry error:", error)
         throw error
       }
     }),
@@ -837,8 +1052,8 @@ const entryResolvers = {
                   entry.player1Entry.lastName,
                 player2Name: entry.player2Entry
                   ? entry.player2Entry.firstName +
-                    " " +
-                    entry.player2Entry.lastName
+                  " " +
+                  entry.player2Entry.lastName
                   : null,
               },
               eventName: (entry.event as any).name,
@@ -867,163 +1082,194 @@ const entryResolvers = {
       validateInput(AssignPlayersSchema)
     )(async (_: any, args: { input: IAssignPlayersInput }, ctx: IContext) => {
       try {
-        const existingEntry = await Entry.findById(args.input.entry).lean()
+        const existingEntry = await Entry.findById(args.input.entry)
+          .populate('connectedPlayer1 connectedPlayer2')
+          .lean()
         if (!existingEntry)
           throw new GraphQLError("Entry not found", {
             extensions: { code: "NOT_FOUND" },
           })
+
+        let player1Documents: IValidDocument[] = []
+        if (existingEntry.player1Entry?.validDocuments) {
+          player1Documents = existingEntry.player1Entry.validDocuments.map(doc => ({
+            documentURL: doc.documentURL,
+            documentType: doc.documentType,
+            dateUploaded: doc.dateUploaded || new Date()
+          }))
+        }
+
+        let player2Documents: IValidDocument[] = []
+        if (existingEntry.player2Entry?.validDocuments) {
+          player2Documents = existingEntry.player2Entry.validDocuments.map(doc => ({
+            documentURL: doc.documentURL,
+            documentType: doc.documentType,
+            dateUploaded: doc.dateUploaded || new Date()
+          }))
+        }
+
+        const updateData: any = {
+          ...existingEntry,
+          ...(args.input.isPlayer1New
+            ? await (async () => {
+              if (!existingEntry.player1Entry) {
+                throw new GraphQLError("Player 1 entry data not found", {
+                  extensions: { code: "BAD_USER_INPUT" },
+                })
+              }
+              const { player1Entry } = existingEntry
+              const newPlayer1 = await Player.create({
+                firstName: player1Entry.firstName,
+                middleName: player1Entry.middleName || "",
+                lastName: player1Entry.lastName,
+                suffix: player1Entry.suffix || "",
+                gender: player1Entry.gender,
+                birthDate: player1Entry.birthDate,
+                email: player1Entry.email,
+                phoneNumber: player1Entry.phoneNumber,
+                validDocuments: player1Documents
+              })
+
+              return { connectedPlayer1: newPlayer1._id }
+            })()
+            : await (async () => {
+              if (!existingEntry.player1Entry) {
+                throw new GraphQLError("Player 1 entry data not found", {
+                  extensions: { code: "BAD_USER_INPUT" },
+                })
+              }
+              const { connectedPlayer1, migratePlayer1Data } = args.input
+              if (connectedPlayer1) {
+                const player1 = await Player.findById(connectedPlayer1)
+                if (!player1)
+                  throw new GraphQLError("Player 1 not found", {
+                    extensions: { code: "NOT_FOUND" },
+                  })
+
+                const migrationPlayer1Data: any = {}
+                if (migratePlayer1Data) {
+                  Object.entries(migratePlayer1Data).forEach(([key, value]) => {
+                    if (value) {
+                      migrationPlayer1Data[key] = existingEntry.player1Entry[key as keyof typeof existingEntry.player1Entry]
+                    }
+                  })
+
+                  if (migratePlayer1Data.validDocuments && player1Documents.length > 0) {
+                    migrationPlayer1Data.validDocuments = player1Documents
+                  } else if (player1Documents.length > 0) {
+                    const existingDocumentURLs = new Set(player1.validDocuments.map(doc => doc.documentURL))
+                    const newDocuments = player1Documents.filter(doc => !existingDocumentURLs.has(doc.documentURL))
+
+                    if (newDocuments.length > 0) {
+                      migrationPlayer1Data.$push = { validDocuments: { $each: newDocuments } }
+                    }
+                  }
+                }
+
+                await Player.findByIdAndUpdate(
+                  player1._id,
+                  migrationPlayer1Data,
+                  { new: true }
+                )
+
+                return {
+                  connectedPlayer1: player1._id,
+                }
+              }
+              return {}
+            })()),
+          ...(args.input.isPlayer2New
+            ? await (async () => {
+              if (!existingEntry.player2Entry) {
+                throw new GraphQLError("Player 2 entry data not found", {
+                  extensions: { code: "BAD_USER_INPUT" },
+                })
+              }
+              const { player2Entry } = existingEntry
+              const newPlayer2 = await Player.create({
+                firstName: player2Entry.firstName,
+                middleName: player2Entry.middleName || "",
+                lastName: player2Entry.lastName,
+                suffix: player2Entry.suffix || "",
+                gender: player2Entry.gender,
+                birthDate: player2Entry.birthDate,
+                email: player2Entry.email,
+                phoneNumber: player2Entry.phoneNumber,
+                validDocuments: player2Documents
+              })
+
+              return { connectedPlayer2: newPlayer2._id }
+            })()
+            : await (async () => {
+              const { connectedPlayer2, migratePlayer2Data } = args.input
+              if (connectedPlayer2 && existingEntry?.player2Entry) {
+                const player2 = await Player.findById(connectedPlayer2)
+                if (!player2)
+                  throw new GraphQLError("Player 2 not found", {
+                    extensions: { code: "NOT_FOUND" },
+                  })
+
+                const migrationPlayer2Data: any = {}
+                if (migratePlayer2Data) {
+                  Object.entries(migratePlayer2Data).forEach(([key, value]) => {
+                    if (value && existingEntry.player2Entry) {
+                      migrationPlayer2Data[key] = existingEntry.player2Entry[key as keyof typeof existingEntry.player2Entry]
+                    }
+                  })
+
+                  if (migratePlayer2Data.validDocuments && player2Documents.length > 0) {
+                    migrationPlayer2Data.validDocuments = player2Documents
+                  } else if (player2Documents.length > 0) {
+                    const existingDocumentURLs = new Set(player2.validDocuments.map(doc => doc.documentURL))
+                    const newDocuments = player2Documents.filter(doc => !existingDocumentURLs.has(doc.documentURL))
+
+                    if (newDocuments.length > 0) {
+                      migrationPlayer2Data.$push = { validDocuments: { $each: newDocuments } }
+                    }
+                  }
+                }
+
+                await Player.findByIdAndUpdate(
+                  player2._id,
+                  migrationPlayer2Data
+                )
+                return {
+                  connectedPlayer2: player2._id,
+                }
+              }
+              return {}
+            })()),
+          statuses: [
+            ...(existingEntry?.statuses || []),
+            ...(() => {
+              const currentStatus =
+                existingEntry?.statuses[existingEntry?.statuses.length - 1]
+                  ?.status
+              if (
+                currentStatus === EntryStatus.PENDING ||
+                currentStatus === EntryStatus.LEVEL_PENDING ||
+                currentStatus === EntryStatus.ASSIGNED
+              )
+                return [
+                  {
+                    status: "ASSIGNED",
+                    date: new Date(),
+                    by: ctx.user!._id,
+                  },
+                  {
+                    status: "LEVEL_PENDING",
+                    date: new Date(),
+                    by: ctx.user!._id,
+                  },
+                ]
+              else return []
+            })(),
+          ],
+        }
+
         const updatedEntry = await Entry.findByIdAndUpdate(
           args.input.entry,
-          {
-            ...existingEntry,
-            // Player 1
-            ...(args.input.isPlayer1New
-              ? await (async () => {
-                  if (!existingEntry.player1Entry) {
-                    throw new GraphQLError("Player 1 entry data not found", {
-                      extensions: { code: "BAD_USER_INPUT" },
-                    })
-                  }
-                  const { player1Entry } = existingEntry
-                  const newPlayer1 = await Player.create({
-                    firstName: player1Entry.firstName,
-                    middleName: player1Entry.middleName || "",
-                    lastName: player1Entry.lastName,
-                    suffix: player1Entry.suffix || "",
-                    gender: player1Entry.gender,
-                    birthDate: player1Entry.birthDate,
-                    email: player1Entry.email,
-                    phoneNumber: player1Entry.phoneNumber,
-                  })
-
-                  return { connectedPlayer1: newPlayer1._id }
-                })()
-              : await (async () => {
-                  if (!existingEntry.player1Entry) {
-                    throw new GraphQLError("Player 1 entry data not found", {
-                      extensions: { code: "BAD_USER_INPUT" },
-                    })
-                  }
-                  const { connectedPlayer1, migratePlayer1Data } = args.input
-                  if (migratePlayer1Data && connectedPlayer1) {
-                    const player1 = await Player.findById(connectedPlayer1)
-                    if (!player1)
-                      throw new GraphQLError("Player 1 not found", {
-                        extensions: { code: "NOT_FOUND" },
-                      })
-                    const migrationPlayer1Data = Object.entries(
-                      migratePlayer1Data
-                    ).reduce(
-                      (acc, [key, value]) => {
-                        if (value) {
-                          acc[key] =
-                            existingEntry?.player1Entry[
-                              key as keyof typeof existingEntry.player1Entry
-                            ]
-                        }
-                        return acc
-                      },
-                      {} as Record<string, any>
-                    )
-                    await Player.findByIdAndUpdate(
-                      player1?._id,
-                      migrationPlayer1Data,
-                      {
-                        new: true,
-                      }
-                    )
-
-                    return {
-                      connectedPlayer1: player1?._id,
-                    }
-                  }
-                })()),
-            // Player 2
-            ...(args.input.isPlayer2New
-              ? await (async () => {
-                  if (!existingEntry.player2Entry) {
-                    throw new GraphQLError("Player 2 entry data not found", {
-                      extensions: { code: "BAD_USER_INPUT" },
-                    })
-                  }
-                  const { player2Entry } = existingEntry
-                  const newPlayer2 = await Player.create({
-                    firstName: player2Entry.firstName,
-                    middleName: player2Entry.middleName || "",
-                    lastName: player2Entry.lastName,
-                    suffix: player2Entry.suffix || "",
-                    gender: player2Entry.gender,
-                    birthDate: player2Entry.birthDate,
-                    email: player2Entry.email,
-                    phoneNumber: player2Entry.phoneNumber,
-                  })
-
-                  return { connectedPlayer2: newPlayer2._id }
-                })()
-              : await (async () => {
-                  const { connectedPlayer2, migratePlayer2Data } = args.input
-                  if (
-                    migratePlayer2Data &&
-                    connectedPlayer2 &&
-                    existingEntry?.player2Entry
-                  ) {
-                    const player2 = await Player.findById(connectedPlayer2)
-                    if (!player2)
-                      throw new GraphQLError("Player 2 not found", {
-                        extensions: { code: "NOT_FOUND" },
-                      })
-                    const migrationPlayer2Data = Object.entries(
-                      migratePlayer2Data
-                    ).reduce(
-                      (acc, [key, value]) => {
-                        if (value) {
-                          acc[key] = existingEntry?.player2Entry
-                            ? existingEntry.player2Entry[
-                                key as keyof typeof existingEntry.player2Entry
-                              ]
-                            : undefined
-                        }
-                        return acc
-                      },
-                      {} as Record<string, any>
-                    )
-                    await Player.findByIdAndUpdate(
-                      player2?._id,
-                      migrationPlayer2Data
-                    )
-                    return {
-                      connectedPlayer2: player2?._id,
-                    }
-                  }
-                })()),
-            // Statuses
-            statuses: [
-              ...(existingEntry?.statuses || []),
-              ...(() => {
-                const currentStatus =
-                  existingEntry?.statuses[existingEntry?.statuses.length - 1]
-                    ?.status
-                if (
-                  currentStatus === EntryStatus.PENDING ||
-                  currentStatus === EntryStatus.LEVEL_PENDING ||
-                  currentStatus === EntryStatus.ASSIGNED
-                )
-                  return [
-                    {
-                      status: "ASSIGNED",
-                      date: new Date(),
-                      by: ctx.user!._id,
-                    },
-                    {
-                      status: "LEVEL_PENDING",
-                      date: new Date(),
-                      by: ctx.user!._id,
-                    },
-                  ]
-                else return []
-              })(),
-            ],
-          },
+          updateData,
           {
             new: true,
             populate: {
@@ -1048,8 +1294,8 @@ const entryResolvers = {
                   updatedEntry?.player1Entry.lastName,
                 player2Name: updatedEntry?.player2Entry
                   ? updatedEntry?.player2Entry.firstName +
-                    " " +
-                    updatedEntry?.player2Entry.lastName
+                  " " +
+                  updatedEntry?.player2Entry.lastName
                   : null,
               },
               eventName: updatedEntry?.event?.name,
@@ -1063,6 +1309,7 @@ const entryResolvers = {
             },
           },
         })
+
         return {
           ok: true,
           message: "Players assigned successfully",
@@ -1151,8 +1398,8 @@ const entryResolvers = {
                   updatedEntry?.player1Entry.lastName,
                 player2Name: updatedEntry?.player2Entry
                   ? updatedEntry?.player2Entry.firstName +
-                    " " +
-                    updatedEntry?.player2Entry.lastName
+                  " " +
+                  updatedEntry?.player2Entry.lastName
                   : null,
               },
               eventName: updatedEntry?.event?.name,
@@ -1218,11 +1465,11 @@ const entryResolvers = {
             throw new GraphQLError("Entry not found", {
               extensions: { code: "NOT_FOUND" },
             })
+
           const updatedEntry = await Entry.findByIdAndUpdate(
             args.input._id,
             {
               ...existingEntry,
-              // Statuses
               statuses: [
                 ...(existingEntry?.statuses || []),
                 {
@@ -1247,6 +1494,73 @@ const entryResolvers = {
               extensions: { code: "NOT_FOUND" },
             })
 
+          // console.log("Looking for jersey for players:", [
+          //   updatedEntry.connectedPlayer1,
+          //   updatedEntry.connectedPlayer2
+          // ].filter(Boolean));
+          // console.log("Tournament ID:", updatedEntry.event.tournament._id);
+
+          const player1FullName = `${updatedEntry.player1Entry.firstName} ${updatedEntry.player1Entry.lastName}`.toLowerCase().trim();
+          const player2FullName = updatedEntry.player2Entry
+            ? `${updatedEntry.player2Entry.firstName} ${updatedEntry.player2Entry.lastName}`.toLowerCase().trim()
+            : null;
+
+          // console.log("Player 1 name from entry:", player1FullName);
+          // console.log("Player 2 name from entry:", player2FullName);
+
+          const allJerseys = await jerseyModel.find({
+            tournament: updatedEntry.event.tournament._id
+          }).populate("player").populate("tournament");
+
+          // console.log("Found", allJerseys.length, "jerseys for tournament");
+
+          const matchingJersey = allJerseys.find(jersey => {
+            if (!jersey.player) return false;
+
+            const jerseyPlayerFullName = `${jersey.player.firstName} ${jersey.player.lastName}`.toLowerCase().trim();
+            console.log("Checking jersey for player:", jerseyPlayerFullName);
+
+            return jerseyPlayerFullName === player1FullName ||
+              (player2FullName && jerseyPlayerFullName === player2FullName);
+          });
+
+          console.log("Found matching jersey:", matchingJersey ? matchingJersey._id : "No jersey found");
+
+          if (matchingJersey) {
+            console.log("Current jersey statuses:", matchingJersey.statuses);
+            matchingJersey.statuses.push({
+              status: JerseyStatus.CANCELLED,
+              dateUpdated: new Date(),
+            });
+            await matchingJersey.save();
+            console.log("Updated jersey statuses:", matchingJersey.statuses);
+
+            const populatedJersey = await jerseyModel.findById(matchingJersey._id)
+              .populate("player")
+              .populate("tournament")
+              .populate("statuses")
+
+            if (populatedJersey) {
+              const jerseyForSubscription = {
+                ...populatedJersey.toObject(),
+                _id: populatedJersey._id.toString(),
+                playerName: populatedJersey.player
+                  ? `${populatedJersey.player.firstName || ''} ${populatedJersey.player.lastName || ''}`.trim()
+                  : 'Unknown Player',
+                tournamentName: populatedJersey.tournament?.name || 'Unknown Tournament',
+                currentStatus: JerseyStatus.CANCELLED,
+                size: populatedJersey.size
+              };
+
+              pubsub.publish("JERSEY_CHANGED", {
+                jerseyChanged: {
+                  type: "UPDATE",
+                  jersey: jerseyForSubscription
+                }
+              })
+            }
+          }
+
           pubsub.publish(SUB_TRIGGER, {
             entryChanged: {
               type: "REJECT",
@@ -1262,8 +1576,8 @@ const entryResolvers = {
                     updatedEntry?.player1Entry.lastName,
                   player2Name: updatedEntry?.player2Entry
                     ? updatedEntry?.player2Entry.firstName +
-                      " " +
-                      updatedEntry?.player2Entry.lastName
+                    " " +
+                    updatedEntry?.player2Entry.lastName
                     : null,
                 },
                 eventName: updatedEntry?.event?.name,
@@ -1278,7 +1592,6 @@ const entryResolvers = {
             },
           })
 
-          // Email user
           await transporter.sendMail({
             from: `"${updatedEntry.event.tournament.name}" <${process.env.SMTP_USER}>`,
             to: [
@@ -1348,7 +1661,51 @@ const entryResolvers = {
             entryChanged: { type: "CANCEL", entry },
           })
 
-          // Email user
+          const jersey = await jerseyModel.findOne({
+            player: {
+              $in: [
+                entry.connectedPlayer1,
+                entry.connectedPlayer2
+              ].filter(Boolean)
+            },
+            tournament: entry.event.tournament._id
+          })
+            .populate("player")
+            .populate("tournament")
+
+          if (jersey) {
+            jersey.statuses.push({
+              status: JerseyStatus.CANCELLED,
+              dateUpdated: new Date(),
+            })
+            await jersey.save()
+
+            const populatedJersey = await jerseyModel.findById(jersey._id)
+              .populate("player")
+              .populate("tournament")
+              .lean()
+
+            if (populatedJersey) {
+              const jerseyForSubscription = {
+                ...populatedJersey,
+                _id: populatedJersey._id.toString(),
+                playerName: populatedJersey.player
+                  ? `${populatedJersey.player.firstName || ''} ${populatedJersey.player.lastName || ''}`.trim()
+                  : 'Unknown Player',
+                tournamentName: populatedJersey.tournament?.name || 'Unknown Tournament',
+                currentStatus: JerseyStatus.CANCELLED,
+                size: populatedJersey.size
+              }
+
+              pubsub.publish("JERSEY_CHANGED", {
+                jerseyChanged: {
+                  type: "UPDATE",
+                  jersey: jerseyForSubscription
+                }
+              })
+            }
+          }
+
           await transporter.sendMail({
             from: `"${tournament.name}" <${process.env.SMTP_USER}>`,
             to: [entry.player1Entry.email, entry.player2Entry?.email]

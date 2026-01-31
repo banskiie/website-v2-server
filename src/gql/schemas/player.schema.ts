@@ -59,6 +59,26 @@ export default gql`
     updatedAt: DateTime!
   }
 
+  input SuggestPlayersInput {
+    firstName: String!
+    lastName: String!
+    birthDate: DateTime!
+  }
+
+  type PlayerSuggestion {
+    _id: ID!
+    fullName: String!
+    firstName: String!
+    middleName: String
+    lastName: String!
+    suffix: String
+    birthDate: DateTime!
+    email: String
+    phoneNumber: String
+    similarityScore: Float!
+    matchReasons: [String!]!
+  }
+
   type PlayerConnection {
     total: Int!
     pages: Int!
@@ -144,6 +164,7 @@ export default gql`
       sort: Sort
     ): PlayerConnection!
     playerOptions: [Option!]!
+    suggestPlayers(input: SuggestPlayersInput!): [PlayerSuggestion!]!
   }
 
   type Mutation {

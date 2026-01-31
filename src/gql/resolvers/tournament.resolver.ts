@@ -221,7 +221,7 @@ export default {
         }
       }
     ),
-    tournamentOptions: compose(validateAuth())(async () => {
+    tournamentOptions: compose()(async () => {
       return await Tournament.find({ isActive: true })
         .select("_id name settings.hasEarlyBird dates.earlyBirdRegistrationEnd")
         .then((response) =>
@@ -265,7 +265,6 @@ export default {
         const tournament = await Tournament.create({
           ...args.input,
           dates: {
-            // Ensure dates are set to start or end of day accordingly
             registrationStart: startOfDay(args.input.dates.registrationStart),
             registrationEnd: endOfDay(args.input.dates.registrationEnd),
             earlyBirdRegistrationEnd: args.input.dates.earlyBirdRegistrationEnd
@@ -366,13 +365,11 @@ export default {
         args: { input: { _ids: string[]; isActive: boolean } }
       ) => {
         try {
-          // Update many tournaments' isActive status
           await Tournament.updateMany(
             { _id: { $in: args.input._ids } },
             { $set: { isActive: args.input.isActive } }
           )
 
-          // Fetch updated tournaments for pubsub and response
           const tournaments = await Tournament.find({
             _id: { $in: args.input._ids },
           })

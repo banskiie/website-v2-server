@@ -11,6 +11,7 @@ import { JerseySize } from "../types/jersey.interface.js"
 import { Remark } from "./shared.model.js"
 import Event from "./event.model.js"
 import Tournament from "./tournament.model.js"
+import { ValidDocument } from "./player.model.js"
 
 const playerEntrySchema = new Schema<IPlayerEntry>(
   {
@@ -52,6 +53,12 @@ const playerEntrySchema = new Schema<IPlayerEntry>(
       enum: Object.values(JerseySize),
       required: false,
     },
+    validDocuments: [
+      {
+        type: ValidDocument,
+        required: false,
+      },
+    ],
   },
   { _id: false }
 )

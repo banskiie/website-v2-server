@@ -23,6 +23,21 @@ export default gql`
     REFUND_PAYMENT
   }
 
+  enum RequirementType {
+    ID
+    PASSPORT
+    BIRTH_CERTIFICATE
+    VOTER_ID
+    DRIVERS_LICENSE
+    SCHOOL_ID
+    MEDICAL_ID
+    MILITARY_ID
+    SOCIAL_SECURITY_CARD
+    GOVERNMENT_ISSUED_ID
+    OTHER
+  }
+
+
   type PlayerEntry {
     firstName: String!
     middleName: String
@@ -33,6 +48,7 @@ export default gql`
     email: String!
     phoneNumber: String!
     jerseySize: JerseySize
+    validDocuments: [ValidDocument]
   }
 
   type EntryStatusLog {
@@ -106,6 +122,11 @@ export default gql`
     cursor: String!
   }
 
+  input RequirementInput {
+    type: RequirementType
+    url: String
+  }
+
   input NewPlayerEntryInput {
     firstName: String!
     middleName: String
@@ -116,6 +137,7 @@ export default gql`
     email: String!
     phoneNumber: String!
     jerseySize: JerseySize
+    validDocuments: [CreateValidDocumentInput]
   }
 
   input RegisterEntryInput {
@@ -138,6 +160,7 @@ export default gql`
     isPlayer2New: Boolean
     migratePlayer1Data: migratePlayerDataInput
     migratePlayer2Data: migratePlayerDataInput
+    validDocuments: [CreateValidDocumentInput]
   }
 
   input UpdatePlayerEntryInput {
@@ -150,6 +173,7 @@ export default gql`
     email: String
     phoneNumber: String
     jerseySize: JerseySize
+    validDocuments: [UpdateValidDocumentInput]
   }
 
   input UpdateEntryInput {
@@ -173,6 +197,7 @@ export default gql`
     birthDate: Boolean
     email: Boolean
     phoneNumber: Boolean
+    validDocuments: Boolean
   }
 
   input assignPlayersInput {
@@ -216,6 +241,17 @@ export default gql`
     remainingFee: Float!
   }
 
+  type PaymentRemark {
+    paymentId: ID!
+    paymentReferenceNumber: String
+    payerName: String!
+    amount: Float!
+    remark: String!
+    date: DateTime!
+  by: User
+  }
+
+
   type Query {
     entry(_id: ID!): Entry!
     entries(
@@ -225,11 +261,11 @@ export default gql`
       filter: [Filter]
       sort: Sort
     ): EntryConnection!
-    # New Queries
     entryEventAmountDetails(referenceNumber: String!): EventAmountDetails
     entryStatusHistory(referenceNumber: String!): [StatusLog]
     activeRefundEntryOptions: [EntryOption]
     activePaymentEntryOptions: [ExtendedEntryOption]
+    paymentRemarksByEntryId(entryId: ID!): [PaymentRemark]
   }
 
   enum PaymentTransactionType {

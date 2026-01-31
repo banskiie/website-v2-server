@@ -4,7 +4,11 @@ import type { IEvent } from "./event.interface.js"
 import type { Gender, IRemark, IRemarkInput } from "./shared.interface.js"
 import type { JerseySize } from "./jersey.interface.js"
 import type { IUser } from "./user.interface.js"
-import type { IPlayer } from "./player.interface.js"
+import type {
+  IPlayer,
+  IValidDocument,
+  ValidDocumentType,
+} from "./player.interface.js"
 
 export enum EntryStatus {
   PENDING = "PENDING",
@@ -38,6 +42,7 @@ export interface IPlayerEntry {
   email: string
   phoneNumber: string
   jerseySize?: JerseySize
+  validDocuments?: IValidDocument[]
 }
 
 export interface IEntryStatusLog {
@@ -63,8 +68,8 @@ export interface IEntry extends Document {
   club?: string
   player1Entry: IPlayerEntry
   player2Entry?: IPlayerEntry
-  connectedPlayer1?: IPlayer
-  connectedPlayer2?: IPlayer
+  connectedPlayer1?: IPlayer | Types.ObjectId | null
+  connectedPlayer2?: IPlayer | Types.ObjectId | null
   isInSoftware: boolean
   isEarlyBird: boolean
   transactions?: ITransactions[]
@@ -108,6 +113,7 @@ export interface IMigratePlayerData {
   birthDate?: boolean
   email?: boolean
   phoneNumber?: boolean
+  validDocuments?: boolean
 }
 
 export interface IAssignPlayersInput extends Request {

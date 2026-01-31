@@ -20,7 +20,7 @@ const Level = new Schema<ILevel>(
   { _id: false }
 )
 
-const ValidDocument = new Schema<IValidDocument>(
+export const ValidDocument = new Schema<IValidDocument>(
   {
     documentURL: { type: String, required: true },
     documentType: {

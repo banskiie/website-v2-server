@@ -81,6 +81,29 @@ export default gql`
     tournament: ID
   }
 
+type PlayerEntryInfo {
+  firstName: String!
+  middleName: String
+  lastName: String!
+  fullName: String!
+}
+
+type PlayerPaymentStatusEntry {
+  entryNumber: String!
+  status: String!
+  pendingAmount: Float!
+  playerEntry: PlayerEntryInfo
+}
+
+type PlayerPaymentStatus {
+  playerId: ID!
+  tournamentId: ID!
+  hasFullyPaidEntry: Boolean!
+  paidEntryNumber: String
+  latestStatus: String
+  entries: [PlayerPaymentStatusEntry!]!
+}
+
   type Query {
     jersey(_id: ID!): Jersey!
     jerseys(
@@ -90,6 +113,8 @@ export default gql`
       filter: [Filter]
       sort: Sort
     ): JerseyConnection!
+    jerseysOptions: [Option!]!
+    playerPaymentStatuses(playerId: ID!, tournamentId: ID!): PlayerPaymentStatus!
   }
 
   type Mutation {

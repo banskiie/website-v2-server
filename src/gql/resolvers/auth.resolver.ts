@@ -24,7 +24,6 @@ export default {
           throw new GraphQLError("User not found", {
             extensions: { code: "NOT_FOUND" },
           })
-
         return user
       } catch (error) {
         throw error

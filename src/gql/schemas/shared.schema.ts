@@ -19,17 +19,16 @@ export default gql`
     endCursor: String
   }
 
-  # Entry Remarks
   type Remark {
     remark: String!
     date: DateTime!
-    by: User!
+    by: User
   }
 
   input RemarkInput {
     remark: String!
     date: DateTime!
-    by: ID!
+    by: ID
   }
 
   # Table Filtering
