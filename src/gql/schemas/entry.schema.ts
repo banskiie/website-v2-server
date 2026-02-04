@@ -35,8 +35,8 @@ export default gql`
     SOCIAL_SECURITY_CARD
     GOVERNMENT_ISSUED_ID
     OTHER
+    
   }
-
 
   type PlayerEntry {
     firstName: String!
