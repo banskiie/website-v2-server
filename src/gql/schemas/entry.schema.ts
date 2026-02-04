@@ -35,7 +35,6 @@ export default gql`
     SOCIAL_SECURITY_CARD
     GOVERNMENT_ISSUED_ID
     OTHER
-    
   }
 
   type PlayerEntry {
@@ -248,9 +247,15 @@ export default gql`
     amount: Float!
     remark: String!
     date: DateTime!
-  by: User
+    by: User
   }
 
+  type VerifiedEntry {
+    eventId: ID!
+    eventName: String!
+    totalEntries: Int!
+    entryNumbers: [String]
+  }
 
   type Query {
     entry(_id: ID!): Entry!
@@ -266,6 +271,7 @@ export default gql`
     activeRefundEntryOptions: [EntryOption]
     activePaymentEntryOptions: [ExtendedEntryOption]
     paymentRemarksByEntryId(entryId: ID!): [PaymentRemark]
+    verifiedEntriesByTournament(tournamentId: ID!): [VerifiedEntry]
   }
 
   enum PaymentTransactionType {

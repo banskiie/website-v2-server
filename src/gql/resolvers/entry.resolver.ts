@@ -635,6 +635,68 @@ const entryResolvers = {
         throw error
       }
     }),
+    verifiedEntriesByTournament: compose(validateAuth({
+      requireSignIn: false,
+    }))(async (_: any, args: { tournamentId: string }) => {
+      try {
+        const verifiedEntries = await Event.find({
+          tournament: args.tournamentId
+        }).then(async (e) => {
+          const ids = e.map((ev) => ev._id)
+          const verified = await Entry.aggregate([
+            {
+              $match: {
+                event: { $in: ids }
+              }
+            },
+            {
+              $lookup: {
+                from: "events",
+                localField: "event",
+                foreignField: "_id",
+                as: "event",
+              },
+            },
+            {
+              $unwind: "$event",
+            },
+            {
+              $addFields: {
+                latestStatus: { $arrayElemAt: ["$statuses", -1] },
+              }
+            },
+            {
+              $match: {
+                "latestStatus.status": "VERIFIED"
+              }
+            },
+            {
+              $group: {
+                _id: "$event",
+                eventId: { $first: "$event._id" },
+                eventName: { $first: "$event.name" },
+                totalEntries: { $sum: 1 },
+                entryNumbers: { $push: "$entryNumber" }
+              },
+            },
+            {
+              $project: {
+                _id: 0,
+                eventId: 1,
+                eventName: 1,
+                totalEntries: 1,
+                entryNumbers: 1,
+              }
+            }
+          ])
+          return verified || []
+        })
+        return verifiedEntries
+      } catch (error) {
+        console.error(error)
+        throw error
+      }
+    }),
   },
   Mutation: {
     registerEntry: compose(
