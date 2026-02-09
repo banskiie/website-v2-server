@@ -173,6 +173,7 @@ export default gql`
     phoneNumber: String
     jerseySize: JerseySize
     validDocuments: [UpdateValidDocumentInput]
+
   }
 
   input UpdateEntryInput {
@@ -185,6 +186,8 @@ export default gql`
     connectedPlayer2: ID
     isInSoftware: Boolean
     isEarlyBird: Boolean
+    isPlayer1New: Boolean
+    isPlayer2New: Boolean
   }
 
   input migratePlayerDataInput {

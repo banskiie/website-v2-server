@@ -133,6 +133,7 @@ export default gql`
 
   type Mutation {
     createPayment(input: CreatePaymentInput!): Response!
+    createPaymentByAdmin(input: CreatePaymentInput!): Response!
     updatePayment(input: UpdatePaymentInput!): Response!
     transferPaymentToOtherEntry(input: TransferPaymentInput!): Response!
     verifyPayment(_id: ID!): Response!

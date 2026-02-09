@@ -215,7 +215,7 @@ const refundResolvers = {
               hasNextPage: data.length > first,
             },
           }
-        } catch (error) {}
+        } catch (error) { }
       }
     ),
   },
@@ -242,7 +242,6 @@ const refundResolvers = {
           uploadedBy: ctx.user?._id || "68ef09c3ea3253c9ca6ab7b6",
         })
 
-        // Notify via subscription
         pubsub.publish(SUB_TRIGGER, {
           refundChanged: {
             type: "CREATE",
@@ -260,7 +259,6 @@ const refundResolvers = {
           },
         })
 
-        // // Email Details
         const tournament = refundedEntries[0]?.event?.tournament
         const allPlayersEmails = refundedEntries
           .flatMap((entry) => [
@@ -269,9 +267,8 @@ const refundResolvers = {
           ])
           .filter(
             (email, index, self) => email && self.indexOf(email) === index
-          ) // unique emails
+          )
 
-        //Email user and admin about new entry 1
         await transporter.sendMail({
           from: `"${tournament?.name}" <${process.env.SMTP_USER}>`,
           to: allPlayersEmails.filter(Boolean).join(", "),
@@ -281,7 +278,7 @@ const refundResolvers = {
             createElement(RefundEmail, {
               refund,
               entries: refundedEntries,
-              tournament: tournament as ITournament, // Ensure type matches or handle undefined
+              tournament: tournament as ITournament,
             })
           ),
         })

@@ -36,6 +36,7 @@ import type { IPayment } from "../../types/payment.interface.js"
 import { JerseyStatus } from "../../types/jersey.interface.js"
 import jerseyModel from "../../models/jersey.model.js"
 import type { IValidDocument } from "../../types/player.interface.js"
+import logsModel from "../../models/logs.model.js"
 
 const SUB_TRIGGER = "ENTRY_CHANGED"
 
@@ -63,6 +64,12 @@ const replacePlayerDocumentsInDB = async (
     console.error("Error replacing player documents in DB:", error)
     throw error
   }
+}
+
+function getNestedValue(obj: any, path: string): string | undefined {
+  return path.split('.').reduce((current: any, key: string) => {
+    return current && current[key] !== undefined ? current[key] : undefined
+  }, obj)
 }
 
 const entryResolvers = {
@@ -807,7 +814,6 @@ const entryResolvers = {
           })
         }
 
-        // Prepare player documents
         const player1Documents: IValidDocument[] = args.input.player1Entry.validDocuments
           ? args.input.player1Entry.validDocuments.map(doc => ({
             documentURL: doc.documentURL,
@@ -997,6 +1003,40 @@ const entryResolvers = {
         }
 
         try {
+          const Log = logsModel
+
+          const player1Name = `${args.input.player1Entry.firstName} ${args.input.player1Entry.lastName}`
+          const player2Name = args.input.player2Entry
+            ? `${args.input.player2Entry.firstName} ${args.input.player2Entry.lastName}`
+            : null
+
+          const eventTypeDisplay = event.type === "SINGLES" ? "Singles" : "Doubles"
+
+          await Log.create({
+            user: ctx.user._id,
+            action: `Created ${eventTypeDisplay} entry ${entry.entryNumber} for ${tournament.name} - ${event.name}`,
+            metadata: {
+              entryNumber: entry.entryNumber,
+              tournamentName: tournament.name,
+              eventName: event.name,
+              eventType: event.type,
+              player1: player1Name,
+              player2: player2Name,
+              isEarlyBird: args.input.isEarlyBird,
+              createdBy: {
+                userId: ctx.user._id,
+                email: ctx.user.email,
+                name: ctx.user.name,
+              }
+            }
+          })
+
+          console.log(`✓ Log created for entry ${entry.entryNumber} by ${ctx.user.email}`)
+        } catch (logError) {
+          console.error("Failed to create log entry:", logError)
+        }
+
+        try {
           await transporter.sendMail({
             from: `"${tournament.name}" <${process.env.SMTP_USER}>`,
             to: [entry.player1Entry.email, entry.player2Entry?.email]
@@ -1014,10 +1054,8 @@ const entryResolvers = {
           })
         } catch (emailError) {
           console.error("Failed to send email:", emailError)
-          // Don't throw error here - entry was created successfully
         }
 
-        // Populate for subscription
         const populatedEntry = await Entry.findById(entry._id)
           .populate({
             path: "event",
@@ -1077,11 +1115,15 @@ const entryResolvers = {
           throw new GraphQLError("Event not found", {
             extensions: { code: "NOT_FOUND" },
           })
+
         const checkEntry = await Entry.findById(args.input._id)
         if (!checkEntry)
           throw new GraphQLError("Entry not found", {
             extensions: { code: "NOT_FOUND" },
           })
+
+        const tournament = await Tournament.findById(event.tournament)
+
         const entry = await Entry.findByIdAndUpdate(
           args.input._id,
           args.input,
@@ -1098,6 +1140,63 @@ const entryResolvers = {
           throw new GraphQLError("Entry not found", {
             extensions: { code: "NOT_FOUND" },
           })
+
+        try {
+          const Log = logsModel
+
+          const player1Name = `${entry.player1Entry.firstName} ${entry.player1Entry.lastName}`
+          const player2Name = entry.player2Entry
+            ? `${entry.player2Entry.firstName} ${entry.player2Entry.lastName}`
+            : null
+
+          const eventTypeDisplay = event.type === "SINGLES" ? "Singles" : "Doubles"
+          const players = player2Name ? `${player1Name} & ${player2Name}` : player1Name
+
+          const changedFields: string[] = []
+          const oldEntry = checkEntry.toObject()
+          const newEntry = entry.toObject()
+
+          const fieldsToCheck = [
+            'club', 'isInSoftware', 'isEarlyBird', 'notes', 'remarks',
+            'player1Entry.firstName', 'player1Entry.lastName', 'player1Entry.email',
+            'player2Entry.firstName', 'player2Entry.lastName', 'player2Entry.email'
+          ]
+
+          fieldsToCheck.forEach(field => {
+            const oldValue = getNestedValue(oldEntry, field)
+            const newValue = getNestedValue(newEntry, field)
+
+            const oldValueStr = oldValue !== undefined ? String(oldValue) : 'undefined'
+            const newValueStr = newValue !== undefined ? String(newValue) : 'undefined'
+
+            if (oldValueStr !== newValueStr) {
+              changedFields.push(`${field}: "${oldValueStr}" → "${newValueStr}"`)
+            }
+          })
+
+          await Log.create({
+            user: ctx.user._id,
+            action: `Updated ${eventTypeDisplay} entry ${entry.entryNumber} (${players}) for ${tournament?.name || 'Unknown Tournament'} - ${event.name}`,
+            metadata: {
+              entryNumber: entry.entryNumber,
+              tournamentName: tournament?.name || 'Unknown Tournament',
+              eventName: event.name,
+              eventType: event.type,
+              player1: player1Name,
+              player2: player2Name,
+              changedFields: changedFields.length > 0 ? changedFields : ['General information updated'],
+              updatedBy: {
+                userId: ctx.user._id,
+                email: ctx.user.email,
+                name: ctx.user.name,
+              }
+            }
+          })
+
+          console.log(`✓ Log created for updated entry ${entry.entryNumber} by ${ctx.user.email}`)
+        } catch (logError) {
+          console.error("Failed to create log entry:", logError)
+        }
 
         pubsub.publish(SUB_TRIGGER, {
           entryChanged: {
@@ -1129,6 +1228,7 @@ const entryResolvers = {
             },
           },
         })
+
         return {
           ok: true,
           message: "Entry updated successfully",
@@ -1400,23 +1500,28 @@ const entryResolvers = {
         throw error
       }
     }),
-    // For levellers or coaches
     approveEntry: compose(
       validateAuth({
         allowedRoles: [Role.ADMIN, Role.ORGANIZER, Role.SUPPORT, Role.LEVELLER],
       })
     )(async (_: any, args: { _id: string }, ctx: IContext) => {
       try {
-        const existingEntry = await Entry.findById(args._id).lean()
+        const existingEntry = await Entry.findById(args._id)
+          .populate({
+            path: "event",
+            populate: { path: "tournament" }
+          })
+          .lean();
+
         if (!existingEntry)
           throw new GraphQLError("Entry not found", {
             extensions: { code: "NOT_FOUND" },
-          })
+          });
+
         const updatedEntry = await Entry.findByIdAndUpdate(
           args._id,
           {
             ...existingEntry,
-            // Statuses
             statuses: [
               ...(existingEntry?.statuses || []),
               {
@@ -1444,6 +1549,44 @@ const entryResolvers = {
           throw new GraphQLError("Entry not found", {
             extensions: { code: "NOT_FOUND" },
           })
+
+        try {
+          const Log = logsModel;
+
+          const player1Name = `${existingEntry.player1Entry.firstName} ${existingEntry.player1Entry.lastName}`;
+          const player2Name = existingEntry.player2Entry
+            ? `${existingEntry.player2Entry.firstName} ${existingEntry.player2Entry.lastName}`
+            : null;
+
+          const eventTypeDisplay = (existingEntry.event as any).type === "SINGLES" ? "Singles" : "Doubles";
+          const players = player2Name ? `${player1Name} & ${player2Name}` : player1Name;
+
+          await Log.create({
+            user: ctx.user._id,
+            action: `Approved ${eventTypeDisplay} entry ${existingEntry.entryNumber} (${players}) for ${(existingEntry.event as any).tournament.name} - ${(existingEntry.event as any).name}`,
+            metadata: {
+              entryNumber: existingEntry.entryNumber,
+              tournamentName: (existingEntry.event as any).tournament.name,
+              eventName: (existingEntry.event as any).name,
+              eventType: (existingEntry.event as any).type,
+              player1: player1Name,
+              player2: player2Name,
+              previousStatus: existingEntry.statuses[existingEntry.statuses.length - 1]?.status || "PENDING",
+              newStatus: "LEVEL_APPROVED",
+              approvedBy: {
+                userId: ctx.user._id,
+                email: ctx.user.email,
+                name: ctx.user.name,
+              },
+              nextStatus: "PAYMENT_PENDING",
+              notes: "Entry approved and moved to payment pending status",
+            },
+          })
+
+          console.log(`✓ Log created for approved entry ${existingEntry.entryNumber} by ${ctx.user.email}`);
+        } catch (logError) {
+          console.error("Failed to create log entry:", logError)
+        }
 
         pubsub.publish(SUB_TRIGGER, {
           entryChanged: {
@@ -1501,14 +1644,14 @@ const entryResolvers = {
                 ),
             })
           ),
-        })
+        });
 
         return {
           ok: true,
           message: "Entry approved successfully",
-        }
+        };
       } catch (error) {
-        throw error
+        throw error;
       }
     }),
     rejectEntry: compose(
@@ -1522,11 +1665,17 @@ const entryResolvers = {
         ctx: IContext
       ) => {
         try {
-          const existingEntry = await Entry.findById(args.input._id).lean()
+          const existingEntry = await Entry.findById(args.input._id)
+            .populate({
+              path: "event",
+              populate: { path: "tournament" }
+            })
+            .lean();
+
           if (!existingEntry)
             throw new GraphQLError("Entry not found", {
               extensions: { code: "NOT_FOUND" },
-            })
+            });
 
           const updatedEntry = await Entry.findByIdAndUpdate(
             args.input._id,
@@ -1549,58 +1698,104 @@ const entryResolvers = {
                 populate: { path: "tournament" },
               },
             }
-          )
+          );
 
           if (!updatedEntry)
             throw new GraphQLError("Entry not found", {
               extensions: { code: "NOT_FOUND" },
-            })
+            });
 
-          // console.log("Looking for jersey for players:", [
-          //   updatedEntry.connectedPlayer1,
-          //   updatedEntry.connectedPlayer2
-          // ].filter(Boolean));
-          // console.log("Tournament ID:", updatedEntry.event.tournament._id);
+          // Log the rejection
+          try {
+            const Log = logsModel;
+
+            const player1Name = `${existingEntry.player1Entry.firstName} ${existingEntry.player1Entry.lastName}`;
+            const player2Name = existingEntry.player2Entry
+              ? `${existingEntry.player2Entry.firstName} ${existingEntry.player2Entry.lastName}`
+              : null;
+
+            const eventTypeDisplay = (existingEntry.event as any).type === "SINGLES" ? "Singles" : "Doubles";
+            const players = player2Name ? `${player1Name} & ${player2Name}` : player1Name;
+
+            await Log.create({
+              user: ctx.user._id,
+              action: `Rejected ${eventTypeDisplay} entry ${existingEntry.entryNumber} (${players}) for ${(existingEntry.event as any).tournament.name} - ${(existingEntry.event as any).name}`,
+              metadata: {
+                entryNumber: existingEntry.entryNumber,
+                tournamentName: (existingEntry.event as any).tournament.name,
+                eventName: (existingEntry.event as any).name,
+                eventType: (existingEntry.event as any).type,
+                player1: player1Name,
+                player2: player2Name,
+                previousStatus: existingEntry.statuses[existingEntry.statuses.length - 1]?.status || "PENDING",
+                newStatus: "REJECTED",
+                rejectedBy: {
+                  userId: ctx.user._id,
+                  email: ctx.user.email,
+                  name: ctx.user.name,
+                },
+                rejectionReason: args.input.reason,
+                notes: "Entry rejected by leveler/organizer",
+              },
+            });
+
+            console.log(`✓ Log created for rejected entry ${existingEntry.entryNumber} by ${ctx.user.email}`);
+          } catch (logError) {
+            console.error("Failed to create log entry for rejection:", logError);
+          }
 
           const player1FullName = `${updatedEntry.player1Entry.firstName} ${updatedEntry.player1Entry.lastName}`.toLowerCase().trim();
           const player2FullName = updatedEntry.player2Entry
             ? `${updatedEntry.player2Entry.firstName} ${updatedEntry.player2Entry.lastName}`.toLowerCase().trim()
             : null;
 
-          // console.log("Player 1 name from entry:", player1FullName);
-          // console.log("Player 2 name from entry:", player2FullName);
-
           const allJerseys = await jerseyModel.find({
             tournament: updatedEntry.event.tournament._id
           }).populate("player").populate("tournament");
-
-          // console.log("Found", allJerseys.length, "jerseys for tournament");
 
           const matchingJersey = allJerseys.find(jersey => {
             if (!jersey.player) return false;
 
             const jerseyPlayerFullName = `${jersey.player.firstName} ${jersey.player.lastName}`.toLowerCase().trim();
-            console.log("Checking jersey for player:", jerseyPlayerFullName);
-
             return jerseyPlayerFullName === player1FullName ||
               (player2FullName && jerseyPlayerFullName === player2FullName);
           });
 
-          console.log("Found matching jersey:", matchingJersey ? matchingJersey._id : "No jersey found");
-
           if (matchingJersey) {
-            console.log("Current jersey statuses:", matchingJersey.statuses);
+            console.log("Found matching jersey for rejected entry:", matchingJersey._id);
             matchingJersey.statuses.push({
               status: JerseyStatus.CANCELLED,
               dateUpdated: new Date(),
             });
             await matchingJersey.save();
-            console.log("Updated jersey statuses:", matchingJersey.statuses);
+
+            try {
+              const Log = logsModel;
+              await Log.create({
+                user: ctx.user._id,
+                action: `Cancelled jersey for rejected entry ${existingEntry.entryNumber} (${matchingJersey.player.firstName} ${matchingJersey.player.lastName})`,
+                metadata: {
+                  entryNumber: existingEntry.entryNumber,
+                  jerseyId: matchingJersey._id,
+                  playerName: `${matchingJersey.player.firstName} ${matchingJersey.player.lastName}`,
+                  jerseySize: matchingJersey.size,
+                  cancelledBy: {
+                    userId: ctx.user._id,
+                    email: ctx.user.email,
+                    name: ctx.user.name,
+                  },
+                  cancellationReason: "Entry rejected",
+                  relatedEntry: existingEntry.entryNumber,
+                },
+              });
+            } catch (jerseyLogError) {
+              console.error("Failed to create jersey cancellation log:", jerseyLogError);
+            }
 
             const populatedJersey = await jerseyModel.findById(matchingJersey._id)
               .populate("player")
               .populate("tournament")
-              .populate("statuses")
+              .populate("statuses");
 
             if (populatedJersey) {
               const jerseyForSubscription = {
@@ -1619,7 +1814,7 @@ const entryResolvers = {
                   type: "UPDATE",
                   jersey: jerseyForSubscription
                 }
-              })
+              });
             }
           }
 
@@ -1652,7 +1847,7 @@ const entryResolvers = {
                     ?.status || "PENDING",
               },
             },
-          })
+          });
 
           await transporter.sendMail({
             from: `"${updatedEntry.event.tournament.name}" <${process.env.SMTP_USER}>`,
@@ -1671,14 +1866,14 @@ const entryResolvers = {
                 tournament: updatedEntry.event.tournament,
               })
             ),
-          })
+          });
 
           return {
             ok: true,
             message: "Entry rejected successfully",
-          }
+          };
         } catch (error) {
-          throw error
+          throw error;
         }
       }
     ),
@@ -1693,21 +1888,31 @@ const entryResolvers = {
         ctx: IContext
       ) => {
         try {
-          const entry = await Entry.findById(args.input._id).populate("event")
+          const entry = await Entry.findById(args.input._id)
+            .populate({
+              path: "event",
+              populate: { path: "tournament" }
+            });
+
           if (!entry)
             throw new GraphQLError("Entry not found", {
               extensions: { code: "NOT_FOUND" },
-            })
-          const event = await Event.findById(entry.event._id)
+            });
+
+          const event = await Event.findById(entry.event._id);
           if (!event)
             throw new GraphQLError("Event not found", {
               extensions: { code: "NOT_FOUND" },
-            })
-          const tournament = await Tournament.findById(event.tournament)
+            });
+
+          const tournament = await Tournament.findById(event.tournament);
           if (!tournament)
             throw new GraphQLError("Tournament not found", {
               extensions: { code: "NOT_FOUND" },
-            })
+            });
+
+          // Get previous status for logging
+          const previousStatus = entry.statuses[entry.statuses.length - 1]?.status || "PENDING";
 
           entry?.set("statuses", [
             ...entry.statuses,
@@ -1717,11 +1922,51 @@ const entryResolvers = {
               by: ctx.user ? ctx.user._id : null,
               reason: args.input.reason,
             },
-          ])
-          await entry?.save()
+          ]);
+          await entry?.save();
+
+          // Log the cancellation
+          try {
+            const Log = logsModel;
+
+            const player1Name = `${entry.player1Entry.firstName} ${entry.player1Entry.lastName}`;
+            const player2Name = entry.player2Entry
+              ? `${entry.player2Entry.firstName} ${entry.player2Entry.lastName}`
+              : null;
+
+            const eventTypeDisplay = event.type === "SINGLES" ? "Singles" : "Doubles";
+            const players = player2Name ? `${player1Name} & ${player2Name}` : player1Name;
+
+            await Log.create({
+              user: ctx.user._id,
+              action: `Cancelled ${eventTypeDisplay} entry ${entry.entryNumber} (${players}) for ${tournament.name} - ${event.name}`,
+              metadata: {
+                entryNumber: entry.entryNumber,
+                tournamentName: tournament.name,
+                eventName: event.name,
+                eventType: event.type,
+                player1: player1Name,
+                player2: player2Name,
+                previousStatus: previousStatus,
+                newStatus: "CANCELLED",
+                cancelledBy: {
+                  userId: ctx.user._id,
+                  email: ctx.user.email,
+                  name: ctx.user.name,
+                },
+                cancellationReason: args.input.reason,
+                notes: "Entry cancelled by user",
+              },
+            });
+
+            console.log(`✓ Log created for cancelled entry ${entry.entryNumber} by ${ctx.user.email}`);
+          } catch (logError) {
+            console.error("Failed to create log entry for cancellation:", logError);
+          }
+
           pubsub.publish(SUB_TRIGGER, {
             entryChanged: { type: "CANCEL", entry },
-          })
+          });
 
           const jersey = await jerseyModel.findOne({
             player: {
@@ -1733,19 +1978,42 @@ const entryResolvers = {
             tournament: entry.event.tournament._id
           })
             .populate("player")
-            .populate("tournament")
+            .populate("tournament");
 
           if (jersey) {
             jersey.statuses.push({
               status: JerseyStatus.CANCELLED,
               dateUpdated: new Date(),
-            })
-            await jersey.save()
+            });
+            await jersey.save();
+
+            try {
+              const Log = logsModel;
+              await Log.create({
+                user: ctx.user._id,
+                action: `Cancelled jersey for cancelled entry ${entry.entryNumber} (${jersey.player.firstName} ${jersey.player.lastName})`,
+                metadata: {
+                  entryNumber: entry.entryNumber,
+                  jerseyId: jersey._id,
+                  playerName: `${jersey.player.firstName} ${jersey.player.lastName}`,
+                  jerseySize: jersey.size,
+                  cancelledBy: {
+                    userId: ctx.user._id,
+                    email: ctx.user.email,
+                    name: ctx.user.name,
+                  },
+                  cancellationReason: "Entry cancelled",
+                  relatedEntry: entry.entryNumber,
+                },
+              });
+            } catch (jerseyLogError) {
+              console.error("Failed to create jersey cancellation log:", jerseyLogError);
+            }
 
             const populatedJersey = await jerseyModel.findById(jersey._id)
               .populate("player")
               .populate("tournament")
-              .lean()
+              .lean();
 
             if (populatedJersey) {
               const jerseyForSubscription = {
@@ -1757,14 +2025,14 @@ const entryResolvers = {
                 tournamentName: populatedJersey.tournament?.name || 'Unknown Tournament',
                 currentStatus: JerseyStatus.CANCELLED,
                 size: populatedJersey.size
-              }
+              };
 
               pubsub.publish("JERSEY_CHANGED", {
                 jerseyChanged: {
                   type: "UPDATE",
                   jersey: jerseyForSubscription
                 }
-              })
+              });
             }
           }
 
@@ -1782,13 +2050,14 @@ const entryResolvers = {
                 tournament,
               })
             ),
-          })
+          });
+
           return {
             ok: true,
             message: "Entry cancelled successfully",
-          }
+          };
         } catch (error) {
-          throw error
+          throw error;
         }
       }
     ),

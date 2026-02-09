@@ -26,6 +26,8 @@ import VerifiedEmail from "../../../emails/verified-email.js"
 import PaymentRejectedEmail from "../../../emails/payment-rejected.js"
 import jerseyModel from "../../models/jersey.model.js"
 import { JerseyStatus } from "../../types/jersey.interface.js"
+import logsModel from "../../models/logs.model.js"
+import { CreatePaymentSchema } from "../../validators/payment.validator.js"
 
 const SUB_TRIGGER = "PAYMENT_CHANGED"
 
@@ -318,6 +320,8 @@ const paymentResolvers = {
       try {
         const entryNumbers = args.input.entryList.flatMap((e) => e.entry)
 
+        const userId = ctx.user?._id;
+
         const existingEntries = await Entry.find({
           entryNumber: { $in: entryNumbers },
         }).populate([
@@ -385,12 +389,10 @@ const paymentResolvers = {
         })
 
         const totalPendingAmount = entriesWithPending.reduce((sum, item) => sum + item.pendingAmount, 0)
-
         const totalPaymentAmount = args.input.amount
         let remainingPayment = totalPaymentAmount
 
         const sortedEntries = [...entriesWithPending].sort((a, b) => b.pendingAmount - a.pendingAmount)
-
         const paymentDistribution: PaymentDistributionItem[] = []
 
         for (const item of sortedEntries) {
@@ -411,8 +413,6 @@ const paymentResolvers = {
         }
 
         if (remainingPayment > 0) {
-          // Payment exceeds total pending amount - this could be an overpayment
-          // handle this differently (sa refund)
           console.warn(`Payment exceeds total pending amount by ₱${remainingPayment}. Overpayment detected.`)
         }
 
@@ -430,6 +430,51 @@ const paymentResolvers = {
             },
           ],
         })
+
+        if (userId) {
+          try {
+            const Log = logsModel
+
+            const entryNumbersList = existingEntries.map(e => e.entryNumber).join(', ')
+            const payerName = args.input.payerName || 'Anonymous'
+            const paymentMethod = args.input.method || 'Unknown'
+
+            await Log.create({
+              user: userId,
+              action: `Created payment ${payment.referenceNumber} for entries: ${entryNumbersList}`,
+              metadata: {
+                paymentId: payment._id,
+                referenceNumber: payment.referenceNumber,
+                amount: payment.amount,
+                method: paymentMethod,
+                payerName: payerName,
+                paymentDate: payment.paymentDate,
+                entries: entryNumbersList,
+                entryCount: existingEntries.length,
+                createdBy: {
+                  userId: userId,
+                  email: ctx.user?.email,
+                  name: ctx.user?.name,
+                },
+                distribution: paymentDistribution.map(dist => ({
+                  entryNumber: dist.entry.entryNumber,
+                  amountPaid: dist.amountPaid,
+                  isFullyPaid: dist.isFullyPaid,
+                  newPendingAmount: dist.newPendingAmount
+                })),
+                totalPendingAmount: totalPendingAmount,
+                totalPaymentAmount: totalPaymentAmount,
+                overpayment: remainingPayment > 0 ? remainingPayment : 0
+              }
+            })
+
+            console.log(`✓ Log created for payment ${payment.referenceNumber}`)
+          } catch (logError) {
+            console.error("Failed to create payment log:", logError)
+          }
+        } else {
+          console.log(`Payment created anonymously: ${payment.referenceNumber}`)
+        }
 
         await Promise.all(
           paymentDistribution.map(async (dist) => {
@@ -470,6 +515,42 @@ const paymentResolvers = {
             )
 
             if (!updatedEntry) return
+
+            // For individual entry logs - only create if user is authenticated
+            if (userId) {
+              try {
+                const Log = logsModel
+                const player1Name = `${thisEntry.player1Entry.firstName} ${thisEntry.player1Entry.lastName}`
+                const player2Name = thisEntry.player2Entry
+                  ? `${thisEntry.player2Entry.firstName} ${thisEntry.player2Entry.lastName}`
+                  : null
+
+                await Log.create({
+                  user: userId,
+                  action: `Updated entry ${thisEntry.entryNumber} with payment ${payment.referenceNumber}`,
+                  metadata: {
+                    entryNumber: thisEntry.entryNumber,
+                    paymentReference: payment.referenceNumber,
+                    amountPaid: dist.amountPaid,
+                    newPendingAmount: dist.newPendingAmount,
+                    isFullyPaid: dist.isFullyPaid,
+                    newStatus: newStatus,
+                    player1: player1Name,
+                    player2: player2Name,
+                    eventName: (thisEntry.event as any)?.name,
+                    tournamentName: (thisEntry.event as any)?.tournament?.name,
+                    updatedBy: {
+                      userId: userId,
+                      email: ctx.user?.email,
+                      name: ctx.user?.name,
+                    }
+                  }
+                })
+              } catch (entryLogError) {
+                console.error(`Failed to create log for entry ${thisEntry.entryNumber}:`, entryLogError)
+              }
+            }
+
             pubsub.publish("ENTRY_CHANGED", {
               entryChanged: {
                 type: dist.isFullyPaid ? "PAID" : "PARTIALLY_PAID",
@@ -550,6 +631,377 @@ const paymentResolvers = {
           message: "Payment successfully saved",
         }
       } catch (error) {
+        if (ctx.user?._id) {
+          try {
+            const Log = logsModel
+            await Log.create({
+              user: ctx.user._id,
+              action: `Failed to create payment`,
+              metadata: {
+                error: (error as any).message,
+                entryNumbers: args.input.entryList.flatMap((e) => e.entry).join(', '),
+                amount: args.input.amount,
+                attemptedBy: {
+                  userId: ctx.user._id,
+                  email: ctx.user.email,
+                  name: ctx.user.name,
+                }
+              }
+            })
+          } catch (logError) {
+            console.error("Failed to create error log:", logError)
+          }
+        }
+
+        throw error
+      }
+    }),
+    createPaymentByAdmin: compose(
+      validateAuth({
+        allowedRoles: [Role.ADMIN, Role.ORGANIZER, Role.SUPPORT],
+      }),
+      validateInput(CreatePaymentSchema)
+    )(async (_: any, args: { input: IPaymentInput }, ctx: IContext) => {
+      try {
+        if (!ctx.user)
+          throw new GraphQLError("Unauthorized", {
+            extensions: { code: "UNAUTHORIZED" },
+          })
+        const entryNumbers = args.input.entryList.flatMap((e) => e.entry)
+
+        const userId = ctx.user?._id;
+
+        const existingEntries = await Entry.find({
+          entryNumber: { $in: entryNumbers },
+        }).populate([
+          {
+            path: "event",
+            populate: { path: "tournament" },
+          },
+        ])
+
+        const existingEntryNumbers = existingEntries.map((e) => e.entryNumber)
+        const missingEntryNumbers = entryNumbers.filter(
+          (num) => !existingEntryNumbers.includes(num)
+        )
+
+        if (missingEntryNumbers.length > 0) {
+          throw new GraphQLError(`Entries not found: ${missingEntryNumbers.join(', ')}`, {
+            extensions: { code: "NOT_FOUND" },
+          })
+        }
+
+        const latestEntryStatuses = existingEntries.map(
+          (entry) => entry.statuses[entry.statuses.length - 1]?.status
+        )
+
+        if (
+          latestEntryStatuses.some(
+            (status) =>
+              ![
+                EntryStatus.PAYMENT_PENDING,
+                EntryStatus.PAYMENT_PARTIALLY_PAID,
+              ].includes(status as EntryStatus)
+          )
+        ) {
+          throw new GraphQLError(
+            `The following entries cannot be paid due to their current entry status: [${existingEntries
+              .filter(
+                (_, i) =>
+                  latestEntryStatuses[i] !== EntryStatus.PAYMENT_PENDING &&
+                  latestEntryStatuses[i] !== EntryStatus.PAYMENT_PARTIALLY_PAID
+              )
+              .map((e) => e.entryNumber)
+              .join(", ")}]`,
+            {
+              extensions: { code: "INVALID_OPERATION" },
+            }
+          )
+        }
+
+        type PaymentDistributionItem = {
+          entryId: Types.ObjectId;
+          entry: IEntry
+          amountPaid: number;
+          isFullyPaid: boolean;
+          newPendingAmount: number;
+        }
+
+        const entriesWithPending = existingEntries.map(entry => {
+          const lastTransaction = entry.transactions?.[entry.transactions?.length - 1]
+          const pendingAmount = lastTransaction?.pendingAmount || 0
+
+          return {
+            entry,
+            pendingAmount
+          }
+        })
+
+        const totalPendingAmount = entriesWithPending.reduce((sum, item) => sum + item.pendingAmount, 0)
+        const totalPaymentAmount = args.input.amount
+        let remainingPayment = totalPaymentAmount
+
+        const sortedEntries = [...entriesWithPending].sort((a, b) => b.pendingAmount - a.pendingAmount)
+        const paymentDistribution: PaymentDistributionItem[] = []
+
+        for (const item of sortedEntries) {
+          if (remainingPayment <= 0) break
+
+          const amountForThisEntry = Math.min(remainingPayment, item.pendingAmount)
+          const isFullyPaid = amountForThisEntry >= item.pendingAmount
+
+          paymentDistribution.push({
+            entryId: item.entry._id,
+            entry: item.entry,
+            amountPaid: amountForThisEntry,
+            isFullyPaid,
+            newPendingAmount: item.pendingAmount - amountForThisEntry
+          })
+
+          remainingPayment -= amountForThisEntry
+        }
+
+        if (remainingPayment > 0) {
+          console.warn(`Payment exceeds total pending amount by ₱${remainingPayment}. Overpayment detected.`)
+        }
+
+        const payment = await Payment.create({
+          ...args.input,
+          entryList: paymentDistribution.map(item => ({
+            entry: [item.entryId],
+            isFullyPaid: item.isFullyPaid
+          })),
+          statuses: [
+            {
+              status: PaymentStatus.SENT,
+              date: new Date(),
+              by: ctx.user?._id,
+            },
+          ],
+        })
+
+        if (userId) {
+          try {
+            const Log = logsModel
+
+            const entryNumbersList = existingEntries.map(e => e.entryNumber).join(', ')
+            const payerName = args.input.payerName || 'Anonymous'
+            const paymentMethod = args.input.method || 'Unknown'
+
+            await Log.create({
+              user: userId,
+              action: `Created payment ${payment.referenceNumber} for entries: ${entryNumbersList}`,
+              metadata: {
+                paymentId: payment._id,
+                referenceNumber: payment.referenceNumber,
+                amount: payment.amount,
+                method: paymentMethod,
+                payerName: payerName,
+                paymentDate: payment.paymentDate,
+                entries: entryNumbersList,
+                entryCount: existingEntries.length,
+                createdBy: {
+                  userId: userId,
+                  email: ctx.user?.email,
+                  name: ctx.user?.name,
+                },
+                distribution: paymentDistribution.map(dist => ({
+                  entryNumber: dist.entry.entryNumber,
+                  amountPaid: dist.amountPaid,
+                  isFullyPaid: dist.isFullyPaid,
+                  newPendingAmount: dist.newPendingAmount
+                })),
+                totalPendingAmount: totalPendingAmount,
+                totalPaymentAmount: totalPaymentAmount,
+                overpayment: remainingPayment > 0 ? remainingPayment : 0
+              }
+            })
+
+            console.log(`✓ Log created for payment ${payment.referenceNumber}`)
+          } catch (logError) {
+            console.error("Failed to create payment log:", logError)
+          }
+        } else {
+          console.log(`Payment created anonymously: ${payment.referenceNumber}`)
+        }
+
+        await Promise.all(
+          paymentDistribution.map(async (dist) => {
+            const thisEntry = dist.entry
+
+            const newStatus = dist.newPendingAmount <= 0
+              ? EntryStatus.PAYMENT_PAID
+              : EntryStatus.PAYMENT_PARTIALLY_PAID
+
+            const newTransaction = {
+              transactionId: payment._id.toString(),
+              transactionType: TransactionType.BALANCE_PAYMENT,
+              pendingAmount: dist.newPendingAmount,
+              amountChanged: dist.amountPaid,
+              transactionDate: new Date(),
+            }
+
+            const updatedEntry = await Entry.findByIdAndUpdate(
+              thisEntry._id,
+              {
+                $push: {
+                  statuses: {
+                    status: newStatus,
+                    date: new Date(),
+                    by: ctx.user?._id || null,
+                    reason: `Payment of ₱${dist.amountPaid.toFixed(2)} - Payment Ref: ${payment.referenceNumber}`,
+                  },
+                  transactions: newTransaction
+                },
+              },
+              {
+                new: true,
+                populate: {
+                  path: "event",
+                  populate: { path: "tournament" },
+                },
+              }
+            )
+
+            if (!updatedEntry) return
+
+            // For individual entry logs - only create if user is authenticated
+            if (userId) {
+              try {
+                const Log = logsModel
+                const player1Name = `${thisEntry.player1Entry.firstName} ${thisEntry.player1Entry.lastName}`
+                const player2Name = thisEntry.player2Entry
+                  ? `${thisEntry.player2Entry.firstName} ${thisEntry.player2Entry.lastName}`
+                  : null
+
+                await Log.create({
+                  user: userId,
+                  action: `Updated entry ${thisEntry.entryNumber} with payment ${payment.referenceNumber}`,
+                  metadata: {
+                    entryNumber: thisEntry.entryNumber,
+                    paymentReference: payment.referenceNumber,
+                    amountPaid: dist.amountPaid,
+                    newPendingAmount: dist.newPendingAmount,
+                    isFullyPaid: dist.isFullyPaid,
+                    newStatus: newStatus,
+                    player1: player1Name,
+                    player2: player2Name,
+                    eventName: (thisEntry.event as any)?.name,
+                    tournamentName: (thisEntry.event as any)?.tournament?.name,
+                    updatedBy: {
+                      userId: userId,
+                      email: ctx.user?.email,
+                      name: ctx.user?.name,
+                    }
+                  }
+                })
+              } catch (entryLogError) {
+                console.error(`Failed to create log for entry ${thisEntry.entryNumber}:`, entryLogError)
+              }
+            }
+
+            pubsub.publish("ENTRY_CHANGED", {
+              entryChanged: {
+                type: dist.isFullyPaid ? "PAID" : "PARTIALLY_PAID",
+                entry: {
+                  _id: updatedEntry._id,
+                  dateUpdated: new Date(),
+                  entryNumber: updatedEntry.entryNumber,
+                  entryKey: updatedEntry.entryKey,
+                  playerList: {
+                    player1Name:
+                      updatedEntry.player1Entry.firstName +
+                      " " +
+                      updatedEntry.player1Entry.lastName,
+                    player2Name: updatedEntry.player2Entry
+                      ? updatedEntry.player2Entry.firstName +
+                      " " +
+                      updatedEntry.player2Entry.lastName
+                      : null,
+                  },
+                  eventName: (updatedEntry.event as any).name,
+                  tournamentName: (updatedEntry.event as any).tournament?.name,
+                  club: updatedEntry.club,
+                  isInSoftware: updatedEntry.isInSoftware,
+                  isEarlyBird: updatedEntry.isEarlyBird,
+                  currentStatus:
+                    updatedEntry.statuses[updatedEntry.statuses.length - 1]
+                      ?.status || "PENDING",
+                },
+              },
+            })
+          })
+        )
+
+        pubsub.publish(SUB_TRIGGER, {
+          paymentChanged: {
+            type: "CREATE",
+            payment: {
+              _id: payment._id,
+              payerName: payment.payerName,
+              referenceNumber: payment.referenceNumber,
+              amount: payment.amount,
+              method: payment.method,
+              paymentDate: payment.paymentDate,
+              currentStatus: PaymentStatus.SENT,
+              entries: existingEntries
+                .map((entry) => entry.entryNumber)
+                .join(", "),
+            },
+          },
+        })
+
+        const tournament = existingEntries[0]?.event?.tournament
+        const allPlayersEmails = existingEntries
+          .flatMap((entry) => [
+            entry.player1Entry.email,
+            entry.player2Entry?.email,
+          ])
+          .filter(
+            (email, index, self) => email && self.indexOf(email) === index
+          )
+
+        await transporter.sendMail({
+          from: `"${tournament?.name}" <${process.env.SMTP_USER}>`,
+          to: allPlayersEmails.filter(Boolean).join(", "),
+          cc: [process.env.SMTP_USER, "development@c-one.ph"].join(", "),
+          subject: `${tournament?.name} | Payment Sent Under Review`,
+          html: await render(
+            createElement(PaymentSentEmail, {
+              payment,
+              entries: existingEntries,
+              tournament: tournament as ITournament,
+            })
+          ),
+        })
+
+        return {
+          ok: true,
+          message: "Payment successfully saved",
+        }
+      } catch (error) {
+        if (ctx.user?._id) {
+          try {
+            const Log = logsModel
+            await Log.create({
+              user: ctx.user._id,
+              action: `Failed to create payment`,
+              metadata: {
+                error: (error as any).message,
+                entryNumbers: args.input.entryList.flatMap((e) => e.entry).join(', '),
+                amount: args.input.amount,
+                attemptedBy: {
+                  userId: ctx.user._id,
+                  email: ctx.user.email,
+                  name: ctx.user.name,
+                }
+              }
+            })
+          } catch (logError) {
+            console.error("Failed to create error log:", logError)
+          }
+        }
+
         throw error
       }
     }),
@@ -651,6 +1103,9 @@ const paymentResolvers = {
           })
         }
 
+        // Store previous status for logging
+        const previousStatus = currentStatus || "PENDING"
+
         payment.statuses.push({
           status: PaymentStatus.VERIFIED,
           date: new Date(),
@@ -658,6 +1113,45 @@ const paymentResolvers = {
         })
 
         await payment.save()
+
+        // Log payment verification
+        try {
+          const Log = logsModel;
+
+          const entryNumbers = payment.entryList.map(e => e.entry.entryNumber).join(", ");
+
+          await Log.create({
+            user: ctx.user._id,
+            action: `Verified payment ${payment.referenceNumber} for entries: ${entryNumbers}`,
+            metadata: {
+              paymentId: payment._id,
+              paymentReferenceNumber: payment.referenceNumber,
+              payerName: payment.payerName,
+              amount: payment.amount,
+              paymentMethod: payment.method,
+              paymentDate: payment.paymentDate,
+              previousStatus: previousStatus,
+              newStatus: PaymentStatus.VERIFIED,
+              verifiedBy: {
+                userId: ctx.user._id,
+                email: ctx.user.email,
+                name: ctx.user.name,
+              },
+              verifiedEntries: payment.entryList.map(e => ({
+                entryNumber: e.entry.entryNumber,
+                isFullyPaid: e.isFullyPaid
+              })),
+              totalEntries: payment.entryList.length,
+              fullyPaidEntries: payment.entryList.filter(e => e.isFullyPaid).length,
+              partiallyPaidEntries: payment.entryList.filter(e => !e.isFullyPaid).length,
+              notes: `Payment verified for ${payment.entryList.length} entries`
+            }
+          });
+
+          console.log(`✓ Log created for payment verification ${payment.referenceNumber} by ${ctx.user.email}`);
+        } catch (logError) {
+          console.error("Failed to create log entry for payment verification:", logError);
+        }
 
         const entryIds = payment.entryList.map((e) => e.entry._id)
         const existingEntries = await Entry.find({
@@ -767,6 +1261,49 @@ const paymentResolvers = {
               }
             }
 
+            // Log entry status update due to payment verification
+            try {
+              const Log = logsModel;
+
+              const player1Name = `${entry.player1Entry.firstName} ${entry.player1Entry.lastName}`;
+              const player2Name = entry.player2Entry
+                ? `${entry.player2Entry.firstName} ${entry.player2Entry.lastName}`
+                : null;
+
+              const eventTypeDisplay = entry.event.type === "SINGLES" ? "Singles" : "Doubles";
+              const players = player2Name ? `${player1Name} & ${player2Name}` : player1Name;
+
+              const entryPreviousStatus = entry.statuses[entry.statuses.length - 1]?.status || "PENDING";
+              const entryNewStatus = isFullyPaid ? EntryStatus.VERIFIED : EntryStatus.PAYMENT_VERIFIED;
+
+              await Log.create({
+                user: ctx.user._id,
+                action: `Updated ${eventTypeDisplay} entry ${entry.entryNumber} status to ${entryNewStatus} via payment verification`,
+                metadata: {
+                  entryNumber: entry.entryNumber,
+                  tournamentName: entry.event.tournament.name,
+                  eventName: entry.event.name,
+                  eventType: entry.event.type,
+                  player1: player1Name,
+                  player2: player2Name,
+                  previousStatus: entryPreviousStatus,
+                  newStatus: entryNewStatus,
+                  paymentReference: payment.referenceNumber,
+                  paymentAmount: amountPaid,
+                  isFullyPaid: isFullyPaid,
+                  remainingBalance: currentPendingAmount,
+                  updatedBy: {
+                    userId: ctx.user._id,
+                    email: ctx.user.email,
+                    name: ctx.user.name,
+                  },
+                  notes: `Entry ${isFullyPaid ? 'fully paid and verified' : 'partially paid'} via payment ${payment.referenceNumber}`
+                }
+              });
+            } catch (entryLogError) {
+              console.error(`Failed to create log entry for entry ${entry.entryNumber}:`, entryLogError);
+            }
+
             const jersey = await jerseyModel.findOne({
               player: {
                 $in: [
@@ -783,6 +1320,33 @@ const paymentResolvers = {
                 dateUpdated: new Date(),
               })
               await jersey.save()
+
+              // Log jersey status update
+              try {
+                const Log = logsModel;
+
+                await Log.create({
+                  user: ctx.user._id,
+                  action: `Updated jersey status to PAID for entry ${entry.entryNumber}`,
+                  metadata: {
+                    entryNumber: entry.entryNumber,
+                    jerseyId: jersey._id,
+                    playerName: `${jersey.player?.firstName || ''} ${jersey.player?.lastName || ''}`.trim(),
+                    jerseySize: jersey.size,
+                    previousJerseyStatus: jersey.statuses[jersey.statuses.length - 2]?.status || "PENDING",
+                    newJerseyStatus: JerseyStatus.PAID,
+                    updatedBy: {
+                      userId: ctx.user._id,
+                      email: ctx.user.email,
+                      name: ctx.user.name,
+                    },
+                    reason: `Payment verified for entry ${entry.entryNumber}`,
+                    paymentReference: payment.referenceNumber
+                  }
+                });
+              } catch (jerseyLogError) {
+                console.error("Failed to create jersey status log:", jerseyLogError);
+              }
 
               const populatedJersey = await jerseyModel.findById(jersey._id)
                 .populate("player")
@@ -866,6 +1430,29 @@ const paymentResolvers = {
           message: "Payment verified successfully",
         }
       } catch (error) {
+        try {
+          const Log = logsModel;
+
+          await Log.create({
+            user: ctx.user?._id || null,
+            action: `Payment verification failed for payment ID: ${args._id}`,
+            metadata: {
+              paymentId: args._id,
+              error: error instanceof Error ? error.message : String(error),
+              errorStack: error instanceof Error ? error.stack : undefined,
+              timestamp: new Date(),
+              verifiedBy: ctx.user ? {
+                userId: ctx.user._id,
+                email: ctx.user.email,
+                name: ctx.user.name,
+              } : null,
+              notes: "Payment verification process failed"
+            }
+          });
+        } catch (logError) {
+          console.error("Failed to create error log entry:", logError);
+        }
+
         throw error
       }
     }),
@@ -874,6 +1461,20 @@ const paymentResolvers = {
         allowedRoles: [Role.ACCOUNTING, Role.ADMIN],
       })
     )(async (_: any, args: { input: ITransferPaymentInput }, ctx: IContext) => {
+      // Declare variables in the outer scope so they're accessible in catch block and nested functions
+      let originalEntriesDisplay = "";
+      let newEntryNumbers: string[] = [];
+      let newEntriesDisplay = "";
+      let originalEntriesInfo: Array<{
+        entryNumber: string;
+        entryKey: string;
+        fullReference: string;
+        player1Name: string;
+        player2Name: string | null;
+        eventName: string;
+        tournamentName: string;
+      }> = [];
+
       try {
         const payment = await Payment.findById(args.input._id).populate("entryList.entry")
 
@@ -890,7 +1491,7 @@ const paymentResolvers = {
           })
         }
 
-        const newEntryNumbers = args.input.entryList.flatMap((e) => e.entry)
+        newEntryNumbers = args.input.entryList.flatMap((e) => e.entry)
 
         const newEntries = await Entry.find({
           entryNumber: { $in: newEntryNumbers },
@@ -947,15 +1548,50 @@ const paymentResolvers = {
           },
         ])
 
-        const originalEntriesInfo = oldEntries.map(entry => ({
+        originalEntriesInfo = oldEntries.map(entry => ({
           entryNumber: entry.entryNumber,
           entryKey: entry.entryKey,
-          fullReference: `${entry.entryNumber}_${entry.entryKey}`
+          fullReference: `${entry.entryNumber}_${entry.entryKey}`,
+          player1Name: `${entry.player1Entry.firstName} ${entry.player1Entry.lastName}`,
+          player2Name: entry.player2Entry ? `${entry.player2Entry.firstName} ${entry.player2Entry.lastName}` : null,
+          eventName: entry.event.name,
+          tournamentName: entry.event.tournament.name
         }))
 
-        const originalEntriesDisplay = originalEntriesInfo
-          .map(e => e.fullReference)
+        originalEntriesDisplay = originalEntriesInfo
+          .map(e => e.entryNumber)
           .join(", ")
+
+        newEntriesDisplay = newEntryNumbers.join(", ")
+
+        // Log start of payment transfer
+        try {
+          const Log = logsModel;
+
+          await Log.create({
+            user: ctx.user._id,
+            action: `Initiating payment transfer from entries: ${originalEntriesDisplay} to entries: ${newEntriesDisplay}`,
+            metadata: {
+              paymentId: payment._id,
+              paymentReferenceNumber: payment.referenceNumber,
+              payerName: payment.payerName,
+              amount: payment.amount,
+              fromEntries: originalEntriesInfo,
+              toEntries: newEntryNumbers,
+              transferInitiatedBy: {
+                userId: ctx.user._id,
+                email: ctx.user.email,
+                name: ctx.user.name,
+              },
+              timestamp: new Date(),
+              notes: `Payment transfer initiated: ${originalEntriesDisplay} → ${newEntriesDisplay}`
+            }
+          });
+
+          console.log(`✓ Transfer initiated: ${originalEntriesDisplay} → ${newEntriesDisplay} by ${ctx.user.email}`);
+        } catch (logError) {
+          console.error("Failed to create log entry for payment transfer initiation:", logError);
+        }
 
         const getEntryStatusFromTransferStatus = (transferStatus: TransferEntryStatus): EntryStatus => {
           switch (transferStatus) {
@@ -995,6 +1631,10 @@ const paymentResolvers = {
           )
         }
 
+        // Track removed amounts for better logging
+        const removedAmountsByEntry: Record<string, number> = {};
+
+        // Log removal of payment from old entries
         await Promise.all(
           oldEntries.map(async (entry) => {
             const originalTransactionIndex = entry.transactions?.findIndex(
@@ -1011,6 +1651,9 @@ const paymentResolvers = {
               const restoredPendingAmount = (originalTransaction?.pendingAmount ?? 0) +
                 (originalTransaction?.amountChanged ?? 0)
 
+              // Store removed amount for logging
+              removedAmountsByEntry[entry.entryNumber] = originalTransaction.amountChanged || 0;
+
               if (entry.transactions) {
                 entry.transactions.splice(originalTransactionIndex, 1)
               }
@@ -1022,6 +1665,8 @@ const paymentResolvers = {
                 }
               }
 
+              const previousStatus = entry.statuses[entry.statuses.length - 1]?.status;
+
               entry.statuses.push({
                 status: oldEntriesNewStatus,
                 date: new Date(),
@@ -1030,6 +1675,37 @@ const paymentResolvers = {
               })
 
               await entry.save()
+
+              // Log removal of payment from old entry
+              try {
+                const Log = logsModel;
+
+                await Log.create({
+                  user: ctx.user._id,
+                  action: `Removed ₱${originalTransaction.amountChanged?.toFixed(2) || '0.00'} from entry ${entry.entryNumber} for transfer to ${newEntriesDisplay}`,
+                  metadata: {
+                    entryNumber: entry.entryNumber,
+                    paymentReference: payment.referenceNumber,
+                    paymentAmountRemoved: originalTransaction.amountChanged,
+                    previousEntryStatus: previousStatus,
+                    newEntryStatus: oldEntriesNewStatus,
+                    restoredPendingAmount: restoredPendingAmount,
+                    player1Name: `${entry.player1Entry.firstName} ${entry.player1Entry.lastName}`,
+                    player2Name: entry.player2Entry ? `${entry.player2Entry.firstName} ${entry.player2Entry.lastName}` : null,
+                    eventName: entry.event.name,
+                    tournamentName: entry.event.tournament.name,
+                    transferredToEntries: newEntryNumbers,
+                    transferredBy: {
+                      userId: ctx.user._id,
+                      email: ctx.user.email,
+                      name: ctx.user.name,
+                    },
+                    notes: `Payment ₱${originalTransaction.amountChanged?.toFixed(2) || '0.00'} removed from ${entry.entryNumber} and transferred to: ${newEntriesDisplay}`
+                  }
+                });
+              } catch (logError) {
+                console.error(`Failed to create log entry for entry ${entry.entryNumber}:`, logError);
+              }
 
               pubsub.publish("ENTRY_CHANGED", {
                 entryChanged: {
@@ -1132,6 +1808,8 @@ const paymentResolvers = {
               transactionDate: new Date(),
             }
 
+            const previousStatus = thisEntry.statuses[thisEntry.statuses.length - 1]?.status;
+
             const updatedEntry = await Entry.findByIdAndUpdate(
               thisEntry._id,
               {
@@ -1155,6 +1833,56 @@ const paymentResolvers = {
             )
 
             if (!updatedEntry) return
+
+            try {
+              const Log = logsModel;
+
+              let fromEntriesText = "";
+              if (originalEntriesInfo.length === 1) {
+                fromEntriesText = originalEntriesInfo[0]?.entryNumber || "";
+              } else {
+                const totalRemoved = Object.values(removedAmountsByEntry).reduce((a, b) => a + b, 0);
+                const percentage = totalRemoved > 0 ? (dist.amountPaid / totalRemoved) * 100 : 0;
+                fromEntriesText = `${originalEntriesDisplay} (${percentage.toFixed(1)}% of total)`;
+              }
+
+              await Log.create({
+                user: ctx.user._id,
+                action: `Transferred ₱${dist.amountPaid.toFixed(2)} from ${fromEntriesText} to entry ${updatedEntry.entryNumber}`,
+                metadata: {
+                  entryNumber: updatedEntry.entryNumber,
+                  paymentReference: payment.referenceNumber,
+                  paymentAmount: dist.amountPaid,
+                  isFullyPaid: dist.isFullyPaid,
+                  previousEntryStatus: previousStatus,
+                  newEntryStatus: newStatus,
+                  newPendingAmount: dist.newPendingAmount,
+                  player1Name: `${updatedEntry.player1Entry.firstName} ${updatedEntry.player1Entry.lastName}`,
+                  player2Name: updatedEntry.player2Entry ? `${updatedEntry.player2Entry.firstName} ${updatedEntry.player2Entry.lastName}` : null,
+                  eventName: updatedEntry.event.name,
+                  tournamentName: updatedEntry.event.tournament.name,
+                  transferredFrom: {
+                    entries: originalEntriesInfo.map(e => e.entryNumber),
+                    amounts: removedAmountsByEntry,
+                    totalTransferred: payment.amount
+                  },
+                  transferredTo: {
+                    entryNumber: updatedEntry.entryNumber,
+                    player1Name: `${updatedEntry.player1Entry.firstName} ${updatedEntry.player1Entry.lastName}`,
+                    fullReference: `${updatedEntry.entryNumber}_${updatedEntry.entryKey}`,
+                    amountReceived: dist.amountPaid
+                  },
+                  transferredBy: {
+                    userId: ctx.user._id,
+                    email: ctx.user.email,
+                    name: ctx.user.name,
+                  },
+                  notes: `₱${dist.amountPaid.toFixed(2)} transferred from ${fromEntriesText} to ${updatedEntry.entryNumber}`
+                }
+              });
+            } catch (logError) {
+              console.error(`Failed to create log entry for new entry ${updatedEntry.entryNumber}:`, logError);
+            }
 
             pubsub.publish("ENTRY_CHANGED", {
               entryChanged: {
@@ -1211,7 +1939,7 @@ const paymentResolvers = {
                 status: PaymentStatus.SENT,
                 date: new Date(),
                 by: ctx.user,
-                reason: `Payment transferred from ${originalEntriesDisplay} to new entries. Old entries set to ${oldEntriesNewStatus}.`,
+                reason: `Payment transferred from ${originalEntriesDisplay} to ${newEntriesDisplay}. Old entries set to ${oldEntriesNewStatus}.`,
               },
               ...(args.input.remarks && args.input.remarks.length > 0 && {
                 remarks: args.input.remarks.map(remark => ({
@@ -1228,6 +1956,62 @@ const paymentResolvers = {
           throw new GraphQLError("Failed to update payment", {
             extensions: { code: "INTERNAL_ERROR" },
           })
+        }
+
+        try {
+          const Log = logsModel;
+
+          const newEntriesInfo = newEntries.map(entry => ({
+            entryNumber: entry.entryNumber,
+            player1Name: `${entry.player1Entry.firstName} ${entry.player1Entry.lastName}`,
+            player2Name: entry.player2Entry ? `${entry.player2Entry.firstName} ${entry.player2Entry.lastName}` : null,
+            eventName: entry.event.name,
+            tournamentName: entry.event.tournament.name
+          }));
+
+          const transferSummary = paymentDistribution.map(dist => {
+            const newEntry = newEntriesInfo.find(e => e.entryNumber === dist.entryNumber);
+            return {
+              fromEntries: originalEntriesDisplay,
+              toEntry: dist.entryNumber,
+              amount: dist.amountPaid,
+              isFullyPaid: dist.isFullyPaid,
+              playerTransferredTo: newEntry?.player1Name || "Unknown"
+            };
+          });
+
+          await Log.create({
+            user: ctx.user._id,
+            action: `Transferred payment ${payment.referenceNumber} (₱${payment.amount.toFixed(2)}) from ${originalEntriesDisplay} to ${newEntriesDisplay}`,
+            metadata: {
+              paymentId: payment._id,
+              paymentReferenceNumber: payment.referenceNumber,
+              payerName: payment.payerName,
+              amount: payment.amount,
+              fromEntries: originalEntriesInfo,
+              toEntries: newEntriesInfo,
+              transferSummary: transferSummary,
+              oldEntriesNewStatus: oldEntriesNewStatus,
+              paymentDistribution: paymentDistribution.map(dist => ({
+                entryNumber: dist.entryNumber,
+                amountPaid: dist.amountPaid,
+                isFullyPaid: dist.isFullyPaid,
+                newPendingAmount: dist.newPendingAmount,
+                percentageOfPayment: (dist.amountPaid / payment.amount * 100).toFixed(1) + '%'
+              })),
+              transferredBy: {
+                userId: ctx.user._id,
+                email: ctx.user.email,
+                name: ctx.user.name,
+              },
+              timestamp: new Date(),
+              notes: `₱${payment.amount.toFixed(2)} transferred: ${originalEntriesDisplay} → ${newEntriesDisplay}`
+            }
+          });
+
+          console.log(`✓ Transfer completed: ${originalEntriesDisplay} → ${newEntriesDisplay} (₱${payment.amount.toFixed(2)}) by ${ctx.user.email}`);
+        } catch (logError) {
+          console.error("Failed to create log entry for successful payment transfer:", logError);
         }
 
         pubsub.publish(SUB_TRIGGER, {
@@ -1250,23 +2034,46 @@ const paymentResolvers = {
 
         return {
           ok: true,
-          message: `Payment successfully transferred from ${originalEntriesDisplay} to new entries. Original entries set to ${oldEntriesNewStatus}.`,
+          message: `₱${payment.amount.toFixed(2)} successfully transferred from ${originalEntriesDisplay} to ${newEntriesDisplay}. Original entries set to ${oldEntriesNewStatus}.`,
         }
       } catch (error) {
-        console.error("Transfer payment error:", error)
+        try {
+          const Log = logsModel;
+
+          await Log.create({
+            user: ctx.user?._id || null,
+            action: `Payment transfer failed: ${originalEntriesDisplay || args.input._id} → ${newEntryNumbers?.join(", ") || "unknown entries"}`,
+            metadata: {
+              paymentId: args.input._id,
+              error: error instanceof Error ? error.message : String(error),
+              errorStack: error instanceof Error ? error.stack : undefined,
+              timestamp: new Date(),
+              attemptedTransfer: {
+                from: originalEntriesDisplay || args.input._id,
+                to: newEntryNumbers?.join(", ") || "unknown entries"
+              },
+              transferredBy: ctx.user ? {
+                userId: ctx.user._id,
+                email: ctx.user.email,
+                name: ctx.user.name,
+              } : null,
+              notes: "Payment transfer process failed"
+            }
+          });
+        } catch (logError) {
+          console.error("Failed to create error log entry for payment transfer:", logError);
+        }
+
         throw error
       }
     }),
+
     rejectPayment: compose(
       validateAuth({
         allowedRoles: [Role.ACCOUNTING, Role.ADMIN],
       })
     )(async (_: any, args: { _id: string; reason?: string }, ctx: IContext) => {
       try {
-        // if (!ctx.user)
-        //   throw new GraphQLError("Unauthorized", {
-        //     extensions: { code: "UNAUTHORIZED" },
-        //   })
         const payment = await Payment.findById(args._id).populate(
           "entryList.entry"
         )
@@ -1274,11 +2081,53 @@ const paymentResolvers = {
           throw new GraphQLError("Payment not found", {
             extensions: { code: "NOT_FOUND" },
           })
+
+        const previousStatus = payment.statuses[payment.statuses.length - 1]?.status;
+        const newStatus = args.reason == "DUPLICATE" ? PaymentStatus.DUPLICATE : PaymentStatus.REJECTED;
+
+        // Log payment rejection
+        try {
+          const Log = logsModel;
+
+          const entryNumbers = payment.entryList.map(e => e.entry.entryNumber).join(", ");
+          const entryDetails = payment.entryList.map(e => ({
+            entryNumber: e.entry.entryNumber,
+            player1Name: `${e.entry.player1Entry.firstName} ${e.entry.player1Entry.lastName}`,
+            player2Name: e.entry.player2Entry ? `${e.entry.player2Entry.firstName} ${e.entry.player2Entry.lastName}` : null
+          }));
+
+          await Log.create({
+            user: ctx.user._id,
+            action: `${args.reason == "DUPLICATE" ? "Marked as duplicate" : "Rejected"} payment ${payment.referenceNumber} for entries: ${entryNumbers}`,
+            metadata: {
+              paymentId: payment._id,
+              paymentReferenceNumber: payment.referenceNumber,
+              payerName: payment.payerName,
+              amount: payment.amount,
+              paymentMethod: payment.method,
+              paymentDate: payment.paymentDate,
+              previousStatus: previousStatus,
+              newStatus: newStatus,
+              rejectionReason: args.reason || "Payment details did not meet requirements",
+              rejectedBy: {
+                userId: ctx.user._id,
+                email: ctx.user.email,
+                name: ctx.user.name,
+              },
+              entries: entryDetails,
+              totalEntries: payment.entryList.length,
+              timestamp: new Date(),
+              notes: `Payment ${args.reason == "DUPLICATE" ? "marked as duplicate" : "rejected"} by accounting/admin`
+            }
+          });
+
+          console.log(`✓ Log created for payment ${args.reason == "DUPLICATE" ? "duplicate marking" : "rejection"} ${payment.referenceNumber} by ${ctx.user.email}`);
+        } catch (logError) {
+          console.error("Failed to create log entry for payment rejection:", logError);
+        }
+
         payment.statuses.push({
-          status:
-            args.reason == "DUPLICATE"
-              ? PaymentStatus.DUPLICATE
-              : PaymentStatus.REJECTED,
+          status: newStatus,
           date: new Date(),
           by: ctx.user,
           reason:
@@ -1295,6 +2144,7 @@ const paymentResolvers = {
             populate: { path: "tournament" },
           },
         ])
+
         pubsub.publish(SUB_TRIGGER, {
           paymentChanged: {
             type: "UPDATE",
@@ -1305,10 +2155,7 @@ const paymentResolvers = {
               amount: payment.amount,
               method: payment.method,
               paymentDate: payment.paymentDate,
-              currentStatus:
-                args.reason == "DUPLICATE"
-                  ? PaymentStatus.DUPLICATE
-                  : PaymentStatus.REJECTED,
+              currentStatus: newStatus,
               entries: existingEntries
                 .map((entry) => entry.entryNumber)
                 .join(", "),
@@ -1368,6 +2215,41 @@ const paymentResolvers = {
 
             await entry.save()
 
+            // Log entry status change due to payment rejection
+            try {
+              const Log = logsModel;
+
+              const player1Name = `${entry.player1Entry.firstName} ${entry.player1Entry.lastName}`;
+              const player2Name = entry.player2Entry
+                ? `${entry.player2Entry.firstName} ${entry.player2Entry.lastName}`
+                : null;
+
+              await Log.create({
+                user: ctx.user._id,
+                action: `Updated entry ${entry.entryNumber} status due to payment rejection`,
+                metadata: {
+                  entryNumber: entry.entryNumber,
+                  paymentReference: payment.referenceNumber,
+                  paymentStatus: newStatus,
+                  entryPreviousStatus: latestStatus,
+                  entryNewStatus: EntryStatus.PAYMENT_REJECTED,
+                  player1Name: player1Name,
+                  player2Name: player2Name,
+                  eventName: entry.event.name,
+                  tournamentName: entry.event.tournament.name,
+                  isFullyPaidEntry: e.isFullyPaid,
+                  rejectedBy: {
+                    userId: ctx.user._id,
+                    email: ctx.user.email,
+                    name: ctx.user.name,
+                  },
+                  notes: `Entry status updated due to payment ${args.reason == "DUPLICATE" ? "duplicate marking" : "rejection"}`
+                }
+              });
+            } catch (logError) {
+              console.error(`Failed to create log entry for entry ${entry.entryNumber}:`, logError);
+            }
+
             const updatedEntry = await Entry.findById(entry._id).populate({
               path: "event",
               populate: { path: "tournament" },
@@ -1409,9 +2291,33 @@ const paymentResolvers = {
 
         return {
           ok: true,
-          message: "Payment verified successfully",
+          message: `Payment ${args.reason == "DUPLICATE" ? "marked as duplicate" : "rejected"} successfully`,
         }
       } catch (error) {
+        // Log rejection error
+        try {
+          const Log = logsModel;
+
+          await Log.create({
+            user: ctx.user?._id || null,
+            action: `Payment ${args.reason == "DUPLICATE" ? "duplicate marking" : "rejection"} failed for payment ID: ${args._id}`,
+            metadata: {
+              paymentId: args._id,
+              error: error instanceof Error ? error.message : String(error),
+              errorStack: error instanceof Error ? error.stack : undefined,
+              timestamp: new Date(),
+              rejectedBy: ctx.user ? {
+                userId: ctx.user._id,
+                email: ctx.user.email,
+                name: ctx.user.name,
+              } : null,
+              notes: `Payment ${args.reason == "DUPLICATE" ? "duplicate marking" : "rejection"} process failed`
+            }
+          });
+        } catch (logError) {
+          console.error("Failed to create error log entry for payment rejection:", logError);
+        }
+
         throw error
       }
     }),
