@@ -134,8 +134,9 @@ export default {
           // Store tokens in cookies
           ctx.res.cookie("refreshToken", refreshToken, {
             httpOnly: true,
-            secure: NODE_ENV === "production",
-            sameSite: "strict",
+            secure: true,
+            sameSite: "lax",
+            path: "/",
             maxAge: args.rememberMe
               ? calculateMaxAge(JWT_REFRESH_TOKEN_EXPIRES_IN!)
               : undefined,
@@ -143,12 +144,14 @@ export default {
 
           ctx.res.cookie("accessToken", accessToken, {
             httpOnly: true,
-            secure: NODE_ENV === "production",
-            sameSite: "strict",
+            secure: true,
+            sameSite: "lax",
+            path: "/",
             maxAge: calculateMaxAge(
               args.rememberMe ? JWT_ACCESS_TOKEN_EXPIRES_IN! : "1d",
             ),
           })
+
           return {
             ok: true,
             message: "User signed in successfully",
