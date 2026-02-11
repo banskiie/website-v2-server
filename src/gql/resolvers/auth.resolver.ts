@@ -35,12 +35,12 @@ export default {
       validateAuth({
         requireSignIn: false,
       }),
-      validateInput(SignInSchema)
+      validateInput(SignInSchema),
     )(
       async (
         _: any,
         args: { username: string; password: string; rememberMe: boolean },
-        ctx: IContext
+        ctx: IContext,
       ) => {
         try {
           let user: IUser | null
@@ -72,7 +72,7 @@ export default {
               role: user.role,
             },
             JWT_ACCESS_SECRET!,
-            { expiresIn: JWT_ACCESS_TOKEN_EXPIRES_IN! }
+            { expiresIn: JWT_ACCESS_TOKEN_EXPIRES_IN! },
           )
 
           // Generate refresh token (longer lived)
@@ -86,7 +86,7 @@ export default {
             JWT_REFRESH_SECRET!,
             {
               expiresIn: args.rememberMe ? JWT_REFRESH_TOKEN_EXPIRES_IN! : "1d", // 1 day if not remembered
-            }
+            },
           )
 
           // Prepare device info with refresh token
@@ -98,7 +98,7 @@ export default {
 
           // Store refresh token in database
           const existingDevice = user.devices.find(
-            (dev: any) => dev.ip === device.ip
+            (dev: any) => dev.ip === device.ip,
           )
 
           if (existingDevice) {
@@ -115,7 +115,7 @@ export default {
               {
                 new: true,
                 arrayFilters: [{ "elem.ip": device.ip }],
-              }
+              },
             )
           } else {
             user = await User.findByIdAndUpdate(
@@ -127,7 +127,7 @@ export default {
               },
               {
                 new: true,
-              }
+              },
             )
           }
 
@@ -146,7 +146,7 @@ export default {
             secure: NODE_ENV === "production",
             sameSite: "strict",
             maxAge: calculateMaxAge(
-              args.rememberMe ? JWT_ACCESS_TOKEN_EXPIRES_IN! : "1d"
+              args.rememberMe ? JWT_ACCESS_TOKEN_EXPIRES_IN! : "1d",
             ),
           })
 
@@ -154,6 +154,7 @@ export default {
             ok: true,
             message: "User signed in successfully",
             data: {
+              refreshToken,
               accessToken,
               user,
             },
@@ -163,7 +164,7 @@ export default {
             extensions: { code: "INVALID_CREDENTIALS" },
           })
         }
-      }
+      },
     ),
     signOut: compose(validateAuth())(async (_: any, __: any, ctx: IContext) => {
       try {
@@ -175,7 +176,7 @@ export default {
               "devices.$.refreshToken": null,
               "devices.$.lastLogout": new Date(),
             },
-          }
+          },
         )
         ctx.res.clearCookie("refreshToken", {
           httpOnly: true,
@@ -219,7 +220,7 @@ export default {
               role: user.role,
             },
             JWT_ACCESS_SECRET,
-            { expiresIn: JWT_ACCESS_TOKEN_EXPIRES_IN }
+            { expiresIn: JWT_ACCESS_TOKEN_EXPIRES_IN },
           )
           return {
             ok: true,
@@ -237,7 +238,7 @@ export default {
             accessToken: params.token,
           },
         }
-      }
+      },
     ),
   },
 }

@@ -2,6 +2,7 @@ import { gql } from "graphql-tag"
 
 export default gql`
   type AuthData {
+    refreshToken: String
     accessToken: String
     user: User
   }
