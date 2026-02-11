@@ -173,7 +173,6 @@ export default gql`
     phoneNumber: String
     jerseySize: JerseySize
     validDocuments: [UpdateValidDocumentInput]
-
   }
 
   input UpdateEntryInput {
@@ -260,6 +259,19 @@ export default gql`
     entryNumbers: [String]
   }
 
+  type ExportEntriesResult {
+    tournament: String!
+    events: [ExportedEvent]
+  }
+
+  type ExportedEvent {
+    eventName: String!
+    total: Int!
+    paid: Int!
+    approved: Int!
+    pending: Int!
+  }
+
   type Query {
     entry(_id: ID!): Entry!
     entries(
@@ -275,6 +287,8 @@ export default gql`
     activePaymentEntryOptions: [ExtendedEntryOption]
     paymentRemarksByEntryId(entryId: ID!): [PaymentRemark]
     verifiedEntriesByTournament(tournamentId: ID!): [VerifiedEntry]
+    # Export
+    exportEntries(tournamentId: ID!): ExportEntriesResult
   }
 
   enum PaymentTransactionType {
