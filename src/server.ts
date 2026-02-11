@@ -49,6 +49,7 @@ async function startServer() {
         "http://192.168.6.64:3000",
         "http://192.168.6.67:3000",
         "http://localhost:3000",
+        "https://website-v2-client.vercel.app",
       ],
       credentials: true,
     }),

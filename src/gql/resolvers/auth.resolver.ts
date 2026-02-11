@@ -149,7 +149,6 @@ export default {
               args.rememberMe ? JWT_ACCESS_TOKEN_EXPIRES_IN! : "1d",
             ),
           })
-
           return {
             ok: true,
             message: "User signed in successfully",
