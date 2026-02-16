@@ -137,12 +137,21 @@ export default gql`
     isActive: Boolean!
   }
 
-  type TournamentOption {
-    label: String!
-    value: ID!
-    hasEarlyBird: Boolean
-    earlyBirdRegistrationEnd: DateTime
-  }
+ type TournamentOption {
+  label: String!
+  value: ID!
+  hasEarlyBird: Boolean
+  hasFreeJersey: Boolean
+  ticket: String
+  maxEntriesPerPlayer: Int
+  earlyBirdRegistrationEnd: DateTime
+  earlyBirdPaymentEnd: DateTime
+  registrationStart: DateTime!
+  registrationEnd: DateTime!
+  registrationPaymentEnd: DateTime!
+  tournamentStart: DateTime!
+  tournamentEnd: DateTime!
+}
 
   type Query {
     tournament(_id: ID!): Tournament!

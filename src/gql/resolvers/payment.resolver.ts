@@ -390,23 +390,28 @@ const paymentResolvers = {
 
         const totalPendingAmount = entriesWithPending.reduce((sum, item) => sum + item.pendingAmount, 0)
         const totalPaymentAmount = args.input.amount
-        let remainingPayment = totalPaymentAmount
 
         const sortedEntries = [...entriesWithPending].sort((a, b) => b.pendingAmount - a.pendingAmount)
         const paymentDistribution: PaymentDistributionItem[] = []
+        let remainingPayment = totalPaymentAmount
 
-        for (const item of sortedEntries) {
+        for (const entryItem of args.input.entryList) {
+          const entryWithPending = entriesWithPending.find(
+            item => entryItem.entry.includes(item.entry.entryNumber)
+          )
+
+          if (!entryWithPending) continue
           if (remainingPayment <= 0) break
 
-          const amountForThisEntry = Math.min(remainingPayment, item.pendingAmount)
-          const isFullyPaid = amountForThisEntry >= item.pendingAmount
+          const amountForThisEntry = Math.min(remainingPayment, entryWithPending.pendingAmount)
+          const isFullyPaid = amountForThisEntry >= entryWithPending.pendingAmount
 
           paymentDistribution.push({
-            entryId: item.entry._id,
-            entry: item.entry,
+            entryId: entryWithPending.entry._id,
+            entry: entryWithPending.entry,
             amountPaid: amountForThisEntry,
             isFullyPaid,
-            newPendingAmount: item.pendingAmount - amountForThisEntry
+            newPendingAmount: entryWithPending.pendingAmount - amountForThisEntry
           })
 
           remainingPayment -= amountForThisEntry
@@ -739,23 +744,26 @@ const paymentResolvers = {
 
         const totalPendingAmount = entriesWithPending.reduce((sum, item) => sum + item.pendingAmount, 0)
         const totalPaymentAmount = args.input.amount
+        const paymentDistribution: PaymentDistributionItem[] = []
         let remainingPayment = totalPaymentAmount
 
-        const sortedEntries = [...entriesWithPending].sort((a, b) => b.pendingAmount - a.pendingAmount)
-        const paymentDistribution: PaymentDistributionItem[] = []
+        for (const entryItem of args.input.entryList) {
+          const entryWithPending = entriesWithPending.find(
+            item => entryItem.entry.includes(item.entry.entryNumber)
+          )
 
-        for (const item of sortedEntries) {
+          if (!entryWithPending) continue
           if (remainingPayment <= 0) break
 
-          const amountForThisEntry = Math.min(remainingPayment, item.pendingAmount)
-          const isFullyPaid = amountForThisEntry >= item.pendingAmount
+          const amountForThisEntry = Math.min(remainingPayment, entryWithPending.pendingAmount)
+          const isFullyPaid = amountForThisEntry >= entryWithPending.pendingAmount
 
           paymentDistribution.push({
-            entryId: item.entry._id,
-            entry: item.entry,
+            entryId: entryWithPending.entry._id,
+            entry: entryWithPending.entry,
             amountPaid: amountForThisEntry,
             isFullyPaid,
-            newPendingAmount: item.pendingAmount - amountForThisEntry
+            newPendingAmount: entryWithPending.pendingAmount - amountForThisEntry
           })
 
           remainingPayment -= amountForThisEntry

@@ -664,9 +664,7 @@ export default {
           }
 
           if (exactBirthdayMatch) {
-            const canAddBirthdayPoints =
-              hasLastNameMatch ||
-              hasFullNameMatch
+            const canAddBirthdayPoints = hasLastNameMatch || hasFullNameMatch
 
             if (canAddBirthdayPoints) {
               score += 35;
