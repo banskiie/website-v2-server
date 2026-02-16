@@ -223,13 +223,24 @@ export default {
     ),
     tournamentOptions: compose()(async () => {
       return await Tournament.find({ isActive: true })
-        .select("_id name settings.hasEarlyBird dates.earlyBirdRegistrationEnd")
+        .select(
+          "_id name settings.hasEarlyBird settings.hasFreeJersey settings.ticket settings.maxEntriesPerPlayer dates.registrationStart dates.registrationEnd dates.earlyBirdRegistrationEnd dates.earlyBirdPaymentEnd dates.registrationPaymentEnd dates.tournamentStart dates.tournamentEnd"
+        )
         .then((response) =>
           response.map((val) => ({
             label: val.name,
             value: val._id,
             hasEarlyBird: val.settings.hasEarlyBird,
+            hasFreeJersey: val.settings.hasFreeJersey,
+            ticket: val.settings.ticket,
+            maxEntriesPerPlayer: val.settings.maxEntriesPerPlayer,
             earlyBirdRegistrationEnd: val.dates.earlyBirdRegistrationEnd,
+            earlyBirdPaymentEnd: val.dates.earlyBirdPaymentEnd,
+            registrationStart: val.dates.registrationStart,
+            registrationEnd: val.dates.registrationEnd,
+            registrationPaymentEnd: val.dates.registrationPaymentEnd,
+            tournamentStart: val.dates.tournamentStart,
+            tournamentEnd: val.dates.tournamentEnd,
           }))
         )
     }),
