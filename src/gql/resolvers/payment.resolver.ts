@@ -352,6 +352,7 @@ const paymentResolvers = {
               ![
                 EntryStatus.PAYMENT_PENDING,
                 EntryStatus.PAYMENT_PARTIALLY_PAID,
+                EntryStatus.PAYMENT_VERIFIED,
               ].includes(status as EntryStatus)
           )
         ) {
@@ -360,7 +361,8 @@ const paymentResolvers = {
               .filter(
                 (_, i) =>
                   latestEntryStatuses[i] !== EntryStatus.PAYMENT_PENDING &&
-                  latestEntryStatuses[i] !== EntryStatus.PAYMENT_PARTIALLY_PAID
+                  latestEntryStatuses[i] !== EntryStatus.PAYMENT_PARTIALLY_PAID &&
+                  latestEntryStatuses[i] !== EntryStatus.PAYMENT_VERIFIED
               )
               .map((e) => e.entryNumber)
               .join(", ")}]`,
@@ -706,6 +708,7 @@ const paymentResolvers = {
               ![
                 EntryStatus.PAYMENT_PENDING,
                 EntryStatus.PAYMENT_PARTIALLY_PAID,
+                EntryStatus.PAYMENT_VERIFIED,
               ].includes(status as EntryStatus)
           )
         ) {
@@ -714,7 +717,8 @@ const paymentResolvers = {
               .filter(
                 (_, i) =>
                   latestEntryStatuses[i] !== EntryStatus.PAYMENT_PENDING &&
-                  latestEntryStatuses[i] !== EntryStatus.PAYMENT_PARTIALLY_PAID
+                  latestEntryStatuses[i] !== EntryStatus.PAYMENT_PARTIALLY_PAID &&
+                  latestEntryStatuses[i] !== EntryStatus.PAYMENT_VERIFIED
               )
               .map((e) => e.entryNumber)
               .join(", ")}]`,
@@ -1245,7 +1249,102 @@ const paymentResolvers = {
                   transactionDate: new Date(),
                 })
               }
+
+              // FIX: Get ALL jerseys for this entry (both players in doubles)
+              const playerIds = [
+                entry.connectedPlayer1,
+                entry.connectedPlayer2
+              ].filter(Boolean) // Remove null/undefined values
+
+              if (playerIds.length > 0) {
+                const jerseys = await jerseyModel.find({
+                  player: { $in: playerIds },
+                  tournament: entry.event.tournament._id
+                }).populate("player")
+
+                // Update each jersey found
+                for (const jersey of jerseys) {
+                  jersey.statuses.push({
+                    status: JerseyStatus.PAID,
+                    dateUpdated: new Date(),
+                  })
+                  await jersey.save()
+
+                  // Log jersey status update for each jersey
+                  try {
+                    const Log = logsModel;
+
+                    await Log.create({
+                      user: ctx.user._id,
+                      action: `Updated jersey status to PAID for player ${jersey.player?.firstName || ''} ${jersey.player?.lastName || ''} in entry ${entry.entryNumber}`,
+                      metadata: {
+                        entryNumber: entry.entryNumber,
+                        jerseyId: jersey._id,
+                        playerId: jersey.player?._id,
+                        playerName: `${jersey.player?.firstName || ''} ${jersey.player?.lastName || ''}`.trim(),
+                        jerseySize: jersey.size,
+                        previousJerseyStatus: jersey.statuses[jersey.statuses.length - 2]?.status || "PENDING",
+                        newJerseyStatus: JerseyStatus.PAID,
+                        updatedBy: {
+                          userId: ctx.user._id,
+                          email: ctx.user.email,
+                          name: ctx.user.name,
+                        },
+                        reason: `Payment fully verified for entry ${entry.entryNumber}`,
+                        paymentReference: payment.referenceNumber,
+                        isDoublesEntry: playerIds.length > 1
+                      }
+                    });
+                  } catch (jerseyLogError) {
+                    console.error("Failed to create jersey status log:", jerseyLogError);
+                  }
+
+                  const populatedJersey = await jerseyModel.findById(jersey._id)
+                    .populate("player")
+                    .populate("tournament")
+                    .populate("statuses")
+
+                  if (populatedJersey) {
+                    pubsub.publish("JERSEY_CHANGED", {
+                      jerseyChanged: {
+                        type: "UPDATE",
+                        jersey: populatedJersey
+                      }
+                    })
+                  }
+                }
+
+                // Optional: Log summary of jersey updates
+                if (jerseys.length > 0) {
+                  try {
+                    const Log = logsModel;
+
+                    const validPlayerIds = playerIds.filter(id => id != null);
+
+                    await Log.create({
+                      user: ctx.user._id,
+                      action: `Updated ${jerseys.length} jersey(s) to PAID for entry ${entry.entryNumber}`,
+                      metadata: {
+                        entryNumber: entry.entryNumber,
+                        jerseyCount: jerseys.length,
+                        playerIds: validPlayerIds.map(id => id.toString()),
+                        playerNames: jerseys.map(j => `${j.player?.firstName || ''} ${j.player?.lastName || ''}`.trim()),
+                        isDoublesEntry: validPlayerIds.length > 1,
+                        updatedBy: {
+                          userId: ctx.user._id,
+                          email: ctx.user.email,
+                          name: ctx.user.name,
+                        },
+                        paymentReference: payment.referenceNumber
+                      }
+                    });
+                  } catch (logError) {
+                    console.error("Failed to create jersey summary log:", logError);
+                  }
+                }
+              }
             } else {
+              // For partially paid entries (PAYMENT_VERIFIED only, not fully VERIFIED)
               entry.statuses.push({
                 status: EntryStatus.PAYMENT_VERIFIED,
                 date: new Date(),
@@ -1267,6 +1366,9 @@ const paymentResolvers = {
                   }
                 }
               }
+
+              // DO NOT update jersey status for partially paid entries
+              // Jersey remains in its current status (likely PENDING)
             }
 
             // Log entry status update due to payment verification
@@ -1279,9 +1381,8 @@ const paymentResolvers = {
                 : null;
 
               const eventTypeDisplay = entry.event.type === "SINGLES" ? "Singles" : "Doubles";
-              const players = player2Name ? `${player1Name} & ${player2Name}` : player1Name;
 
-              const entryPreviousStatus = entry.statuses[entry.statuses.length - 1]?.status || "PENDING";
+              const entryPreviousStatus = entry.statuses[entry.statuses.length - 2]?.status || "PENDING";
               const entryNewStatus = isFullyPaid ? EntryStatus.VERIFIED : EntryStatus.PAYMENT_VERIFIED;
 
               await Log.create({
@@ -1310,65 +1411,6 @@ const paymentResolvers = {
               });
             } catch (entryLogError) {
               console.error(`Failed to create log entry for entry ${entry.entryNumber}:`, entryLogError);
-            }
-
-            const jersey = await jerseyModel.findOne({
-              player: {
-                $in: [
-                  entry.connectedPlayer1,
-                  entry.connectedPlayer2
-                ].filter(Boolean)
-              },
-              tournament: entry.event.tournament._id
-            })
-
-            if (jersey) {
-              jersey.statuses.push({
-                status: JerseyStatus.PAID,
-                dateUpdated: new Date(),
-              })
-              await jersey.save()
-
-              // Log jersey status update
-              try {
-                const Log = logsModel;
-
-                await Log.create({
-                  user: ctx.user._id,
-                  action: `Updated jersey status to PAID for entry ${entry.entryNumber}`,
-                  metadata: {
-                    entryNumber: entry.entryNumber,
-                    jerseyId: jersey._id,
-                    playerName: `${jersey.player?.firstName || ''} ${jersey.player?.lastName || ''}`.trim(),
-                    jerseySize: jersey.size,
-                    previousJerseyStatus: jersey.statuses[jersey.statuses.length - 2]?.status || "PENDING",
-                    newJerseyStatus: JerseyStatus.PAID,
-                    updatedBy: {
-                      userId: ctx.user._id,
-                      email: ctx.user.email,
-                      name: ctx.user.name,
-                    },
-                    reason: `Payment verified for entry ${entry.entryNumber}`,
-                    paymentReference: payment.referenceNumber
-                  }
-                });
-              } catch (jerseyLogError) {
-                console.error("Failed to create jersey status log:", jerseyLogError);
-              }
-
-              const populatedJersey = await jerseyModel.findById(jersey._id)
-                .populate("player")
-                .populate("tournament")
-                .populate("statuses")
-
-              if (populatedJersey) {
-                pubsub.publish("JERSEY_CHANGED", {
-                  jerseyChanged: {
-                    type: "UPDATE",
-                    jersey: populatedJersey
-                  }
-                })
-              }
             }
 
             await entry.save()
@@ -1679,7 +1721,7 @@ const paymentResolvers = {
                 status: oldEntriesNewStatus,
                 date: new Date(),
                 by: ctx.user,
-                reason: `Payment transferred - ₱${originalTransaction.amountChanged?.toFixed(2) || '0.00'} removed. Entry status set to ${oldEntriesNewStatus}.`,
+                reason: `Payment transferred to ${newEntriesDisplay} - The ₱${originalTransaction.amountChanged?.toFixed(2) || '0.00'} is removed. Entry status set to ${oldEntriesNewStatus}.`,
               })
 
               await entry.save()
@@ -2143,6 +2185,7 @@ const paymentResolvers = {
             `Payment details did not meet the requirements. | Payment Reference No.: ${payment.referenceNumber}`,
         })
         await payment.save()
+
         const entryIds = payment.entryList.map((e) => e.entry._id)
         const existingEntries = await Entry.find({
           _id: { $in: entryIds },
@@ -2203,23 +2246,87 @@ const paymentResolvers = {
             })
             if (!entry) return
 
-            const latestStatus =
-              entry.statuses[entry.statuses.length - 2]?.status
+            // Find the status before PAYMENT_PAID to revert to
+            const paidStatusIndex = entry.statuses.findIndex(
+              s => s.status === "PAYMENT_PAID"
+            )
 
-            if (e.isFullyPaid)
-              entry.statuses.push(
-                {
-                  status: EntryStatus.PAYMENT_REJECTED,
-                  date: new Date(),
-                  by: ctx.user,
-                  reason: `Payment Reference No.: ${payment.referenceNumber}`,
-                },
-                {
-                  status: latestStatus || EntryStatus.PAYMENT_PENDING,
-                  date: new Date(),
-                  by: ctx.user,
+            // Get the status before PAYMENT_PAID (should be PAYMENT_PENDING or whatever it was)
+            const statusBeforePaid = paidStatusIndex > 0
+              ? entry.statuses[paidStatusIndex - 1]?.status
+              : EntryStatus.PAYMENT_PENDING
+
+            if (e.isFullyPaid) {
+              // Add PAYMENT_REJECTED status
+              entry.statuses.push({
+                status: EntryStatus.PAYMENT_REJECTED,
+                date: new Date(),
+                by: ctx.user,
+                reason: `Payment Reference No.: ${payment.referenceNumber}`,
+              })
+
+              // Revert back to the status before payment
+              entry.statuses.push({
+                status: statusBeforePaid || EntryStatus.PAYMENT_PENDING,
+                date: new Date(),
+                by: ctx.user,
+                reason: `Payment rejected - reverting to ${statusBeforePaid || 'PAYMENT_PENDING'}. Payment Ref: ${payment.referenceNumber}`,
+              })
+
+              // Handle the transaction - find and update/remove the payment transaction
+              // Check if transactions exist
+              if (entry.transactions && entry.transactions.length > 0) {
+                const paymentTransactionIndex = entry.transactions.findIndex(
+                  t => t.transactionId === payment._id.toString() &&
+                    t.transactionType === TransactionType.BALANCE_PAYMENT
+                )
+
+                if (paymentTransactionIndex !== -1 && entry.transactions[paymentTransactionIndex]) {
+                  // Get the transaction before this payment to restore the pending amount
+                  const previousTransaction = paymentTransactionIndex > 0 && entry.transactions[paymentTransactionIndex - 1]
+                    ? entry.transactions[paymentTransactionIndex - 1]
+                    : null
+
+                  // Update the payment transaction to show it was rejected
+                  if (previousTransaction) {
+                    // Restore the previous pending amount
+                    entry.transactions[paymentTransactionIndex].pendingAmount = previousTransaction.pendingAmount
+
+                    // Optionally add a note or marker (you can't add fields, so we rely on status)
+                  } else {
+                    // If no previous transaction, set pendingAmount to 0 or original amount?
+                    // You might want to calculate from event price here
+                    const event = entry.event as any
+                    const isEarlyBird = entry.isEarlyBird
+                    const baseAmount = event?.type === "DOUBLES" ? 2 : 1
+                    const originalAmount = baseAmount * (isEarlyBird
+                      ? event?.earlyBirdPricePerPlayer || 0
+                      : event?.pricePerPlayer || 0)
+
+                    entry.transactions[paymentTransactionIndex].pendingAmount = originalAmount
+                  }
+
+                  // Mark the transactions array as modified for Mongoose
+                  entry.markModified('transactions')
                 }
-              )
+              }
+            } else {
+              // For partially paid entries, just add rejection status
+              entry.statuses.push({
+                status: EntryStatus.PAYMENT_REJECTED,
+                date: new Date(),
+                by: ctx.user,
+                reason: `Payment Reference No.: ${payment.referenceNumber}`,
+              })
+
+              // Also revert to previous status for partially paid
+              entry.statuses.push({
+                status: statusBeforePaid || EntryStatus.PAYMENT_PENDING,
+                date: new Date(),
+                by: ctx.user,
+                reason: `Payment rejected - reverting to ${statusBeforePaid || 'PAYMENT_PENDING'}. Payment Ref: ${payment.referenceNumber}`,
+              })
+            }
 
             await entry.save()
 
@@ -2239,8 +2346,9 @@ const paymentResolvers = {
                   entryNumber: entry.entryNumber,
                   paymentReference: payment.referenceNumber,
                   paymentStatus: newStatus,
-                  entryPreviousStatus: latestStatus,
+                  entryPreviousStatus: statusBeforePaid,
                   entryNewStatus: EntryStatus.PAYMENT_REJECTED,
+                  entryRevertedStatus: statusBeforePaid || EntryStatus.PAYMENT_PENDING,
                   player1Name: player1Name,
                   player2Name: player2Name,
                   eventName: entry.event.name,
@@ -2251,7 +2359,7 @@ const paymentResolvers = {
                     email: ctx.user.email,
                     name: ctx.user.name,
                   },
-                  notes: `Entry status updated due to payment ${args.reason == "DUPLICATE" ? "duplicate marking" : "rejection"}`
+                  notes: `Entry status updated due to payment ${args.reason == "DUPLICATE" ? "duplicate marking" : "rejection"} - reverted to ${statusBeforePaid || 'PAYMENT_PENDING'}`
                 }
               });
             } catch (logError) {
@@ -2264,9 +2372,12 @@ const paymentResolvers = {
             })
             if (!updatedEntry) return
 
+            // Calculate the current status (should be the reverted status)
+            const currentStatus = entry.statuses[entry.statuses.length - 1]?.status || "PENDING"
+
             pubsub.publish("ENTRY_CHANGED", {
               entryChanged: {
-                type: e.isFullyPaid ? "VERIFIED" : "PARTIALLY_PAID",
+                type: "REJECT", // Changed to a more appropriate type
                 entry: {
                   _id: entry._id,
                   dateUpdated: new Date(),
@@ -2288,9 +2399,7 @@ const paymentResolvers = {
                   club: entry.club,
                   isInSoftware: entry.isInSoftware,
                   isEarlyBird: entry.isEarlyBird,
-                  currentStatus:
-                    entry.statuses[entry.statuses.length - 1]?.status ||
-                    "PENDING",
+                  currentStatus: currentStatus,
                 },
               },
             })

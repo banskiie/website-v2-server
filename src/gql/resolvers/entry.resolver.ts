@@ -846,8 +846,22 @@ const entryResolvers = {
           ? new Date() <= earlyBirdRegistrationEnd
           : false
 
-        const entry = await Entry.create({
+        const input = {
           ...args.input,
+          player1Entry: {
+            ...args.input.player1Entry,
+            phoneNumber: `+63${args.input.player1Entry.phoneNumber}`
+          },
+          ...(args.input.player2Entry && {
+            player2Entry: {
+              ...args.input.player2Entry,
+              phoneNumber: `+63${args.input.player2Entry.phoneNumber}`
+            }
+          })
+        }
+
+        const entry = await Entry.create({
+          ...input,
           isEarlyBird,
           statuses: [
             {
@@ -970,14 +984,13 @@ const entryResolvers = {
             gender: args.input.player1Entry.gender,
             birthDate: args.input.player1Entry.birthDate,
             email: args.input.player1Entry.email,
-            phoneNumber: args.input.player1Entry.phoneNumber,
+            phoneNumber: `+63${args.input.player1Entry.phoneNumber}`,
             jerseySize: args.input.player1Entry.jerseySize,
             validDocuments: player1Documents,
           })
           connectedPlayer1Id = newPlayer1._id
           shouldHaveAssignedStatus = true
         } else if (args.input.connectedPlayer1) {
-          // Update existing player if migrate data is requested
           if (args.input.migratePlayer1Data) {
             const updateData: any = {}
 
@@ -1035,7 +1048,7 @@ const entryResolvers = {
               gender: args.input.player2Entry.gender,
               birthDate: args.input.player2Entry.birthDate,
               email: args.input.player2Entry.email,
-              phoneNumber: args.input.player2Entry.phoneNumber,
+              phoneNumber: `+63${args.input.player2Entry.phoneNumber}`,
               jerseySize: args.input.player2Entry.jerseySize,
               validDocuments: player2Documents,
             })
@@ -1496,7 +1509,7 @@ const entryResolvers = {
                 gender: player1Entry.gender,
                 birthDate: player1Entry.birthDate,
                 email: player1Entry.email,
-                phoneNumber: player1Entry.phoneNumber,
+                phoneNumber: `+63${player1Entry.phoneNumber}`,
                 jerseySize: player1Entry.jerseySize,
                 validDocuments: player1Documents,
               })
@@ -1579,7 +1592,7 @@ const entryResolvers = {
                 gender: player2Entry.gender,
                 birthDate: player2Entry.birthDate,
                 email: player2Entry.email,
-                phoneNumber: player2Entry.phoneNumber,
+                phoneNumber: `+63${player2Entry.phoneNumber}`,
                 jerseySize: player2Entry.jerseySize,
                 validDocuments: player2Documents,
               })

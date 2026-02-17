@@ -63,6 +63,7 @@ const refundResolvers = {
         throw error
       }
     }),
+
     refunds: compose(
       validateAuth({
         allowedRoles: [Role.ADMIN, Role.ORGANIZER, Role.SUPPORT],
@@ -215,10 +216,35 @@ const refundResolvers = {
               hasNextPage: data.length > first,
             },
           }
-        } catch (error) { }
+        } catch (error) {
+          throw error
+        }
       }
     ),
+
+    checkDuplicateReferenceRefund: compose(
+      validateAuth({
+        allowedRoles: [Role.ADMIN, Role.ORGANIZER, Role.SUPPORT, Role.ACCOUNTING],
+      })
+    )(async (_: any, args: { referenceNumber: string }) => {
+      try {
+        const refunds = await Refund.find({
+          referenceNumber: args.referenceNumber
+        })
+          .populate({
+            path: "entryList",
+            model: "Entry",
+            select: "entryNumber"
+          })
+          .limit(5) // Limit to 5 results max
+
+        return refunds
+      } catch (error) {
+        throw error
+      }
+    }),
   },
+
   Mutation: {
     createRefund: compose(
       validateAuth({
@@ -291,6 +317,7 @@ const refundResolvers = {
         throw error
       }
     }),
+
     updateRefund: compose(
       validateAuth({
         allowedRoles: [Role.ACCOUNTING, Role.ADMIN],
@@ -348,10 +375,12 @@ const refundResolvers = {
       }
     }),
   },
+
   Subscription: {
     refundChanged: {
       subscribe: () => pubsub.asyncIterableIterator(SUB_TRIGGER),
     },
   },
 }
+
 export default refundResolvers

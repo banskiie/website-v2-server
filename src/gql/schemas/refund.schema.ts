@@ -66,6 +66,7 @@ export default gql`
       filter: [Filter]
       sort: Sort
     ): RefundConnection!
+    checkDuplicateReferenceRefund(referenceNumber: String!): [Refund!]!
   }
 
   type Mutation {
