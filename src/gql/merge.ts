@@ -41,10 +41,10 @@ const resolvers = mergeResolvers([
   jerseyResolvers,
   entryResolvers,
   paymentResolvers,
-  // ticketResolvers,
+  ticketResolvers,
   refundResolvers,
   logsResolvers,
-  conversationMessageResolvers,
+  // conversationMessageResolvers,
 ])
 
 const typeDefs = mergeTypeDefs([
@@ -57,11 +57,11 @@ const typeDefs = mergeTypeDefs([
   jerseySchema,
   entrySchema,
   paymentSchema,
-  // ticketSchema,
+  ticketSchema,
   videoSchema,
   refundSchema,
   logSchema,
-  conversationMessageSchema,
+  // conversationMessageSchema,
 ])
 
 export { resolvers, typeDefs }

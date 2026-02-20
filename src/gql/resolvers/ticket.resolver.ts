@@ -391,7 +391,7 @@ export default {
 
         pubsub.publish(UPDATE_TRIGGER, {
           ticketUpdated: {
-            type: "ASSIGN",
+            type: "UPDATE",
             ticket: {
               ...updatedTicket.toObject(),
               lastMessageSent:
@@ -408,7 +408,8 @@ export default {
                   },
                 },
               })),
-              lastMessageSentIsAttachment: false,
+              lastMessageSentIsAttachment:
+                false,
             },
           },
         })
@@ -606,6 +607,7 @@ export default {
                     },
                   },
                 })),
+                lastMessageSentIsAttachment: !!args.attachment,
               },
             },
           })
@@ -686,11 +688,12 @@ export default {
               },
             },
           })
+
           await pubsub.publish(UPDATE_TRIGGER, {
             ticketUpdated: {
               type: "UPDATE",
               ticket: {
-                ...newestMessage,
+                ...updatedTicket,
                 lastMessageSent: newestMessage?.message,
                 assignedAgent: await User.findById(ticket.assignedTo).then(
                   (user) => user?.name || "",
@@ -704,6 +707,7 @@ export default {
                     },
                   },
                 })),
+                lastMessageSentIsAttachment: !!args.attachment,
               },
             },
           })
@@ -712,6 +716,7 @@ export default {
             message: "Your message has been sent to the user.",
           }
         } catch (error) {
+          console.error(error)
           throw error
         }
       },
@@ -723,7 +728,7 @@ export default {
         () => pubsub.asyncIterableIterator(MESSAGE_TRIGGER),
         (payload, variables) => {
           console.log(payload, variables)
-          return payload.newMessage.convoId.toString() === variables._id
+          return payload.newMessage.ticketId.toString() === variables._id
         },
       ),
       resolve: (payload: any) => payload.newMessage,
