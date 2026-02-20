@@ -24,7 +24,7 @@ export default {
     ticket: compose(
       validateAuth({
         requireSignIn: false,
-      })
+      }),
     )(
       async (
         _: any,
@@ -32,7 +32,7 @@ export default {
           _id,
           first = 10,
           viewer,
-        }: { _id: string; first?: number; viewer: "USER" | "SUPPORT" }
+        }: { _id: string; first?: number; viewer: "USER" | "SUPPORT" },
       ) => {
         try {
           await Ticket.findByIdAndUpdate(
@@ -44,7 +44,7 @@ export default {
             },
             {
               arrayFilters: [{ "msg.readBy": { $ne: viewer } }],
-            }
+            },
           )
 
           // Only paginate the conversation array inside the ticket
@@ -143,12 +143,12 @@ export default {
         } catch (error) {
           throw error
         }
-      }
+      },
     ),
     ticketAgent: compose(
       validateAuth({
         allowedRoles: [Role.ADMIN, Role.ORGANIZER, Role.SUPPORT],
-      })
+      }),
     )(async (_: any, { _id }: { _id: string }) => {
       try {
         const ticket = await Ticket.findById(_id).populate("assignedTo")
@@ -165,11 +165,11 @@ export default {
     tickets: compose(
       validateAuth({
         allowedRoles: [Role.ADMIN, Role.ORGANIZER, Role.SUPPORT],
-      })
+      }),
     )(
       async (
         _: any,
-        { first, after, search, filter, sort }: IDataTableInput
+        { first, after, search, filter, sort }: IDataTableInput,
       ) => {
         try {
           const matchStage: Record<string, any> = {}
@@ -338,21 +338,21 @@ export default {
         } catch (error) {
           throw error
         }
-      }
+      },
     ),
   },
   Mutation: {
     addTicketUserName: compose(
       validateAuth({
         requireSignIn: false,
-      })
+      }),
     )(async (_: any, args: { email: string; name: string }) => {
       try {
         const updatedTicket = await Ticket.findOneAndUpdate(
           { email: args.email },
           {
             name: args.name,
-          }
+          },
         )
         if (!updatedTicket) {
           throw new GraphQLError("Ticket not found.", {
@@ -371,7 +371,7 @@ export default {
     assignTicket: compose(
       validateAuth({
         requireSignIn: false,
-      })
+      }),
     )(async (_: any, args: { _id: string; agentId: string }) => {
       try {
         const updatedTicket = await Ticket.findOneAndUpdate(
@@ -381,7 +381,7 @@ export default {
           },
           {
             new: true,
-          }
+          },
         )
         if (!updatedTicket) {
           throw new GraphQLError("Ticket not found.", {
@@ -397,7 +397,7 @@ export default {
               lastMessageSent:
                 updatedTicket.conversation.slice(-1)[0]?.message || "",
               assignedAgent: await User.findById(args.agentId).then(
-                (user) => user?.name || ""
+                (user) => user?.name || "",
               ),
               hasNewMessages: !!(await Ticket.exists({
                 _id: updatedTicket._id,
@@ -425,7 +425,7 @@ export default {
     sendOTP: compose(
       validateAuth({
         requireSignIn: false,
-      })
+      }),
     )(async (_: any, args: { email: string }) => {
       try {
         const otp = Math.floor(100000 + Math.random() * 900000).toString()
@@ -460,7 +460,7 @@ export default {
           cc: [process.env.SMTP_USER, "development@c-one.ph"].join(", "),
           subject: `Send OTP`,
           html: await render(
-            createElement(OTPEmail, { email: args.email, otp })
+            createElement(OTPEmail, { email: args.email, otp }),
           ),
         })
 
@@ -476,7 +476,7 @@ export default {
     verifyOTP: compose(
       validateAuth({
         requireSignIn: false,
-      })
+      }),
     )(async (_: any, args: { email: string; code: string }) => {
       try {
         const ticket = await Ticket.findOne({ email: args.email })
@@ -501,7 +501,7 @@ export default {
             "Expired OTP. Please request another OTP code.",
             {
               extensions: { code: "EXPIRED_OTP" },
-            }
+            },
           )
 
         // Mark OTP as verified
@@ -522,7 +522,7 @@ export default {
     sendUserMessage: compose(
       validateAuth({
         requireSignIn: false,
-      })
+      }),
     )(
       async (
         _: any,
@@ -530,7 +530,7 @@ export default {
           email: string
           message: string
           attachment?: { type: string; url: string }
-        }
+        },
       ) => {
         try {
           await Ticket.findOneAndUpdate(
@@ -548,7 +548,7 @@ export default {
                   attachment: args.attachment || null,
                 },
               },
-            }
+            },
           )
 
           // Then, update the readBy field for existing messages
@@ -569,7 +569,7 @@ export default {
                   "msg.readBy": { $ne: TicketSender.USER },
                 },
               ],
-            }
+            },
           )
           if (!ticket)
             throw new GraphQLError("Ticket not found.", {
@@ -595,7 +595,7 @@ export default {
                 ...updatedTicket,
                 lastMessageSent: newestMessage?.message,
                 assignedAgent: await User.findById(ticket.assignedTo).then(
-                  (user) => user?.name || ""
+                  (user) => user?.name || "",
                 ),
                 hasNewMessages: !!(await Ticket.exists({
                   _id: ticket._id,
@@ -617,12 +617,12 @@ export default {
         } catch (error) {
           throw error
         }
-      }
+      },
     ),
     sendAgentMessage: compose(
       validateAuth({
         allowedRoles: [Role.ADMIN, Role.SUPPORT],
-      })
+      }),
     )(
       async (
         _: any,
@@ -632,7 +632,7 @@ export default {
           message: string
           attachment?: { type: string; url: string }
         },
-        ctx: IContext
+        ctx: IContext,
       ) => {
         try {
           // First, push the new message to the conversation array
@@ -666,7 +666,7 @@ export default {
                   "msg.readBy": { $ne: TicketSender.SUPPORT },
                 },
               ],
-            }
+            },
           )
           if (!ticket)
             throw new GraphQLError("Ticket not found.", {
@@ -693,7 +693,7 @@ export default {
                 ...newestMessage,
                 lastMessageSent: newestMessage?.message,
                 assignedAgent: await User.findById(ticket.assignedTo).then(
-                  (user) => user?.name || ""
+                  (user) => user?.name || "",
                 ),
                 hasNewMessages: !!(await Ticket.exists({
                   _id: ticket._id,
@@ -714,7 +714,7 @@ export default {
         } catch (error) {
           throw error
         }
-      }
+      },
     ),
   },
   Subscription: {
@@ -722,8 +722,9 @@ export default {
       subscribe: withFilter(
         () => pubsub.asyncIterableIterator(MESSAGE_TRIGGER),
         (payload, variables) => {
-          return payload.newMessage.ticketId.toString() === variables._id
-        }
+          console.log(payload, variables)
+          return payload.newMessage.convoId.toString() === variables._id
+        },
       ),
       resolve: (payload: any) => payload.newMessage,
     },

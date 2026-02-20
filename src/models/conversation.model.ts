@@ -1,6 +1,18 @@
 import { model, Schema } from "mongoose"
 import type { IConversation } from "../types/conversation.interface.js"
 
+const OTP = new Schema(
+  {
+    code: {
+      type: String,
+    },
+    expiresAt: {
+      type: Date,
+    },
+  },
+  { _id: false },
+)
+
 const Conversation = new Schema<IConversation>(
   {
     customer: {
@@ -9,6 +21,7 @@ const Conversation = new Schema<IConversation>(
       },
       email: {
         type: String,
+        unique: true,
       },
     },
     assignedAgent: {
@@ -16,16 +29,10 @@ const Conversation = new Schema<IConversation>(
       ref: "User",
       required: false,
     },
-    otps: [
-      {
-        code: {
-          type: String,
-        },
-        expiresAt: {
-          type: Date,
-        },
-      },
-    ],
+    otps: {
+      type: [OTP],
+      default: [],
+    },
     lastMessage: {
       type: Schema.Types.ObjectId,
       ref: "Message",

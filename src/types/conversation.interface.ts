@@ -19,3 +19,8 @@ export interface IConversation extends Document {
   otps: IOTP[]
   lastMessage: IMessage
 }
+
+export interface IConversationInput {
+  customer: ICustomer
+  assignedAgent: Types.ObjectId
+}

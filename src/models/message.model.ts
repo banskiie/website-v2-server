@@ -1,6 +1,6 @@
 import { model, Schema } from "mongoose"
 import {
-  ISender,
+  Sender,
   type IMessage,
   type IMessageAttachment,
 } from "../types/message.interface.js"
@@ -34,7 +34,7 @@ const Message = new Schema<IMessage>(
     },
     sender: {
       type: String,
-      enum: Object.values(ISender),
+      enum: Object.values(Sender),
     },
     agent: {
       type: Schema.Types.ObjectId,

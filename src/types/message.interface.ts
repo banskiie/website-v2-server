@@ -2,7 +2,7 @@ import type { IUser } from "./user.interface.js"
 import type { IConversation } from "./conversation.interface.js"
 import type { Types } from "mongoose"
 
-export enum ISender {
+export enum Sender {
   CUSTOMER = "CUSTOMER",
   AGENT = "AGENT",
 }
@@ -16,7 +16,7 @@ export interface IMessageAttachment {
 export interface IMessage extends Document {
   conversation: IConversation
   text: string
-  sender: ISender
+  sender: Sender
   agent?: IUser
   attachment: IMessageAttachment
   sentAt: Date
@@ -32,7 +32,7 @@ export interface IMessageAttachmentInput {
 export interface IMessageInput {
   conversation: Types.ObjectId
   text: string
-  sender: ISender
+  sender: Sender
   agent?: Types.ObjectId
   attachment?: IMessageAttachmentInput
 }

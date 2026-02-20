@@ -14,6 +14,7 @@ import ticketSchema from "./schemas/ticket.schema.js"
 import videoSchema from "./schemas/video.schema.js"
 import refundSchema from "./schemas/refund.schema.js"
 import logSchema from "./schemas/log.schema.js"
+import conversationMessageSchema from "./schemas/conversation-message.schema.js"
 
 // Resolvers
 import authResolvers from "./resolvers/auth.resolver.js"
@@ -28,6 +29,7 @@ import ticketResolvers from "./resolvers/ticket.resolver.js"
 import videoResolvers from "./resolvers/video.resolver.js"
 import refundResolvers from "./resolvers/refund.resolver.js"
 import logsResolvers from "./resolvers/logs.resolver.js"
+import conversationMessageResolvers from "./resolvers/conversation-message.resolver.js"
 
 const resolvers = mergeResolvers([
   authResolvers,
@@ -39,9 +41,10 @@ const resolvers = mergeResolvers([
   jerseyResolvers,
   entryResolvers,
   paymentResolvers,
-  ticketResolvers,
+  // ticketResolvers,
   refundResolvers,
   logsResolvers,
+  conversationMessageResolvers,
 ])
 
 const typeDefs = mergeTypeDefs([
@@ -54,10 +57,11 @@ const typeDefs = mergeTypeDefs([
   jerseySchema,
   entrySchema,
   paymentSchema,
-  ticketSchema,
+  // ticketSchema,
   videoSchema,
   refundSchema,
   logSchema,
+  conversationMessageSchema,
 ])
 
 export { resolvers, typeDefs }
