@@ -1,4 +1,4 @@
-import type { ObjectId } from "mongoose"
+import type { ObjectId, Types } from "mongoose"
 import { Document } from "mongoose"
 import type { IPlayer } from "./player.interface.js"
 import type { IUser } from "./user.interface.js"

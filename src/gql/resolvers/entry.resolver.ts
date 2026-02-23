@@ -1439,10 +1439,6 @@ const entryResolvers = {
               },
             },
           })
-
-          console.log(
-            `✓ Log created for entry ${entry.entryNumber} by ${ctx.user.email}`,
-          )
         } catch (logError) {
           console.error("Failed to create log entry:", logError)
         }
@@ -1623,10 +1619,6 @@ const entryResolvers = {
               },
             },
           })
-
-          console.log(
-            `✓ Log created for updated entry ${entry.entryNumber} by ${ctx.user.email}`,
-          )
         } catch (logError) {
           console.error("Failed to create log entry:", logError)
         }
@@ -1681,7 +1673,7 @@ const entryResolvers = {
           .populate("connectedPlayer1 connectedPlayer2")
           .populate({
             path: "event",
-            populate: { path: "tournament" }
+            populate: { path: "tournament" },
           })
           .lean()
 
@@ -1925,23 +1917,23 @@ const entryResolvers = {
 
         // Define a type for populated jersey
         interface PopulatedJersey {
-          _id: Types.ObjectId;
-          size: string;
+          _id: Types.ObjectId
+          size: string
           player: {
-            _id: Types.ObjectId;
-            firstName: string;
-            lastName: string;
-            email: string;
-            [key: string]: any;
-          };
+            _id: Types.ObjectId
+            firstName: string
+            lastName: string
+            email: string
+            [key: string]: any
+          }
           tournament: {
-            _id: Types.ObjectId;
-            name: string;
-            [key: string]: any;
-          };
-          statuses: any[];
-          toObject: () => any;
-          [key: string]: any;
+            _id: Types.ObjectId
+            name: string
+            [key: string]: any
+          }
+          statuses: any[]
+          toObject: () => any
+          [key: string]: any
         }
 
         const createdJerseys: PopulatedJersey[] = []
@@ -1981,18 +1973,20 @@ const entryResolvers = {
                     type: "CREATE",
                     jersey: {
                       ...populatedJersey.toObject(),
-                      playerName: `${populatedJersey.player.firstName} ${populatedJersey.player.lastName}`.trim(),
+                      playerName:
+                        `${populatedJersey.player.firstName} ${populatedJersey.player.lastName}`.trim(),
                       tournamentName: populatedJersey.tournament.name,
                       currentStatus: JerseyStatus.PENDING,
                     },
                   },
                 })
-
-                // console.log(`✓ Jersey created for assigned player: ${existingEntry.player1Entry.firstName} ${existingEntry.player1Entry.lastName}`)
               }
             }
           } catch (jerseyError) {
-            console.error("Failed to create jersey for assigned player1:", jerseyError)
+            console.error(
+              "Failed to create jersey for assigned player1:",
+              jerseyError,
+            )
           }
         }
 
@@ -2031,18 +2025,20 @@ const entryResolvers = {
                     type: "CREATE",
                     jersey: {
                       ...populatedJersey.toObject(),
-                      playerName: `${populatedJersey.player.firstName} ${populatedJersey.player.lastName}`.trim(),
+                      playerName:
+                        `${populatedJersey.player.firstName} ${populatedJersey.player.lastName}`.trim(),
                       tournamentName: populatedJersey.tournament.name,
                       currentStatus: JerseyStatus.PENDING,
                     },
                   },
                 })
-
-                // console.log(`✓ Jersey created for assigned player: ${existingEntry.player2Entry.firstName} ${existingEntry.player2Entry.lastName}`)
               }
             }
           } catch (jerseyError) {
-            console.error("Failed to create jersey for assigned player2:", jerseyError)
+            console.error(
+              "Failed to create jersey for assigned player2:",
+              jerseyError,
+            )
           }
         }
 
@@ -2056,14 +2052,22 @@ const entryResolvers = {
               let playerEntryData: IPlayerEntry | null | undefined = null
 
               const playerIdStr = player._id.toString()
-              if (newlyCreatedPlayer1Id && playerIdStr === (newlyCreatedPlayer1Id as Types.ObjectId).toString()) {
+              if (
+                newlyCreatedPlayer1Id &&
+                playerIdStr ===
+                (newlyCreatedPlayer1Id as Types.ObjectId).toString()
+              ) {
                 playerEntryData = existingEntry.player1Entry
-              } else if (newlyCreatedPlayer2Id && playerIdStr === (newlyCreatedPlayer2Id as Types.ObjectId).toString()) {
+              } else if (
+                newlyCreatedPlayer2Id &&
+                playerIdStr ===
+                (newlyCreatedPlayer2Id as Types.ObjectId).toString()
+              ) {
                 playerEntryData = existingEntry.player2Entry
               }
 
               await transporter.sendMail({
-                from: `"${tournament?.name || 'Tournament'}" <${process.env.SMTP_USER}>`,
+                from: `"${tournament?.name || "Tournament"}" <${process.env.SMTP_USER}>`,
                 to: player.email,
                 cc: [process.env.SMTP_USER, "development@c-one.ph"].join(", "),
                 subject: `${tournament?.name} | Jersey Order Created`,
@@ -2076,7 +2080,7 @@ const entryResolvers = {
                       ...updatedEntry?.toObject(),
                       playerEntry: playerEntryData,
                     },
-                  })
+                  }),
                 ),
               })
             } catch (emailError) {
@@ -2103,7 +2107,7 @@ const entryResolvers = {
                 tournamentName: tournament.name,
                 player1: player1Name,
                 player2: player2Name,
-                jerseysCreated: createdJerseys.map(j => ({
+                jerseysCreated: createdJerseys.map((j) => ({
                   playerName: `${j.player.firstName} ${j.player.lastName}`,
                   size: j.size,
                 })),
@@ -2267,10 +2271,6 @@ const entryResolvers = {
               notes: "Entry approved and moved to payment pending status",
             },
           })
-
-          console.log(
-            `✓ Log created for approved entry ${existingEntry.entryNumber} by ${ctx.user.email}`,
-          )
         } catch (logError) {
           console.error("Failed to create log entry:", logError)
         }
@@ -2432,10 +2432,6 @@ const entryResolvers = {
                 notes: "Entry rejected by leveler/organizer",
               },
             })
-
-            console.log(
-              `✓ Log created for rejected entry ${existingEntry.entryNumber} by ${ctx.user.email}`,
-            )
           } catch (logError) {
             console.error("Failed to create log entry for rejection:", logError)
           }
@@ -2471,10 +2467,6 @@ const entryResolvers = {
           })
 
           if (matchingJersey) {
-            console.log(
-              "Found matching jersey for rejected entry:",
-              matchingJersey._id,
-            )
             matchingJersey.statuses.push({
               status: JerseyStatus.CANCELLED,
               dateUpdated: new Date(),

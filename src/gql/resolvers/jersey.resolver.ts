@@ -27,7 +27,7 @@ export default {
     jersey: compose(
       validateAuth({
         allowedRoles: [Role.ADMIN, Role.ORGANIZER, Role.SUPPORT],
-      })
+      }),
     )(async (_: any, args: { _id: string }) => {
       try {
         const jersey = await Jersey.findById(args._id)
@@ -47,11 +47,11 @@ export default {
     jerseys: compose(
       validateAuth({
         allowedRoles: [Role.ADMIN, Role.ORGANIZER, Role.SUPPORT],
-      })
+      }),
     )(
       async (
         _: any,
-        { first, after, search, filter, sort }: IDataTableInput
+        { first, after, search, filter, sort }: IDataTableInput,
       ) => {
         try {
           const matchStage: Record<string, any> = {}
@@ -197,7 +197,7 @@ export default {
             edges,
             pageInfo: {
               endCursor: edges.length
-                ? edges[edges.length - 1]?.cursor ?? null
+                ? (edges[edges.length - 1]?.cursor ?? null)
                 : null,
               hasNextPage: data.length > first,
             },
@@ -205,26 +205,26 @@ export default {
         } catch (error) {
           throw error
         }
-      }
+      },
     ),
     jerseysOptions: compose(
       validateAuth({
         allowedRoles: [Role.ADMIN, Role.ORGANIZER, Role.SUPPORT],
-      })
+      }),
     )(async (_: any) => {
       try {
         const jerseys = await Jersey.find()
-          .populate('player')
-          .populate('tournament')
+          .populate("player")
+          .populate("tournament")
           .lean()
 
-        const options = jerseys.map(jersey => ({
+        const options = jerseys.map((jersey) => ({
           label: jersey.player
             ? `${jersey.player.firstName} ${jersey.player.lastName}`.trim()
-            : 'Unknown Player',
+            : "Unknown Player",
           value: jersey._id.toString(),
           size: jersey.size,
-          tournament: jersey.tournament?.name || 'Unknown Tournament'
+          tournament: jersey.tournament?.name || "Unknown Tournament",
         }))
 
         return options
@@ -238,18 +238,15 @@ export default {
     playerPaymentStatuses: compose(
       validateAuth({
         allowedRoles: [Role.ADMIN, Role.ORGANIZER, Role.SUPPORT],
-      })
-    )(async (_, args: { playerId: string, tournamentId: string }) => {
+      }),
+    )(async (_, args: { playerId: string; tournamentId: string }) => {
       try {
-        const player = await playerModel.findById(args.playerId);
+        const player = await playerModel.findById(args.playerId)
         if (!player) {
           throw new GraphQLError("Player not found", {
             extensions: { code: "NOT_FOUND" },
-          });
+          })
         }
-
-        console.log("Looking for player:", player.firstName, player.lastName);
-        console.log("Player ID:", args.playerId);
 
         const query = {
           $or: [
@@ -258,60 +255,55 @@ export default {
             {
               $and: [
                 { "player1Entry.firstName": player.firstName },
-                { "player1Entry.lastName": player.lastName }
-              ]
+                { "player1Entry.lastName": player.lastName },
+              ],
             },
             {
               $and: [
                 { "player2Entry.firstName": player.firstName },
-                { "player2Entry.lastName": player.lastName }
-              ]
-            }
-          ]
-        };
-
-        console.log("Query:", JSON.stringify(query, null, 2));
+                { "player2Entry.lastName": player.lastName },
+              ],
+            },
+          ],
+        }
 
         const allPlayerEntries = await Entry.find(query)
           .populate({
-            path: 'event',
-            populate: { path: 'tournament' }
+            path: "event",
+            populate: { path: "tournament" },
           })
-          .populate('transactions')
-          .lean();
+          .populate("transactions")
+          .lean()
 
-        console.log("Total entries found:", allPlayerEntries.length);
+        const entries = allPlayerEntries.filter((entry) => {
+          const tournamentId = entry.event?.tournament?._id?.toString()
 
-        const entries = allPlayerEntries.filter(entry => {
-          const tournamentId = entry.event?.tournament?._id?.toString();
-          console.log("Entry tournament ID:", tournamentId, "Looking for:", args.tournamentId);
-          return tournamentId === args.tournamentId;
-        });
+          return tournamentId === args.tournamentId
+        })
 
-        console.log("Filtered entries for tournament:", entries.length);
-
-        let hasFullyPaidEntry = false;
-        let paidEntryNumber = "";
-        let latestStatus: string | null = null;
+        let hasFullyPaidEntry = false
+        let paidEntryNumber = ""
+        let latestStatus: string | null = null
 
         for (const entry of entries) {
-          console.log("Checking entry:", entry.entryNumber);
-          const latestTransaction = entry.transactions?.[entry.transactions.length - 1];
-          console.log("Latest transaction type:", latestTransaction?.transactionType);
-          console.log("Latest transaction pending amount:", latestTransaction?.pendingAmount);
+          const latestTransaction =
+            entry.transactions?.[entry.transactions.length - 1]
 
-          if (latestTransaction?.transactionType === 'BALANCE_PAYMENT' &&
-            latestTransaction?.pendingAmount === 0) {
-            hasFullyPaidEntry = true;
-            paidEntryNumber = entry.entryNumber;
-            latestStatus = entry.statuses[entry.statuses.length - 1]?.status ?? null;
-            console.log("Found fully paid entry:", entry.entryNumber);
-            break;
+          if (
+            latestTransaction?.transactionType === "BALANCE_PAYMENT" &&
+            latestTransaction?.pendingAmount === 0
+          ) {
+            hasFullyPaidEntry = true
+            paidEntryNumber = entry.entryNumber
+            latestStatus =
+              entry.statuses[entry.statuses.length - 1]?.status ?? null
+            console.log("Found fully paid entry:", entry.entryNumber)
+            break
           }
         }
 
-        console.log("Final result - hasFullyPaidEntry:", hasFullyPaidEntry);
-        console.log("Final result - paidEntryNumber:", paidEntryNumber);
+        console.log("Final result - hasFullyPaidEntry:", hasFullyPaidEntry)
+        console.log("Final result - paidEntryNumber:", paidEntryNumber)
 
         return {
           playerId: args.playerId,
@@ -319,42 +311,54 @@ export default {
           hasFullyPaidEntry,
           paidEntryNumber,
           latestStatus,
-          entries: entries.map(entry => {
-            let playerEntry: IPlayerEntry | null = null;
+          entries: entries.map((entry) => {
+            let playerEntry: IPlayerEntry | null = null
 
-            if (entry.connectedPlayer1?.toString() === args.playerId && entry.player1Entry) {
-              playerEntry = entry.player1Entry as unknown as IPlayerEntry;
-            }
-            else if (entry.connectedPlayer2?.toString() === args.playerId && entry.player2Entry) {
-              playerEntry = entry.player2Entry as unknown as IPlayerEntry;
-            }
-            else if (entry.player1Entry &&
+            if (
+              entry.connectedPlayer1?.toString() === args.playerId &&
+              entry.player1Entry
+            ) {
+              playerEntry = entry.player1Entry as unknown as IPlayerEntry
+            } else if (
+              entry.connectedPlayer2?.toString() === args.playerId &&
+              entry.player2Entry
+            ) {
+              playerEntry = entry.player2Entry as unknown as IPlayerEntry
+            } else if (
+              entry.player1Entry &&
               entry.player1Entry.firstName === player.firstName &&
-              entry.player1Entry.lastName === player.lastName) {
-              playerEntry = entry.player1Entry as unknown as IPlayerEntry;
-            }
-            else if (entry.player2Entry &&
+              entry.player1Entry.lastName === player.lastName
+            ) {
+              playerEntry = entry.player1Entry as unknown as IPlayerEntry
+            } else if (
+              entry.player2Entry &&
               entry.player2Entry.firstName === player.firstName &&
-              entry.player2Entry.lastName === player.lastName) {
-              playerEntry = entry.player2Entry as unknown as IPlayerEntry;
+              entry.player2Entry.lastName === player.lastName
+            ) {
+              playerEntry = entry.player2Entry as unknown as IPlayerEntry
             }
 
             return {
               entryNumber: entry.entryNumber,
-              status: entry.statuses[entry.statuses.length - 1]?.status || "UNKNOWN",
-              pendingAmount: entry.transactions?.[entry.transactions.length - 1]?.pendingAmount || 0,
-              playerEntry: playerEntry ? {
-                firstName: playerEntry.firstName,
-                middleName: playerEntry.middleName || "",
-                lastName: playerEntry.lastName,
-                fullName: `${playerEntry.firstName} ${playerEntry.middleName ? playerEntry.middleName + ' ' : ''}${playerEntry.lastName}`
-              } : null
-            } as any;
-          })
-        };
+              status:
+                entry.statuses[entry.statuses.length - 1]?.status || "UNKNOWN",
+              pendingAmount:
+                entry.transactions?.[entry.transactions.length - 1]
+                  ?.pendingAmount || 0,
+              playerEntry: playerEntry
+                ? {
+                    firstName: playerEntry.firstName,
+                    middleName: playerEntry.middleName || "",
+                    lastName: playerEntry.lastName,
+                    fullName: `${playerEntry.firstName} ${playerEntry.middleName ? playerEntry.middleName + " " : ""}${playerEntry.lastName}`,
+                  }
+                : null,
+            } as any
+          }),
+        }
       } catch (error) {
-        console.error("Error in playerPaymentStatuses:", error);
-        throw error;
+        console.error("Error in playerPaymentStatuses:", error)
+        throw error
       }
     }),
   },
@@ -363,7 +367,7 @@ export default {
       validateAuth({
         allowedRoles: [Role.ADMIN],
       }),
-      validateInput(CreateJerseySchema)
+      validateInput(CreateJerseySchema),
     )(async (_: any, args: { input: IJerseyInput }, ctx: IContext) => {
       try {
         const jersey = await Jersey.create(args.input)
@@ -383,9 +387,9 @@ export default {
             jersey: {
               ...populatedJersey.toObject(),
               playerName: populatedJersey.player
-                ? `${populatedJersey.player.firstName || ''} ${populatedJersey.player.lastName || ''}`.trim()
-                : 'Unknown Player'
-            }
+                ? `${populatedJersey.player.firstName || ""} ${populatedJersey.player.lastName || ""}`.trim()
+                : "Unknown Player",
+            },
           },
         })
 
@@ -403,18 +407,18 @@ export default {
                 {
                   $and: [
                     { "player1Entry.firstName": player.firstName },
-                    { "player1Entry.lastName": player.lastName }
-                  ]
-                }
-              ]
+                    { "player1Entry.lastName": player.lastName },
+                  ],
+                },
+              ],
             })
               .populate({
-                path: 'event',
-                populate: { path: 'tournament' }
+                path: "event",
+                populate: { path: "tournament" },
               })
               .lean()
 
-            const foundEntry = entries.find(entry => {
+            const foundEntry = entries.find((entry) => {
               const entryTournamentId = entry.event?.tournament?._id?.toString()
               const targetTournamentId = tournament._id.toString()
               return entryTournamentId === targetTournamentId
@@ -427,7 +431,7 @@ export default {
         }
 
         await transporter.sendMail({
-          from: `"${tournament?.name || 'Tournament'}" <${process.env.SMTP_USER}>`,
+          from: `"${tournament?.name || "Tournament"}" <${process.env.SMTP_USER}>`,
           to: player.email,
           cc: [process.env.SMTP_USER, "development@c-one.ph"].join(", "),
           subject: `${tournament?.name} | Jersey Order Created - Pending Payment`,
@@ -437,7 +441,7 @@ export default {
               player: player,
               tournament: tournament,
               entry: entryData,
-            })
+            }),
           ),
         })
 
@@ -453,7 +457,7 @@ export default {
       validateAuth({
         allowedRoles: [Role.ADMIN],
       }),
-      validateInput(UpdateJerseySchema)
+      validateInput(UpdateJerseySchema),
     )(async (_: any, args: { input: IJerseyInput }) => {
       try {
         const jersey = await Jersey.findByIdAndUpdate(
@@ -461,8 +465,11 @@ export default {
           args.input,
           {
             new: true,
-          }
-        ).populate("player").populate("tournament").populate("statuses")
+          },
+        )
+          .populate("player")
+          .populate("tournament")
+          .populate("statuses")
         if (!jersey)
           throw new GraphQLError("Jersey not found", {
             extensions: { code: "NOT_FOUND" },
@@ -481,7 +488,7 @@ export default {
     deleteJersey: compose(
       validateAuth({
         allowedRoles: [Role.ADMIN],
-      })
+      }),
     )(async (_: any, args: { _id: string }) => {
       try {
         const populatedJersey = await Jersey.findById(args._id)
@@ -499,18 +506,21 @@ export default {
         const jerseyForSubscription = {
           ...populatedJersey.toObject(),
           playerName: populatedJersey.player
-            ? `${populatedJersey.player.firstName || ''} ${populatedJersey.player.lastName || ''}`.trim()
-            : 'Unknown Player',
-          tournamentName: populatedJersey.tournament?.name || 'Unknown Tournament',
-          currentStatus: populatedJersey.statuses?.length > 0
-            ? populatedJersey.statuses[populatedJersey.statuses.length - 1]?.status
-            : 'UNKNOWN'
+            ? `${populatedJersey.player.firstName || ""} ${populatedJersey.player.lastName || ""}`.trim()
+            : "Unknown Player",
+          tournamentName:
+            populatedJersey.tournament?.name || "Unknown Tournament",
+          currentStatus:
+            populatedJersey.statuses?.length > 0
+              ? populatedJersey.statuses[populatedJersey.statuses.length - 1]
+                  ?.status
+              : "UNKNOWN",
         }
 
         pubsub.publish(SUB_TRIGGER, {
           jerseyChanged: {
             type: "DELETE",
-            jersey: jerseyForSubscription
+            jersey: jerseyForSubscription,
           },
         })
 

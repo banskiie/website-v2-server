@@ -8,7 +8,6 @@ import {
   JWT_ACCESS_TOKEN_EXPIRES_IN,
   JWT_REFRESH_TOKEN_EXPIRES_IN,
 } from "../../conf/env.js"
-import { NODE_ENV } from "../../conf/env.js"
 import type { IContext } from "../../types/shared.interface.js"
 import { compose, validateAuth, validateInput } from "../../helpers/validate.js"
 import { fromUnixTime } from "date-fns"
@@ -64,17 +63,6 @@ export default {
             })
           }
 
-          // Generate access token (short lived)
-          const accessToken = (jwt as any).sign(
-            {
-              sub: user._id,
-              username: user.username,
-              role: user.role,
-            },
-            JWT_ACCESS_SECRET!,
-            { expiresIn: JWT_ACCESS_TOKEN_EXPIRES_IN! },
-          )
-
           // Generate refresh token (longer lived)
           // Lifetime depends on rememberMe
           const refreshToken = (jwt as any).sign(
@@ -88,13 +76,27 @@ export default {
               expiresIn: args.rememberMe ? JWT_REFRESH_TOKEN_EXPIRES_IN! : "1d", // 1 day if not remembered
             },
           )
-          console.log('resolver', ctx.req.ip)
+
+          // Generate access token (short lived)
+          const accessToken = (jwt as any).sign(
+            {
+              sub: user._id,
+              username: user.username,
+              role: user.role,
+              refreshToken,
+            },
+            JWT_ACCESS_SECRET!,
+            { expiresIn: JWT_ACCESS_TOKEN_EXPIRES_IN! },
+          )
+
           // Prepare device info with refresh token
           const device = {
             ...generateDeviceInfo(ctx.req),
             refreshToken,
             lastLogin: new Date(),
           }
+
+          console.log(device.ip)
 
           // Store refresh token in database
           const existingDevice = user.devices.find(
@@ -154,13 +156,14 @@ export default {
           ctx.res.cookie("accessToken", accessToken, {
             httpOnly: true,
             secure: true,
-            // sameSite: "lax",
             sameSite: "none",
             path: "/",
             maxAge: calculateMaxAge(
               args.rememberMe ? JWT_ACCESS_TOKEN_EXPIRES_IN! : "1d",
             ),
           })
+
+          console.log("here")
 
           return {
             ok: true,
@@ -172,43 +175,50 @@ export default {
             },
           }
         } catch (error: any) {
+          console.error(error)
           throw new GraphQLError(error.message, {
             extensions: { code: "INVALID_CREDENTIALS" },
           })
         }
       },
     ),
-    signOut: compose(validateAuth())(async (_: any, __: any, ctx: IContext) => {
-      try {
-        const refreshToken = ctx.req.cookies.refreshToken
-        await User.updateOne(
-          { _id: ctx.user._id, "devices.refreshToken": refreshToken },
-          {
-            $set: {
-              "devices.$.refreshToken": null,
-              "devices.$.lastLogout": new Date(),
+    signOut: compose(validateAuth())(
+      async (_: any, args: { token: string }, ctx: IContext) => {
+        try {
+          const decoded = jwt.verify(
+            args?.token,
+            JWT_ACCESS_SECRET!,
+          ) as JwtPayload
+          const refreshToken = decoded?.refreshToken
+          await User.updateOne(
+            { _id: ctx.user._id, "devices.refreshToken": refreshToken },
+            {
+              $set: {
+                "devices.$.refreshToken": null,
+                "devices.$.lastLogout": new Date(),
+              },
             },
-          },
-        )
-        ctx.res.clearCookie("refreshToken", {
-          httpOnly: true,
-          secure: NODE_ENV === "production",
-          sameSite: "strict",
-        })
-        ctx.res.clearCookie("accessToken", {
-          httpOnly: true,
-          secure: NODE_ENV === "production",
-          sameSite: "strict",
-        })
-        return { ok: true, message: "Logged out successfully" }
-      } catch (error) {
-        throw error
-      }
-    }),
+          )
+          ctx.res.clearCookie("refreshToken", {
+            httpOnly: true,
+            secure: true,
+            sameSite: "none",
+            path: "/", // 🔥 VERY IMPORTANT
+          })
+          ctx.res.clearCookie("accessToken", {
+            httpOnly: true,
+            secure: true,
+            sameSite: "none",
+            path: "/", // 🔥 VERY IMPORTANT
+          })
+          return { ok: true, message: "Logged out successfully" }
+        } catch (error) {
+          throw error
+        }
+      },
+    ),
     refreshToken: compose(validateAuth({ requireSignIn: false }))(
       async (_: any, params: { token: string }, ctx: IContext) => {
-        const refreshToken = ctx.req.cookies.refreshToken
-
         const decoded = jwt.decode(params.token) as JwtPayload
         if (!decoded)
           throw new GraphQLError("Invalid access token", {

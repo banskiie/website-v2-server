@@ -13,7 +13,7 @@ const Device = new Schema<IDevice>(
     lastLogin: { type: Date, required: true, default: Date.now },
     lastLogout: { type: Date, required: false, default: null },
   },
-  { _id: false }
+  { _id: false },
 )
 
 const User = new Schema<IUser>(
@@ -31,7 +31,7 @@ const User = new Schema<IUser>(
     devices: [Device],
     isActive: { type: Boolean, default: true },
   },
-  { timestamps: true }
+  { timestamps: true },
 )
 
 User.pre("save", async function (next) {

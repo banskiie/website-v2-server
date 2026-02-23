@@ -37,47 +37,30 @@ async function startServer() {
   const server = createApolloServer(httpServer)
   await server.start()
 
+  app.use(cors({ origin: "http://192.168.6.56:3000", credentials: true }))
+  app.use(express.json())
+  app.use(express.urlencoded({ extended: false }))
+  app.use(cookieParser())
+  app.use(apiLimiter)
+
   app.use(
     "/",
-    cors({
-      origin: [
-        // "https://192.168.6.56:3000",
-        // "https://192.168.6.64:3000",
-        // "https://192.168.6.67:3000",
-        // "https://localhost:3000",
-        "http://192.168.6.56:3000",
-        "http://192.168.6.64:3000",
-        "http://192.168.6.67:3000",
-        "http://localhost:3000",
-        "https://website-v2-client.vercel.app",
-      ],
-      credentials: true,
-    }),
-    express.json(),
-    express.urlencoded({ extended: false }),
-    cookieParser(),
-    apiLimiter,
     authorize,
     expressMiddleware(server, {
-      context: async ({ req, res }: { req: IContext & any; res: any }) => ({
-        user: req.user || null,
-        req,
-        res,
-      }),
-    })
+      context: async ({ req, res }: { req: IContext & any; res: any }) => {
+        return {
+          user: req.user || null,
+          req,
+          res,
+        }
+      },
+    }),
   )
 
   // 🚀 Start the HTTP backup server
-  httpServer.listen(PORT, () => {
-    console.log(`🌐 HTTP backup HRIS API at: http://${IP_ADDRESS}:${PORT}`)
+  httpServer.listen(PORT, Number(IP_ADDRESS), () => {
+    console.log(`🌐 HTTP HRIS API at: http://${IP_ADDRESS}:${PORT}`)
   })
-
-  // // 🚀 Start the HTTPS server
-  // httpsServer.listen(HTTPS_PORT, () => {
-  //   console.log(
-  //     `🔐 HTTPS-ONLY HRIS API at: https://${IP_ADDRESS}:${HTTPS_PORT}`
-  //   )
-  // })
 }
 
 startServer()

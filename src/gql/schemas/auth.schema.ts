@@ -33,7 +33,7 @@ export default gql`
       password: String!
       rememberMe: Boolean!
     ): AuthResponse!
-    signOut: Response!
+    signOut(token: String!): Response!
     refreshToken(token: String!): AuthResponse!
   }
 `

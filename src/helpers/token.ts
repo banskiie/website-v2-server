@@ -7,11 +7,11 @@ import type { Request } from "express"
 
 export const checkRefreshToken = async (
   refreshToken?: string,
-  sub?: string
+  sub?: string,
 ): Promise<void> => {
   if (!JWT_REFRESH_SECRET)
     throw new Error(
-      "Please define the JWT_REFRESH_SECRET environment variable inside your environment."
+      "Please define the JWT_REFRESH_SECRET environment variable inside your environment.",
     )
   if (!refreshToken) {
     throw new GraphQLError("Invalid refresh token", {
@@ -22,6 +22,7 @@ export const checkRefreshToken = async (
   try {
     jwt.verify(refreshToken, JWT_REFRESH_SECRET) as JwtPayload
   } catch (error: any) {
+    console.error(error)
     if (error.name === "TokenExpiredError") {
       await User.updateOne(
         { _id: sub, "devices.refreshToken": refreshToken },
@@ -30,7 +31,7 @@ export const checkRefreshToken = async (
             "devices.$.refreshToken": null,
             "devices.$.lastLogout": new Date(),
           },
-        }
+        },
       )
 
       throw new GraphQLError("Refresh token expired", {
@@ -43,7 +44,7 @@ export const checkRefreshToken = async (
 
 export const checkAccessToken = async (
   accessToken?: string,
-  req?: Request
+  req?: Request,
 ): Promise<IUser> => {
   if (!accessToken) {
     throw new GraphQLError("No token provided", {
@@ -51,17 +52,22 @@ export const checkAccessToken = async (
     })
   }
   try {
+    console.log("Checking Access Token Validity...")
     const user = await User.findById(
-      (jwt.decode(accessToken) as JwtPayload)?.sub
+      (jwt.decode(accessToken) as JwtPayload)?.sub,
     )
     if (!user)
       throw new GraphQLError("No token provided", {
         extensions: { code: "INVALID_ACCESS_TOKEN" },
       })
 
-    const device = user?.devices.find((device) =>
-      req ? device.ip === req.ip : false
+    const device = user?.devices.find(
+      (device, index) =>
+        // req ? device.ip === req.socket.remoteAddress : false,
+        index == 0,
     )
+
+    console.log(device)
 
     if (!device || !device.refreshToken) {
       throw new GraphQLError("Device not recognized", {
@@ -75,6 +81,7 @@ export const checkAccessToken = async (
     jwt.verify(accessToken, JWT_ACCESS_SECRET!) as JwtPayload
     return user
   } catch (error: any) {
+    console.error(error)
     if (error.name === "TokenExpiredError") {
       throw new GraphQLError("Access token expired", {
         extensions: { code: "ACCESS_TOKEN_EXPIRED" },
