@@ -88,7 +88,7 @@ export default {
               expiresIn: args.rememberMe ? JWT_REFRESH_TOKEN_EXPIRES_IN! : "1d", // 1 day if not remembered
             },
           )
-
+          console.log('resolver', ctx.req.ip)
           // Prepare device info with refresh token
           const device = {
             ...generateDeviceInfo(ctx.req),
@@ -132,10 +132,19 @@ export default {
           }
 
           // Store tokens in cookies
+          // ctx.res.cookie("refreshToken", refreshToken, {
+          //   httpOnly: true,
+          //   secure: true,
+          //   sameSite: "lax",
+          //   path: "/",
+          //   maxAge: args.rememberMe
+          //     ? calculateMaxAge(JWT_REFRESH_TOKEN_EXPIRES_IN!)
+          //     : undefined,
+          // })
           ctx.res.cookie("refreshToken", refreshToken, {
             httpOnly: true,
             secure: true,
-            sameSite: "lax",
+            sameSite: "none",
             path: "/",
             maxAge: args.rememberMe
               ? calculateMaxAge(JWT_REFRESH_TOKEN_EXPIRES_IN!)
@@ -145,7 +154,8 @@ export default {
           ctx.res.cookie("accessToken", accessToken, {
             httpOnly: true,
             secure: true,
-            sameSite: "lax",
+            // sameSite: "lax",
+            sameSite: "none",
             path: "/",
             maxAge: calculateMaxAge(
               args.rememberMe ? JWT_ACCESS_TOKEN_EXPIRES_IN! : "1d",

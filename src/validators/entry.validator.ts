@@ -308,7 +308,7 @@ export const UpdatePlayerEntrySchema = z.object({
       /^9\d{9}$/,
       "Phone number must start with '09' and contain 10 digits"
     )
-    .transform(val => `$63${val}`).optional(),
+    .transform(val => `${val}`).optional(),
   email: z.email("Invalid email address").optional(),
   jerseySize: z.enum(Object.values(JerseySize)).optional(),
 })

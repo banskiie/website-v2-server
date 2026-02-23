@@ -224,14 +224,29 @@ export default gql`
   }
 
   type ShortPlayerInfo {
-    firstName: String!
-    lastName: String!
-  }
+  firstName: String!
+  lastName: String!
+}
 
   type EntryOption {
     entryNumber: String!
     event: String!
     players: [ShortPlayerInfo]
+  }
+
+  type PaymentDetail {
+    amount: Float!
+    referenceNumber: String
+    method: PaymentMethod
+    date: DateTime!
+  }
+
+  type PaymentInfo {
+    totalPaid: Float!
+    currentPendingAmount: Float!
+    refundableAmount: Float!
+    latestPayment: PaymentDetail
+    payments: [PaymentDetail!]!
   }
 
   type ExtendedEntryOption {
@@ -240,6 +255,7 @@ export default gql`
     players: [ShortPlayerInfo]
     currentStatus: EntryStatus
     remainingFee: Float!
+    paymentInfo: PaymentInfo
   }
 
   type PaymentRemark {
@@ -283,11 +299,10 @@ export default gql`
     ): EntryConnection!
     entryEventAmountDetails(referenceNumber: String!): EventAmountDetails
     entryStatusHistory(referenceNumber: String!): [StatusLog]
-    activeRefundEntryOptions: [EntryOption]
+    activeRefundEntryOptions: [ExtendedEntryOption]
     activePaymentEntryOptions: [ExtendedEntryOption]
     paymentRemarksByEntryId(entryId: ID!): [PaymentRemark]
     verifiedEntriesByTournament(tournamentId: ID!): [VerifiedEntry]
-    # Export
     exportEntries(tournamentId: ID!): ExportEntriesResult
   }
 

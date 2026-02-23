@@ -1684,7 +1684,11 @@ const paymentResolvers = {
         // Track removed amounts for better logging
         const removedAmountsByEntry: Record<string, number> = {};
 
-        // Log removal of payment from old entries
+        const transferRemarksText = args.input.remarks && args.input.remarks.length > 0
+          ? ` Remarks: ${args.input.remarks.map(r => r.remark).join('; ')}`
+          : '';
+
+
         await Promise.all(
           oldEntries.map(async (entry) => {
             const originalTransactionIndex = entry.transactions?.findIndex(
@@ -1701,7 +1705,6 @@ const paymentResolvers = {
               const restoredPendingAmount = (originalTransaction?.pendingAmount ?? 0) +
                 (originalTransaction?.amountChanged ?? 0)
 
-              // Store removed amount for logging
               removedAmountsByEntry[entry.entryNumber] = originalTransaction.amountChanged || 0;
 
               if (entry.transactions) {
@@ -1717,11 +1720,19 @@ const paymentResolvers = {
 
               const previousStatus = entry.statuses[entry.statuses.length - 1]?.status;
 
+              // First status - Entry status change (the actual status update)
               entry.statuses.push({
                 status: oldEntriesNewStatus,
                 date: new Date(),
                 by: ctx.user,
                 reason: `Payment transferred to ${newEntriesDisplay} - The ₱${originalTransaction.amountChanged?.toFixed(2) || '0.00'} is removed. Entry status set to ${oldEntriesNewStatus}.`,
+              })
+
+              entry.statuses.push({
+                status: oldEntriesNewStatus,
+                date: new Date(Date.now() + 1),
+                by: ctx.user,
+                reason: `PAYMENT TRANSFERRED: ₱${originalTransaction.amountChanged?.toFixed(2) || '0.00'} was transferred from this entry to ${newEntriesDisplay}.${transferRemarksText}`,
               })
 
               await entry.save()
@@ -1750,6 +1761,7 @@ const paymentResolvers = {
                       email: ctx.user.email,
                       name: ctx.user.name,
                     },
+                    transferRemarks: args.input.remarks?.map(r => r.remark) || [],
                     notes: `Payment ₱${originalTransaction.amountChanged?.toFixed(2) || '0.00'} removed from ${entry.entryNumber} and transferred to: ${newEntriesDisplay}`
                   }
                 });
@@ -1980,6 +1992,7 @@ const paymentResolvers = {
           }
         })
 
+
         const updatedPayment = await Payment.findByIdAndUpdate(
           payment._id,
           {
@@ -2001,6 +2014,22 @@ const paymentResolvers = {
           },
           { new: true }
         ).populate("entryList.entry")
+
+        // const transferRemark = {
+        //   remark: `🔄 TRANSFERRED: Payment of ₱${payment.amount.toFixed(2)} moved from ${originalEntriesDisplay} to ${newEntriesDisplay}. Original entries status set to ${oldEntriesNewStatus}.${args.input.remarks && args.input.remarks.length > 0 ? ` User remarks: ${args.input.remarks.map(r => r.remark).join('; ')}` : ''}`,
+        //   date: new Date(),
+        //   by: ctx.user._id
+        // };
+
+        // await Payment.findByIdAndUpdate(
+        //   payment._id,
+        //   {
+        //     $push: {
+        //       remarks: transferRemark
+        //     }
+        //   }
+        // )
+
 
         if (!updatedPayment) {
           throw new GraphQLError("Failed to update payment", {
