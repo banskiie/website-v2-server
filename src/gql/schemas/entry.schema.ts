@@ -102,19 +102,26 @@ export default gql`
     player2Name: String
   }
 
-  type EntryNode {
-    _id: ID!
-    dateUpdated: DateTime!
-    entryNumber: String!
-    entryKey: String!
-    playerList: PlayerList!
-    eventName: String!
-    tournamentName: String!
-    club: String
-    isInSoftware: Boolean!
-    isEarlyBird: Boolean!
-    currentStatus: EntryStatus!
-  }
+ type EntryNode {
+  _id: ID!
+  dateUpdated: DateTime!
+  entryNumber: String!
+  entryKey: String!
+  playerList: PlayerList!
+  eventName: String!
+  tournamentName: String!
+  club: String
+  isInSoftware: Boolean!
+  isEarlyBird: Boolean!
+  currentStatus: EntryStatus!
+  hasOverpayment: Boolean
+  totalExcess: Float
+  pendingAmount: Float
+  latestPaymentAmount: Float
+  totalRefundAmount: Float
+  hasRefunds: Boolean
+  totalPaid: Float
+}
 
   type EntryEdge {
     node: EntryNode!
@@ -332,6 +339,7 @@ export default gql`
     APPROVE
     PAID
     PARTIALLY_PAID
+    REFUND
     VERIFIED
     REJECT
     CANCEL

@@ -104,6 +104,8 @@ export default gql`
     value: ID!
     type: EventType!
     gender: EventGender!
+    pricePerPlayer: Float!
+    earlyBirdPricePerPlayer: Float
   }
 
   type Query {

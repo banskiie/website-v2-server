@@ -16,6 +16,7 @@ import { createApolloServer } from "./conf/apollo.js"
 import authorize from "./middlewares/auth.middleware.js"
 
 import type { IContext } from "./types/shared.interface.js"
+import "./jobs/scheduler.js"
 
 const app = express()
 
@@ -37,7 +38,10 @@ async function startServer() {
   const server = createApolloServer(httpServer)
   await server.start()
 
-  app.use(cors({ origin: "http://192.168.6.56:3000", credentials: true }))
+  app.use(cors({
+    origin: "https://192.168.6.64:3000",
+    credentials: true
+  }))
   app.use(express.json())
   app.use(express.urlencoded({ extended: false }))
   app.use(cookieParser())
@@ -60,6 +64,7 @@ async function startServer() {
   // 🚀 Start the HTTP backup server
   httpServer.listen(PORT, Number(IP_ADDRESS), () => {
     console.log(`🌐 HTTP HRIS API at: http://${IP_ADDRESS}:${PORT}`)
+    console.log('⏰ Early bird expiry scheduler should now be running...')
   })
 }
 

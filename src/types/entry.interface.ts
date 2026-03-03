@@ -72,6 +72,7 @@ export interface IEntry extends Document {
   connectedPlayer2?: IPlayer | Types.ObjectId | null
   isInSoftware: boolean
   isEarlyBird: boolean
+  earlyBirdExpiryDate: Date
   transactions?: ITransactions[]
   statuses: IEntryStatusLog[]
   remarks?: IRemark[]

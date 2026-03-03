@@ -165,6 +165,10 @@ const entrySchema = new Schema<IEntry>(
       required: true,
       default: false,
     },
+    earlyBirdExpiryDate: {
+      type: Date,
+      default: null
+    },
     statuses: {
       type: [entryStatusLogSchema],
       required: true,
@@ -185,6 +189,52 @@ const entrySchema = new Schema<IEntry>(
   }
 )
 
+// entrySchema.pre("save", async function (next) {
+//   const event = await Event.findById(this.event)
+//   if (!event) {
+//     throw new Error("Event not found")
+//   }
+
+//   const tournament = await Tournament.findById(event.tournament)
+//   if (!tournament) {
+//     throw new Error("Tournament not found")
+//   }
+
+//   // Generate entryNumber and entryKey if not present
+//   if (!this.entryNumber && !this.entryKey) {
+//     try {
+//       const entryCount = await Entry.countDocuments({
+//         entryNumber: { $regex: tournament.settings.ticket, $options: "i" },
+//       })
+
+//       this.entryNumber = `${tournament.settings.ticket}-${(entryCount + 1)
+//         .toString()
+//         .padStart(5, "0")}`
+
+//       // Ensure entryKey is unique
+//       let isUniqueEntryKey = false
+//       while (!isUniqueEntryKey) {
+//         this.entryKey = Math.random()
+//           .toString(36)
+//           .substring(2, 10)
+//           .toUpperCase()
+//         const checkEntryKey = await Entry.findOne({ entryKey: this.entryKey })
+//         if (!checkEntryKey) isUniqueEntryKey = true
+//       }
+//     } catch (error) {
+//       throw error
+//     }
+//   }
+
+//   // Auto check for early bird
+//   if (tournament.settings.hasEarlyBird) {
+//     const now = new Date()
+//     this.isEarlyBird = now <= tournament.dates.earlyBirdRegistrationEnd!
+//   }
+
+//   next()
+// })
+
 entrySchema.pre("save", async function (next) {
   const event = await Event.findById(this.event)
   if (!event) {
@@ -196,7 +246,6 @@ entrySchema.pre("save", async function (next) {
     throw new Error("Tournament not found")
   }
 
-  // Generate entryNumber and entryKey if not present
   if (!this.entryNumber && !this.entryKey) {
     try {
       const entryCount = await Entry.countDocuments({
@@ -207,7 +256,6 @@ entrySchema.pre("save", async function (next) {
         .toString()
         .padStart(5, "0")}`
 
-      // Ensure entryKey is unique
       let isUniqueEntryKey = false
       while (!isUniqueEntryKey) {
         this.entryKey = Math.random()
@@ -222,10 +270,22 @@ entrySchema.pre("save", async function (next) {
     }
   }
 
-  // Auto check for early bird
-  if (tournament.settings.hasEarlyBird) {
-    const now = new Date()
-    this.isEarlyBird = now <= tournament.dates.earlyBirdRegistrationEnd!
+  console.log('=== MODEL PRE-SAVE HOOK ===');
+  console.log('isNew:', this.isNew);
+  console.log('isEarlyBird before check:', this.isEarlyBird);
+  console.log('tournament.hasEarlyBird:', tournament.settings.hasEarlyBird);
+  console.log('earlyBirdRegistrationEnd:', tournament.dates.earlyBirdRegistrationEnd);
+  console.log('current date:', new Date());
+  console.log('should be early bird:', new Date() <= tournament.dates.earlyBirdRegistrationEnd!);
+
+  if (this.isEarlyBird === undefined) {
+    if (tournament.settings.hasEarlyBird) {
+      const now = new Date()
+      this.isEarlyBird = now <= tournament.dates.earlyBirdRegistrationEnd!
+      console.log('Auto-setting isEarlyBird to:', this.isEarlyBird);
+    }
+  } else {
+    console.log('Preserving existing isEarlyBird value:', this.isEarlyBird);
   }
 
   next()

@@ -20,6 +20,8 @@ import {
 } from "../../validators/refund.validator.js"
 import logsModel from "../../models/logs.model.js"
 import { EntryStatus, TransactionType } from "../../types/entry.interface.js"
+import paymentModel from "../../models/payment.model.js"
+import { PaymentStatus } from "../../types/payment.interface.js"
 
 const SUB_TRIGGER = "REFUND_CHANGED"
 
@@ -255,9 +257,8 @@ const refundResolvers = {
     //   validateInput(CreateRefundSchema)
     // )(async (_: any, args: { input: IRefundInput }, ctx: IContext) => {
     //   try {
-    //     // Find the entry to refund
-    //     const entry = await Entry.findOne({
-    //       entryNumber: args.input.entryList?.[0] // Assuming single entry per refund
+    //     const entries = await Entry.find({
+    //       entryNumber: { $in: args.input.entryList }
     //     }).populate([
     //       {
     //         path: "event",
@@ -268,121 +269,265 @@ const refundResolvers = {
     //       },
     //     ])
 
-    //     if (!entry) {
-    //       throw new GraphQLError("Entry not found", {
+    //     if (!entries.length) {
+    //       throw new GraphQLError("No entries found", {
     //         extensions: { code: "NOT_FOUND" },
     //       })
     //     }
 
-    //     // Check if entry has any payments that can be refunded
-    //     const lastTransaction = entry.transactions?.[entry.transactions.length - 1]
-    //     const currentPendingAmount = lastTransaction?.pendingAmount || 0
-    //     const totalPaid = entry.transactions
-    //       ?.filter(t => t.transactionType === TransactionType.BALANCE_PAYMENT)
-    //       .reduce((sum, t) => sum + (t.amountChanged || 0), 0) || 0
+    //     console.log('=== Processing refund for entries ===');
+    //     console.log('Entry numbers:', args.input.entryList);
+    //     console.log('Found entries:', entries.map(e => ({
+    //       entryNumber: e.entryNumber,
+    //       id: e._id
+    //     })));
 
-    //     // Calculate refundable amount (total paid - what's left pending)
-    //     const refundableAmount = totalPaid - currentPendingAmount
+    //     interface EntryData {
+    //       entry: typeof entries[0];
+    //       currentPendingAmount: number;
+    //       totalPaid: number;
+    //       refundableAmount: number;
+    //       eventPrice: number;
+    //       hasExcess: boolean;
+    //       excessAmount: number;
+    //       paidAmount: number;
+    //       latestBalanceTx: {
+    //         index: number;
+    //         transactionId: string;
+    //         amountChanged: number;
+    //         pendingAmount: number;
+    //       } | null;
+    //     }
 
-    //     if (refundableAmount <= 0) {
-    //       throw new GraphQLError("No refundable amount available for this entry", {
+    //     let totalRefundableAmount = 0
+    //     const entriesData: EntryData[] = []
+
+    //     for (const entry of entries) {
+    //       console.log(`\n--- Processing entry: ${entry.entryNumber} ---`);
+
+    //       console.log('All transactions for this entry:');
+    //       if (entry.transactions && entry.transactions.length > 0) {
+    //         entry.transactions.forEach((t, idx) => {
+    //           console.log(`  Transaction ${idx}:`, {
+    //             transactionId: t.transactionId,
+    //             transactionType: t.transactionType,
+    //             amountChanged: t.amountChanged,
+    //             pendingAmount: t.pendingAmount,
+    //             transactionDate: t.transactionDate
+    //           });
+    //         });
+    //       }
+
+    //       // Get the latest BALANCE_PAYMENT transaction
+    //       const balanceTransactions = entry.transactions
+    //         ?.map((t, index) => ({
+    //           index,
+    //           transactionId: t.transactionId || '',
+    //           amountChanged: t.amountChanged || 0,
+    //           pendingAmount: t.pendingAmount || 0,
+    //           transactionType: t.transactionType
+    //         }))
+    //         .filter(t => String(t.transactionType).toUpperCase() === 'BALANCE_PAYMENT') || [];
+
+    //       const latestBalanceTx: EntryData["latestBalanceTx"] =
+    //         balanceTransactions.sort((a, b) => b.index - a.index)[0] ?? null
+
+    //       const lastTransaction = entry.transactions?.[entry.transactions.length - 1]
+    //       const currentPendingAmount = lastTransaction?.pendingAmount || 0
+
+    //       // Calculate total paid from all BALANCE_PAYMENT transactions
+    //       const totalPaid = balanceTransactions
+    //         .reduce((sum, t) => sum + (t.amountChanged || 0), 0) || 0
+
+    //       // Calculate refundable amount (total paid - what's left pending)
+    //       const refundableAmount = totalPaid - currentPendingAmount
+
+    //       // Check if there's excess (negative pending amount)
+    //       const hasExcess = currentPendingAmount < 0
+    //       const excessAmount = hasExcess ? Math.abs(currentPendingAmount) : 0
+
+    //       // Calculate event price for status determination
+    //       const eventPrice = entry.event.type === "DOUBLES"
+    //         ? (entry.isEarlyBird
+    //           ? (entry.event.earlyBirdPricePerPlayer || 0) * 2
+    //           : (entry.event.pricePerPlayer || 0) * 2)
+    //         : (entry.isEarlyBird
+    //           ? (entry.event.earlyBirdPricePerPlayer || 0)
+    //           : (entry.event.pricePerPlayer || 0))
+
+    //       console.log('Entry summary:', {
+    //         currentPendingAmount,
+    //         totalPaid,
+    //         refundableAmount,
+    //         hasExcess,
+    //         excessAmount,
+    //         eventPrice,
+    //         hasBalanceTx: !!latestBalanceTx
+    //       });
+
+    //       if (refundableAmount > 0) {
+    //         totalRefundableAmount += refundableAmount
+    //         entriesData.push({
+    //           entry,
+    //           currentPendingAmount,
+    //           totalPaid,
+    //           refundableAmount,
+    //           eventPrice,
+    //           hasExcess,
+    //           excessAmount,
+    //           paidAmount: totalPaid - excessAmount,
+    //           latestBalanceTx: latestBalanceTx,
+    //         })
+    //       }
+    //     }
+
+    //     if (entriesData.length === 0) {
+    //       throw new GraphQLError("No refundable amount available for selected entries", {
     //         extensions: { code: "INVALID_OPERATION" },
     //       })
     //     }
 
-    //     // Validate refund amount doesn't exceed refundable amount
-    //     if (args.input.amount > refundableAmount) {
-    //       throw new GraphQLError(
-    //         `Refund amount (${args.input.amount}) exceeds refundable amount (${refundableAmount})`,
-    //         {
-    //           extensions: { code: "INVALID_OPERATION" },
-    //         }
-    //       )
-    //     }
-
-    //     // Create the refund record
+    //     console.log('\n=== Creating refund record ===');
     //     const refund = await Refund.create({
     //       ...args.input,
-    //       entryList: [entry._id],
+    //       entryList: entries.map(e => e._id),
     //       uploadedBy: ctx.user?._id,
     //     })
+    //     console.log('Refund created:', {
+    //       id: refund._id,
+    //       referenceNumber: refund.referenceNumber,
+    //       amount: refund.amount
+    //     });
 
-    //     // Calculate new pending amount after refund
-    //     const newPendingAmount = currentPendingAmount + args.input.amount
+    //     let remainingAmount = args.input.amount
+    //     const updatedEntries: typeof entries = []
 
-    //     const refundTransaction = {
-    //       transactionId: refund._id.toString(),
-    //       transactionType: TransactionType.REFUND_PAYMENT,
-    //       pendingAmount: newPendingAmount,
-    //       amountChanged: -args.input.amount,
-    //       transactionDate: new Date(),
-    //     }
+    //     for (let i = 0; i < entriesData.length; i++) {
+    //       const { entry, currentPendingAmount, refundableAmount, eventPrice, hasExcess, excessAmount, latestBalanceTx }: any = entriesData[i]
 
-    //     // Determine new status based on new pending amount
-    //     const eventPrice = entry.event.type === "DOUBLES"
-    //       ? (entry.isEarlyBird
-    //         ? (entry.event.earlyBirdPricePerPlayer || 0) * 2
-    //         : (entry.event.pricePerPlayer || 0) * 2)
-    //       : (entry.isEarlyBird
-    //         ? (entry.event.earlyBirdPricePerPlayer || 0)
-    //         : (entry.event.pricePerPlayer || 0))
+    //       let entryRefundAmount = 0
 
-    //     const newStatus = newPendingAmount >= eventPrice
-    //       ? EntryStatus.PAYMENT_PENDING
-    //       : newPendingAmount > 0
-    //         ? EntryStatus.PAYMENT_PARTIALLY_PAID
-    //         : EntryStatus.PAYMENT_PAID
+    //       if (i === entriesData.length - 1) {
+    //         entryRefundAmount = Number(remainingAmount.toFixed(2))
+    //       } else {
+    //         entryRefundAmount = Number(Math.min(
+    //           (refundableAmount / totalRefundableAmount) * args.input.amount,
+    //           refundableAmount,
+    //           remainingAmount
+    //         ).toFixed(2))
+    //       }
 
-    //     // Update entry with refund transaction and new status
-    //     const updatedEntry = await Entry.findByIdAndUpdate(
-    //       entry._id,
-    //       {
-    //         $push: {
-    //           transactions: refundTransaction,
-    //           statuses: {
-    //             status: newStatus,
-    //             date: new Date(),
-    //             by: ctx.user?._id,
-    //             reason: `Refund of ₱${args.input.amount.toFixed(2)} - Refund Ref: ${refund.referenceNumber}. Reason: ${args.input.remarks || 'No reason provided'}`,
+    //       if (entryRefundAmount <= 0) continue
+
+    //       console.log(`entryRefundAmount: ${entryRefundAmount}`);
+
+    //       // Calculate new pending amount and new balance amount after refund
+    //       let newPendingAmount: number
+    //       let refundAppliedToExcess = 0
+    //       let refundAppliedToBalance = 0
+    //       let newBalanceAmount: number
+
+    //       if (hasExcess) {
+    //         // First, use refund to eliminate the excess (negative pending amount)
+    //         refundAppliedToExcess = Math.min(entryRefundAmount, excessAmount)
+
+    //         // New pending amount after excess is reduced
+    //         newPendingAmount = Number((currentPendingAmount + refundAppliedToExcess).toFixed(2))
+
+    //         // The remaining refund goes to reducing the balance
+    //         refundAppliedToBalance = entryRefundAmount - refundAppliedToExcess
+
+    //         // Calculate new balance amount (original amount minus refund applied to balance)
+    //         newBalanceAmount = latestBalanceTx
+    //           ? Math.max(0, latestBalanceTx.amountChanged - refundAppliedToBalance)
+    //           : 0
+
+    //         console.log(`Has excess: refundAppliedToExcess=${refundAppliedToExcess}, refundAppliedToBalance=${refundAppliedToBalance}`);
+    //       } else {
+    //         // No excess, all refund reduces the balance
+    //         refundAppliedToBalance = entryRefundAmount
+    //         newPendingAmount = Number((currentPendingAmount + entryRefundAmount).toFixed(2))
+    //         newBalanceAmount = latestBalanceTx
+    //           ? Math.max(0, latestBalanceTx.amountChanged - entryRefundAmount)
+    //           : 0
+
+    //         console.log(`No excess: refundAppliedToBalance=${refundAppliedToBalance}`);
+    //       }
+
+    //       console.log(`Debug - newPendingAmount: ${newPendingAmount}, newBalanceAmount: ${newBalanceAmount}`);
+
+    //       // Create reason message
+    //       let reasonMessage = `Refund of ₱${entryRefundAmount.toFixed(2)} - Refund Ref: ${refund.referenceNumber}.`
+    //       if (hasExcess && refundAppliedToExcess > 0) {
+    //         reasonMessage += ` ₱${refundAppliedToExcess.toFixed(2)} applied to excess.`
+    //       }
+    //       if (refundAppliedToBalance > 0) {
+    //         reasonMessage += ` ₱${refundAppliedToBalance.toFixed(2)} deducted from payment.`
+    //       }
+    //       reasonMessage += ` Reason: ${args.input.remarks || 'No reason provided'}`
+
+    //       // First, update the existing BALANCE_PAYMENT transaction (BOTH amountChanged AND pendingAmount)
+    //       if (latestBalanceTx) {
+    //         console.log(`Updating balance tx at index ${latestBalanceTx.index}:`);
+    //         console.log(`  amountChanged: ${latestBalanceTx.amountChanged} -> ${newBalanceAmount}`);
+    //         console.log(`  pendingAmount: ${latestBalanceTx.pendingAmount} -> ${newPendingAmount}`);
+
+    //         // Create update operation for the specific transaction
+    //         const updateQuery: any = {};
+    //         updateQuery[`transactions.${latestBalanceTx.index}.amountChanged`] = newBalanceAmount;
+    //         updateQuery[`transactions.${latestBalanceTx.index}.pendingAmount`] = newPendingAmount;
+
+    //         await Entry.findByIdAndUpdate(
+    //           entry._id,
+    //           { $set: updateQuery }
+    //         );
+    //       }
+
+    //       // Then, add the new REFUND_PAYMENT transaction and status update
+    //       const updatedEntry = await Entry.findByIdAndUpdate(
+    //         entry._id,
+    //         {
+    //           $push: {
+    //             transactions: {
+    //               transactionId: refund._id.toString(),
+    //               transactionType: TransactionType.REFUND_PAYMENT,
+    //               pendingAmount: newPendingAmount,
+    //               amountChanged: -entryRefundAmount,
+    //               transactionDate: new Date(),
+    //             },
     //           },
     //         },
-    //       },
-    //       { new: true }
-    //     ).populate([
-    //       {
-    //         path: "event",
-    //         populate: { path: "tournament" },
-    //       },
-    //       {
-    //         path: "player1Entry player2Entry",
-    //       },
-    //     ])
+    //         { new: true }
+    //       ).populate([
+    //         {
+    //           path: "event",
+    //           populate: { path: "tournament" },
+    //         },
+    //         {
+    //           path: "player1Entry player2Entry",
+    //         },
+    //       ])
 
-    //     if (!updatedEntry) {
-    //       throw new GraphQLError("Failed to update entry after refund", {
-    //         extensions: { code: "INTERNAL_ERROR" },
-    //       })
+    //       if (updatedEntry) {
+    //         console.log(`Entry ${entry.entryNumber} updated successfully`);
+    //         updatedEntries.push(updatedEntry)
+    //       }
+
+    //       remainingAmount = Number((remainingAmount - entryRefundAmount).toFixed(2))
     //     }
 
     //     // Create log entry
     //     try {
+    //       const entryNumbers = entries.map(e => e.entryNumber).join(', ')
     //       await logsModel.create({
     //         user: ctx.user?._id,
-    //         action: `Processed refund of ₱${args.input.amount.toFixed(2)} for entry ${entry.entryNumber}`,
+    //         action: `Processed refund of ₱${args.input.amount.toFixed(2)} for entries: ${entryNumbers}`,
     //         metadata: {
-    //           entryNumber: entry.entryNumber,
     //           refundId: refund._id,
     //           refundReference: refund.referenceNumber,
     //           refundAmount: args.input.amount,
-    //           previousPendingAmount: currentPendingAmount,
-    //           newPendingAmount: newPendingAmount,
-    //           previousStatus: entry.statuses[entry.statuses.length - 1]?.status,
-    //           newStatus: newStatus,
+    //           entryNumbers: entries.map(e => e.entryNumber),
     //           reason: args.input.remarks || 'No reason provided',
-    //           player1Name: `${entry.player1Entry.firstName} ${entry.player1Entry.lastName}`,
-    //           player2Name: entry.player2Entry ? `${entry.player2Entry.firstName} ${entry.player2Entry.lastName}` : null,
-    //           eventName: entry.event.name,
-    //           tournamentName: entry.event.tournament.name,
     //           processedBy: {
     //             userId: ctx.user?._id,
     //             email: ctx.user?.email,
@@ -390,6 +535,7 @@ const refundResolvers = {
     //           },
     //         },
     //       })
+    //       console.log('Refund log created');
     //     } catch (logError) {
     //       console.error("Failed to create refund log:", logError)
     //     }
@@ -405,71 +551,102 @@ const refundResolvers = {
     //           amount: refund.amount,
     //           method: refund.method,
     //           refundDate: refund.refundDate,
-    //           entries: entry.entryNumber,
+    //           entries: entries.map(e => e.entryNumber).join(', '),
     //         },
     //       },
     //     })
 
-    //     // Publish entry changed event - now safe because we've checked updatedEntry is not null
-    //     pubsub.publish("ENTRY_CHANGED", {
-    //       entryChanged: {
-    //         type: "UPDATE",
-    //         entry: {
-    //           _id: updatedEntry._id,
-    //           dateUpdated: new Date(),
-    //           entryNumber: updatedEntry.entryNumber,
-    //           entryKey: updatedEntry.entryKey,
-    //           playerList: {
-    //             player1Name: `${updatedEntry.player1Entry.firstName} ${updatedEntry.player1Entry.lastName}`,
-    //             player2Name: updatedEntry.player2Entry
-    //               ? `${updatedEntry.player2Entry.firstName} ${updatedEntry.player2Entry.lastName}`
-    //               : null,
+    //     // Publish entry changed events with updated overpayment status
+    //     for (const updatedEntry of updatedEntries) {
+    //       // Calculate the new overpayment status from the updated entry
+    //       const latestTransaction = updatedEntry.transactions?.[updatedEntry.transactions.length - 1]
+    //       const pendingAmount = latestTransaction?.pendingAmount ?? 0
+    //       const hasOverpayment = pendingAmount < 0
+    //       const totalExcess = hasOverpayment ? Math.abs(pendingAmount) : 0
+    //       const currentStatus = updatedEntry.statuses?.[updatedEntry.statuses.length - 1]?.status
+
+    //       console.log(`Publishing ENTRY_CHANGED for ${updatedEntry.entryNumber}:`, {
+    //         hasOverpayment,
+    //         totalExcess,
+    //         pendingAmount,
+    //         currentStatus
+    //       });
+
+    //       pubsub.publish("ENTRY_CHANGED", {
+    //         entryChanged: {
+    //           type: "UPDATE",
+    //           entry: {
+    //             _id: updatedEntry._id,
+    //             dateUpdated: new Date(),
+    //             entryNumber: updatedEntry.entryNumber,
+    //             entryKey: updatedEntry.entryKey,
+    //             playerList: {
+    //               player1Name: `${updatedEntry.player1Entry.firstName} ${updatedEntry.player1Entry.lastName}`,
+    //               player2Name: updatedEntry.player2Entry
+    //                 ? `${updatedEntry.player2Entry.firstName} ${updatedEntry.player2Entry.lastName}`
+    //                 : null,
+    //             },
+    //             eventName: updatedEntry.event.name,
+    //             tournamentName: updatedEntry.event.tournament.name,
+    //             club: updatedEntry.club,
+    //             isInSoftware: updatedEntry.isInSoftware,
+    //             isEarlyBird: updatedEntry.isEarlyBird,
+    //             currentStatus: currentStatus || EntryStatus.PENDING,
+    //             hasOverpayment: hasOverpayment,
+    //             totalExcess: totalExcess,
     //           },
-    //           eventName: updatedEntry.event.name,
-    //           tournamentName: updatedEntry.event.tournament.name,
-    //           club: updatedEntry.club,
-    //           isInSoftware: updatedEntry.isInSoftware,
-    //           isEarlyBird: updatedEntry.isEarlyBird,
-    //           currentStatus: newStatus,
     //         },
-    //       },
-    //     })
-
-    //     const tournament = entry.event.tournament as ITournament
-    //     const playerEmails = [
-    //       entry.player1Entry.email,
-    //       entry.player2Entry?.email,
-    //     ].filter(Boolean)
-
-    //     if (playerEmails.length > 0) {
-    //       await transporter.sendMail({
-    //         from: `"${tournament?.name}" <${process.env.SMTP_USER}>`,
-    //         to: playerEmails.join(", "),
-    //         cc: [process.env.SMTP_USER, "development@c-one.ph"].join(", "),
-    //         subject: `${tournament?.name} | Refund Processed`,
-    //         html: await render(
-    //           createElement(RefundEmail, {
-    //             refund,
-    //             entries: [entry],
-    //             tournament: tournament,
-    //           })
-    //         ),
     //       })
     //     }
 
+    //     // Send email
+    //     const tournament = entries[0]?.event?.tournament as ITournament | undefined
+    //     const allEmails = entries.flatMap(entry => [
+    //       entry.player1Entry.email,
+    //       entry.player2Entry?.email
+    //     ]).filter((email): email is string => !!email)
+
+    //     const uniqueEmails = [...new Set(allEmails)]
+
+    //     if (uniqueEmails.length > 0 && tournament) {
+    //       try {
+    //         await transporter.sendMail({
+    //           from: `"${tournament.name}" <${process.env.SMTP_USER}>`,
+    //           to: uniqueEmails.join(", "),
+    //           cc: [process.env.SMTP_USER, "development@c-one.ph"].join(", "),
+    //           subject: `${tournament.name} | Refund Processed`,
+    //           html: await render(
+    //             createElement(RefundEmail, {
+    //               refund,
+    //               entries,
+    //               tournament,
+    //             })
+    //           ),
+    //         })
+    //         console.log('Refund email sent');
+    //       } catch (emailError) {
+    //         console.error("Failed to send refund email:", emailError)
+    //       }
+    //     }
+
+    //     console.log('=== Refund process completed ===\n');
+
     //     return {
     //       ok: true,
-    //       message: `Refund of ₱${args.input.amount.toFixed(2)} successfully processed for entry ${entry.entryNumber}. New pending amount: ₱${newPendingAmount.toFixed(2)}`,
+    //       message: `Refund of ₱${args.input.amount.toFixed(2)} successfully processed for ${entries.length} entr${entries.length > 1 ? 'ies' : 'y'}.`,
     //     }
     //   } catch (error) {
+    //     console.error('=== Refund failed ===');
+    //     console.error('Error:', error);
+
     //     try {
     //       await logsModel.create({
     //         user: ctx.user?._id || null,
-    //         action: `Refund failed for entry ${args.input.entryList?.[0] || 'unknown'}`,
+    //         action: `Refund failed for entries: ${args.input.entryList?.join(', ') || 'unknown'}`,
     //         metadata: {
     //           error: error instanceof Error ? error.message : String(error),
     //           refundAmount: args.input.amount,
-    //           entryNumber: args.input.entryList?.[0],
+    //           entryNumbers: args.input.entryList,
     //           attemptedBy: ctx.user ? {
     //             userId: ctx.user._id,
     //             email: ctx.user.email,
@@ -485,14 +662,1658 @@ const refundResolvers = {
     //   }
     // }),
 
+    // createRefund: compose(
+    //   validateAuth({
+    //     allowedRoles: [Role.ACCOUNTING, Role.ADMIN],
+    //   }),
+    //   validateInput(CreateRefundSchema)
+    // )(async (_: any, args: { input: IRefundInput }, ctx: IContext) => {
+    //   try {
+    //     const entries = await Entry.find({
+    //       entryNumber: { $in: args.input.entryList }
+    //     }).populate([
+    //       {
+    //         path: "event",
+    //         populate: { path: "tournament" },
+    //       },
+    //       {
+    //         path: "player1Entry player2Entry",
+    //       },
+    //     ])
+
+    //     if (!entries.length) {
+    //       throw new GraphQLError("No entries found", {
+    //         extensions: { code: "NOT_FOUND" },
+    //       })
+    //     }
+
+    //     console.log('=== Processing refund for entries ===');
+    //     console.log('Entry numbers:', args.input.entryList);
+    //     console.log('Found entries:', entries.map(e => ({
+    //       entryNumber: e.entryNumber,
+    //       id: e._id
+    //     })));
+
+    //     interface EntryData {
+    //       entry: typeof entries[0];
+    //       currentPendingAmount: number;
+    //       totalPaid: number;
+    //       refundableAmount: number;
+    //       eventPrice: number;
+    //       hasExcess: boolean;
+    //       excessAmount: number;
+    //       paidAmount: number;
+    //     }
+
+    //     let totalRefundableAmount = 0
+    //     const entriesData: EntryData[] = []
+
+    //     for (const entry of entries) {
+    //       console.log(`\n--- Processing entry: ${entry.entryNumber} ---`);
+
+    //       console.log('All transactions for this entry:');
+    //       if (entry.transactions && entry.transactions.length > 0) {
+    //         entry.transactions.forEach((t, idx) => {
+    //           console.log(`  Transaction ${idx}:`, {
+    //             transactionId: t.transactionId,
+    //             transactionType: t.transactionType,
+    //             amountChanged: t.amountChanged,
+    //             pendingAmount: t.pendingAmount,
+    //             transactionDate: t.transactionDate
+    //           });
+    //         });
+    //       }
+
+    //       const lastTransaction = entry.transactions?.[entry.transactions.length - 1]
+    //       const currentPendingAmount = lastTransaction?.pendingAmount || 0
+
+    //       // Calculate total paid from all BALANCE_PAYMENT transactions (positive amounts only)
+    //       const totalPaid = entry.transactions
+    //         ?.filter(t => t.transactionType === TransactionType.BALANCE_PAYMENT && t.amountChanged > 0)
+    //         .reduce((sum, t) => sum + (t.amountChanged || 0), 0) || 0
+
+    //       // Calculate refundable amount (total paid - what's left pending)
+    //       const refundableAmount = totalPaid - currentPendingAmount
+
+    //       // Check if there's excess (negative pending amount - overpayment)
+    //       const hasExcess = currentPendingAmount < 0
+    //       const excessAmount = hasExcess ? Math.abs(currentPendingAmount) : 0
+
+    //       // Calculate event price for status determination
+    //       const eventPrice = entry.event.type === "DOUBLES"
+    //         ? (entry.isEarlyBird
+    //           ? (entry.event.earlyBirdPricePerPlayer || 0) * 2
+    //           : (entry.event.pricePerPlayer || 0) * 2)
+    //         : (entry.isEarlyBird
+    //           ? (entry.event.earlyBirdPricePerPlayer || 0)
+    //           : (entry.event.pricePerPlayer || 0))
+
+    //       console.log('Entry summary:', {
+    //         currentPendingAmount,
+    //         totalPaid,
+    //         refundableAmount,
+    //         hasExcess,
+    //         excessAmount,
+    //         eventPrice
+    //       });
+
+    //       if (refundableAmount > 0) {
+    //         totalRefundableAmount += refundableAmount
+    //         entriesData.push({
+    //           entry,
+    //           currentPendingAmount,
+    //           totalPaid,
+    //           refundableAmount,
+    //           eventPrice,
+    //           hasExcess,
+    //           excessAmount,
+    //           paidAmount: totalPaid - excessAmount,
+    //         })
+    //       }
+    //     }
+
+    //     if (entriesData.length === 0) {
+    //       throw new GraphQLError("No refundable amount available for selected entries", {
+    //         extensions: { code: "INVALID_OPERATION" },
+    //       })
+    //     }
+
+    //     console.log('\n=== Creating refund record ===');
+    //     const refund = await Refund.create({
+    //       ...args.input,
+    //       entryList: entries.map(e => e._id),
+    //       uploadedBy: ctx.user?._id,
+    //     })
+    //     console.log('Refund created:', {
+    //       id: refund._id,
+    //       referenceNumber: refund.referenceNumber,
+    //       amount: refund.amount
+    //     });
+
+    //     let remainingAmount = args.input.amount
+    //     const updatedEntries: typeof entries = []
+
+    //     for (let i = 0; i < entriesData.length; i++) {
+    //       const { entry, currentPendingAmount, refundableAmount, totalPaid, eventPrice, hasExcess, excessAmount }: any = entriesData[i]
+
+    //       let entryRefundAmount = 0
+
+    //       if (i === entriesData.length - 1) {
+    //         entryRefundAmount = Number(remainingAmount.toFixed(2))
+    //       } else {
+    //         entryRefundAmount = Number(Math.min(
+    //           (refundableAmount / totalRefundableAmount) * args.input.amount,
+    //           refundableAmount,
+    //           remainingAmount
+    //         ).toFixed(2))
+    //       }
+
+    //       if (entryRefundAmount <= 0) continue
+
+    //       console.log(`entryRefundAmount: ${entryRefundAmount}`);
+
+    //       // Calculate new pending amount after refund
+    //       let newPendingAmount: number
+    //       let refundAppliedToExcess = 0
+    //       let excessAfterRefund = 0
+    //       let overRefundAmount = 0
+
+    //       if (hasExcess) {
+    //         // First, use refund to eliminate the excess (negative pending amount)
+    //         refundAppliedToExcess = Math.min(entryRefundAmount, excessAmount)
+
+    //         // Calculate remaining refund after excess is eliminated
+    //         const refundAfterExcess = entryRefundAmount - refundAppliedToExcess
+
+    //         // New pending amount: if refundAfterExcess > 0, it becomes positive (over-refund)
+    //         // If refundAfterExcess === 0, pending amount becomes 0 (exact refund)
+    //         newPendingAmount = Number((currentPendingAmount + refundAppliedToExcess + refundAfterExcess).toFixed(2))
+
+    //         // Calculate over-refund amount (if we refunded more than the excess)
+    //         overRefundAmount = refundAfterExcess
+
+    //         // Calculate if there's still excess after refund
+    //         excessAfterRefund = Math.max(0, excessAmount - refundAppliedToExcess)
+
+    //         console.log(`Has excess: refundAppliedToExcess=${refundAppliedToExcess}, refundAfterExcess=${refundAfterExcess}`);
+    //       } else {
+    //         // No excess, so all refund goes to over-refund
+    //         newPendingAmount = Number((currentPendingAmount + entryRefundAmount).toFixed(2))
+    //         overRefundAmount = entryRefundAmount
+    //         console.log(`No excess, creating over-refund: ${newPendingAmount}`);
+    //       }
+
+    //       const isOverRefund = newPendingAmount > 0;
+
+    //       console.log(`Debug - newPendingAmount: ${newPendingAmount}, isOverRefund: ${isOverRefund}, overRefundAmount: ${overRefundAmount}`);
+
+    //       let reasonMessage = `Refund of ₱${entryRefundAmount.toFixed(2)} - Refund Ref: ${refund.referenceNumber}.`
+    //       if (hasExcess && refundAppliedToExcess > 0) {
+    //         reasonMessage += ` ₱${refundAppliedToExcess.toFixed(2)} applied to excess.`
+    //       }
+    //       if (isOverRefund) {
+    //         reasonMessage += ` This creates an over-refund of ₱${overRefundAmount.toFixed(2)}.`
+    //       }
+    //       reasonMessage += ` Reason: ${args.input.remarks || 'No reason provided'}`
+
+    //       // Create timestamps with slight delay to ensure order
+    //       const refundTimestamp = new Date()
+    //       const balanceTimestamp = new Date(refundTimestamp.getTime() + 1000) // Add 1 second later
+
+    //       // First, add the REFUND_PAYMENT transaction
+    //       await Entry.findByIdAndUpdate(
+    //         entry._id,
+    //         {
+    //           $push: {
+    //             transactions: {
+    //               transactionId: refund._id.toString(),
+    //               transactionType: TransactionType.REFUND_PAYMENT,
+    //               pendingAmount: newPendingAmount,
+    //               amountChanged: -entryRefundAmount,
+    //               transactionDate: refundTimestamp,
+    //             },
+    //           },
+    //         }
+    //       )
+
+    //       // if (isOverRefund && overRefundAmount > 0) {
+    //       //   console.log(`Adding BALANCE_PAYMENT transaction for over-refund of ₱${overRefundAmount}`);
+
+    //       //   const balanceAmount = overRefundAmount;
+
+    //       //   await Entry.findByIdAndUpdate(
+    //       //     entry._id,
+    //       //     {
+    //       //       $push: {
+    //       //         transactions: {
+    //       //           transactionId: refund._id.toString(),
+    //       //           transactionType: TransactionType.BALANCE_PAYMENT,
+    //       //           pendingAmount: newPendingAmount,
+    //       //           amountChanged: balanceAmount,
+    //       //           transactionDate: balanceTimestamp,
+    //       //         },
+    //       //       },
+    //       //     }
+    //       //   )
+    //       // } else {
+    //       //   // Get the latest BALANCE_PAYMENT transaction from this entry
+    //       //   const entryWithTransactions = await Entry.findById(entry._id).select('transactions');
+
+    //       //   let latestBalanceTxId = refund._id.toString()
+    //       //   let originalAmountChanged = 0
+
+    //       //   if (entryWithTransactions && entryWithTransactions.transactions) {
+    //       //     const balanceTransactions = entryWithTransactions.transactions
+    //       //       .filter(t => t.transactionType === TransactionType.BALANCE_PAYMENT)
+    //       //       .sort((a, b) => new Date(b.transactionDate).getTime() - new Date(a.transactionDate).getTime());
+
+    //       //     if (balanceTransactions.length > 0) {
+    //       //       const latestTransaction = balanceTransactions[0];
+    //       //       if (latestTransaction) {
+    //       //         latestBalanceTxId = latestTransaction.transactionId;
+    //       //         originalAmountChanged = latestTransaction.amountChanged;
+    //       //         console.log(`Using latest BALANCE_PAYMENT transaction ID: ${latestBalanceTxId} with amountChanged: ${originalAmountChanged}`);
+    //       //       }
+    //       //     }
+    //       //   }
+
+    //       //   const netAmountPaid = totalPaid - entryRefundAmount;
+
+    //       //   let pendAmount = newPendingAmount;
+
+    //       //   let balanceAmounts = netAmountPaid;
+
+    //       //   console.log(`Creating BALANCE_PAYMENT with:`);
+    //       //   console.log(`  - pendingAmount: ${pendAmount} (remaining balance)`);
+    //       //   console.log(`  - amountChanged: ${balanceAmounts} (net amount paid after refund of ₱${entryRefundAmount})`);
+    //       //   console.log(`  - transactionId: ${latestBalanceTxId} (linking to original payment)`);
+
+    //       //   await Entry.findByIdAndUpdate(
+    //       //     entry._id,
+    //       //     {
+    //       //       $push: {
+    //       //         transactions: {
+    //       //           transactionId: latestBalanceTxId,
+    //       //           transactionType: TransactionType.BALANCE_PAYMENT,
+    //       //           pendingAmount: pendAmount,
+    //       //           amountChanged: balanceAmounts,
+    //       //           transactionDate: balanceTimestamp,
+    //       //         },
+    //       //       },
+    //       //     }
+    //       //   )
+    //       // }
+
+    //       if (isOverRefund && overRefundAmount > 0) {
+    //         // ✅ OVER-REFUND CASE - amountChanged should be 0, pendingAmount shows what they owe
+    //         console.log(`Adding BALANCE_PAYMENT transaction for over-refund of ₱${overRefundAmount}`);
+
+    //         // Get the entry's current status first
+    //         const currentEntry = await Entry.findById(entry._id).select('statuses');
+    //         const lastStatus = currentEntry?.statuses?.[currentEntry.statuses.length - 1]?.status;
+    //         const isCancelled = lastStatus === EntryStatus.CANCELLED;
+
+    //         // Get the latest BALANCE_PAYMENT transaction from this entry
+    //         const entryWithTransactions = await Entry.findById(entry._id).select('transactions');
+
+    //         let latestBalanceTxId = refund._id.toString()
+    //         let originalAmountChanged = 0
+
+    //         if (entryWithTransactions && entryWithTransactions.transactions) {
+    //           const balanceTransactions = entryWithTransactions.transactions
+    //             .filter(t => t.transactionType === TransactionType.BALANCE_PAYMENT)
+    //             .sort((a, b) => new Date(b.transactionDate).getTime() - new Date(a.transactionDate).getTime());
+
+    //           if (balanceTransactions.length > 0) {
+    //             const latestTransaction = balanceTransactions[0];
+    //             if (latestTransaction) {
+    //               latestBalanceTxId = latestTransaction.transactionId;
+    //               originalAmountChanged = latestTransaction.amountChanged;
+    //               console.log(`Using latest BALANCE_PAYMENT transaction ID: ${latestBalanceTxId} with amountChanged: ${originalAmountChanged}`);
+    //             }
+    //           }
+    //         }
+
+    //         let pendAmount = newPendingAmount
+    //         let balanceAmounts = 0
+
+    //         const updateObject: any = {
+    //           $push: {
+    //             transactions: {
+    //               transactionId: latestBalanceTxId,
+    //               transactionType: TransactionType.BALANCE_PAYMENT,
+    //               pendingAmount: pendAmount,
+    //               amountChanged: balanceAmounts,
+    //               transactionDate: balanceTimestamp,
+    //             },
+    //           },
+    //         };
+
+    //         if (!isCancelled) {
+    //           if (!updateObject.$push.statuses) {
+    //             updateObject.$push.statuses = [];
+    //           }
+    //           updateObject.$push.statuses.push({
+    //             status: EntryStatus.PAYMENT_PARTIALLY_PAID,
+    //             date: new Date(),
+    //             by: ctx.user?._id,
+    //             reason: `Over-refund of ₱${overRefundAmount.toFixed(2)} created. New balance due: ₱${pendAmount.toFixed(2)}. Refund Ref: ${refund.referenceNumber}`,
+    //           });
+    //           console.log(`Entry is not cancelled, updating status to PAYMENT_PARTIALLY_PAID`);
+    //         } else {
+    //           console.log(`Entry is CANCELLED, keeping status as CANCELLED`);
+    //         }
+
+    //         await Entry.findByIdAndUpdate(
+    //           entry._id,
+    //           updateObject
+    //         )
+    //       }
+
+    //       const fullyUpdatedEntry = await Entry.findById(entry._id)
+    //         .populate([
+    //           {
+    //             path: "event",
+    //             populate: { path: "tournament" },
+    //           },
+    //           {
+    //             path: "player1Entry player2Entry",
+    //           },
+    //         ])
+
+    //       if (fullyUpdatedEntry) {
+    //         // Sort transactions by date to ensure they're in the correct order
+    //         if (fullyUpdatedEntry.transactions) {
+    //           fullyUpdatedEntry.transactions.sort((a, b) =>
+    //             new Date(a.transactionDate).getTime() - new Date(b.transactionDate).getTime()
+    //           );
+    //         }
+    //         console.log(`Entry ${entry.entryNumber} updated successfully with ${isOverRefund ? '2' : '1'} new transaction(s)`);
+    //         updatedEntries.push(fullyUpdatedEntry)
+    //       }
+
+    //       remainingAmount = Number((remainingAmount - entryRefundAmount).toFixed(2))
+    //     }
+
+    //     try {
+    //       const entryNumbers = entries.map(e => e.entryNumber).join(', ')
+    //       await logsModel.create({
+    //         user: ctx.user?._id,
+    //         action: `Processed refund of ₱${args.input.amount.toFixed(2)} for entries: ${entryNumbers}`,
+    //         metadata: {
+    //           refundId: refund._id,
+    //           refundReference: refund.referenceNumber,
+    //           refundAmount: args.input.amount,
+    //           entryNumbers: entries.map(e => e.entryNumber),
+    //           reason: args.input.remarks || 'No reason provided',
+    //           processedBy: {
+    //             userId: ctx.user?._id,
+    //             email: ctx.user?.email,
+    //             name: ctx.user?.name,
+    //           },
+    //         },
+    //       })
+    //       console.log('Refund log created');
+    //     } catch (logError) {
+    //       console.error("Failed to create refund log:", logError)
+    //     }
+
+    //     pubsub.publish(SUB_TRIGGER, {
+    //       refundChanged: {
+    //         type: "CREATE",
+    //         refund: {
+    //           _id: refund._id,
+    //           payerName: refund.payerName,
+    //           referenceNumber: refund.referenceNumber,
+    //           amount: refund.amount,
+    //           method: refund.method,
+    //           refundDate: refund.refundDate,
+    //           entries: entries.map(e => e.entryNumber).join(', '),
+    //         },
+    //       },
+    //     })
+
+    //     // Publish entry changed events
+    //     for (const updatedEntry of updatedEntries) {
+    //       const latestTransaction = updatedEntry.transactions?.[updatedEntry.transactions.length - 1]
+    //       const pendingAmount = latestTransaction?.pendingAmount ?? 0
+    //       const hasOverpayment = pendingAmount < 0
+    //       const hasOverRefund = pendingAmount > 0 // New state!
+    //       const totalExcess = hasOverpayment ? Math.abs(pendingAmount) : 0
+    //       const totalOverRefund = hasOverRefund ? pendingAmount : 0
+    //       const currentStatus = updatedEntry.statuses?.[updatedEntry.statuses.length - 1]?.status
+
+    //       console.log(`Publishing ENTRY_CHANGED for ${updatedEntry.entryNumber}:`, {
+    //         hasOverpayment,
+    //         hasOverRefund,
+    //         pendingAmount,
+    //         totalExcess,
+    //         totalOverRefund,
+    //         currentStatus
+    //       });
+
+    //       pubsub.publish("ENTRY_CHANGED", {
+    //         entryChanged: {
+    //           type: "UPDATE",
+    //           entry: {
+    //             _id: updatedEntry._id,
+    //             dateUpdated: new Date(),
+    //             entryNumber: updatedEntry.entryNumber,
+    //             entryKey: updatedEntry.entryKey,
+    //             playerList: {
+    //               player1Name: `${updatedEntry.player1Entry.firstName} ${updatedEntry.player1Entry.lastName}`,
+    //               player2Name: updatedEntry.player2Entry
+    //                 ? `${updatedEntry.player2Entry.firstName} ${updatedEntry.player2Entry.lastName}`
+    //                 : null,
+    //             },
+    //             eventName: updatedEntry.event.name,
+    //             tournamentName: updatedEntry.event.tournament.name,
+    //             club: updatedEntry.club,
+    //             isInSoftware: updatedEntry.isInSoftware,
+    //             isEarlyBird: updatedEntry.isEarlyBird,
+    //             currentStatus: currentStatus || EntryStatus.PENDING,
+    //             hasOverpayment: hasOverpayment,
+    //             totalExcess: totalExcess,
+    //           },
+    //         },
+    //       })
+    //     }
+
+    //     // Send email
+    //     const tournament = entries[0]?.event?.tournament as ITournament | undefined
+    //     const allEmails = entries.flatMap(entry => [
+    //       entry.player1Entry.email,
+    //       entry.player2Entry?.email
+    //     ]).filter((email): email is string => !!email)
+
+    //     const uniqueEmails = [...new Set(allEmails)]
+
+    //     if (uniqueEmails.length > 0 && tournament) {
+    //       try {
+    //         await transporter.sendMail({
+    //           from: `"${tournament.name}" <${process.env.SMTP_USER}>`,
+    //           to: uniqueEmails.join(", "),
+    //           cc: [process.env.SMTP_USER, "development@c-one.ph"].join(", "),
+    //           subject: `${tournament.name} | Refund Processed`,
+    //           html: await render(
+    //             createElement(RefundEmail, {
+    //               refund,
+    //               entries,
+    //               tournament,
+    //             })
+    //           ),
+    //         })
+    //         console.log('Refund email sent');
+    //       } catch (emailError) {
+    //         console.error("Failed to send refund email:", emailError)
+    //       }
+    //     }
+
+    //     console.log('=== Refund process completed ===\n');
+
+    //     return {
+    //       ok: true,
+    //       message: `Refund of ₱${args.input.amount.toFixed(2)} successfully processed for ${entries.length} entr${entries.length > 1 ? 'ies' : 'y'}.`,
+    //     }
+    //   } catch (error) {
+    //     console.error('=== Refund failed ===');
+    //     console.error('Error:', error);
+
+    //     try {
+    //       await logsModel.create({
+    //         user: ctx.user?._id || null,
+    //         action: `Refund failed for entries: ${args.input.entryList?.join(', ') || 'unknown'}`,
+    //         metadata: {
+    //           error: error instanceof Error ? error.message : String(error),
+    //           refundAmount: args.input.amount,
+    //           entryNumbers: args.input.entryList,
+    //           attemptedBy: ctx.user ? {
+    //             userId: ctx.user._id,
+    //             email: ctx.user.email,
+    //             name: ctx.user.name,
+    //           } : null,
+    //         },
+    //       })
+    //     } catch (logError) {
+    //       console.error("Failed to create error log:", logError)
+    //     }
+
+    //     throw error
+    //   }
+    // }),
+
+    // createRefund: compose(
+    //   validateAuth({
+    //     allowedRoles: [Role.ACCOUNTING, Role.ADMIN],
+    //   }),
+    //   validateInput(CreateRefundSchema)
+    // )(async (_: any, args: { input: IRefundInput }, ctx: IContext) => {
+    //   try {
+    //     const entries = await Entry.find({
+    //       entryNumber: { $in: args.input.entryList }
+    //     }).populate([
+    //       {
+    //         path: "event",
+    //         populate: { path: "tournament" },
+    //       },
+    //       {
+    //         path: "player1Entry player2Entry",
+    //       },
+    //     ])
+
+    //     if (!entries.length) {
+    //       throw new GraphQLError("No entries found", {
+    //         extensions: { code: "NOT_FOUND" },
+    //       })
+    //     }
+
+    //     console.log('=== Processing refund for entries ===');
+    //     console.log('Entry numbers:', args.input.entryList);
+    //     console.log('Found entries:', entries.map(e => ({
+    //       entryNumber: e.entryNumber,
+    //       id: e._id
+    //     })));
+
+    //     interface EntryData {
+    //       entry: typeof entries[0];
+    //       currentPendingAmount: number;
+    //       totalPaid: number;
+    //       refundableAmount: number;
+    //       eventPrice: number;
+    //       hasExcess: boolean;
+    //       excessAmount: number;
+    //       paidAmount: number;
+    //     }
+
+    //     let totalRefundableAmount = 0
+    //     const entriesData: EntryData[] = []
+
+    //     for (const entry of entries) {
+    //       console.log(`\n--- Processing entry: ${entry.entryNumber} ---`);
+
+    //       console.log('All transactions for this entry:');
+    //       if (entry.transactions && entry.transactions.length > 0) {
+    //         entry.transactions.forEach((t, idx) => {
+    //           console.log(`  Transaction ${idx}:`, {
+    //             transactionId: t.transactionId,
+    //             transactionType: t.transactionType,
+    //             amountChanged: t.amountChanged,
+    //             pendingAmount: t.pendingAmount,
+    //             transactionDate: t.transactionDate
+    //           });
+    //         });
+    //       }
+
+    //       const lastTransaction = entry.transactions?.[entry.transactions.length - 1]
+    //       const currentPendingAmount = lastTransaction?.pendingAmount || 0
+
+    //       // Calculate total paid from all BALANCE_PAYMENT transactions (positive amounts only)
+    //       const totalPaid = entry.transactions
+    //         ?.filter(t => t.transactionType === TransactionType.BALANCE_PAYMENT && t.amountChanged > 0)
+    //         .reduce((sum, t) => sum + (t.amountChanged || 0), 0) || 0
+
+    //       // Calculate refundable amount (total paid - what's left pending)
+    //       const refundableAmount = totalPaid - currentPendingAmount
+
+    //       // Check if there's excess (negative pending amount - overpayment)
+    //       const hasExcess = currentPendingAmount < 0
+    //       const excessAmount = hasExcess ? Math.abs(currentPendingAmount) : 0
+
+    //       // Calculate event price for status determination
+    //       const eventPrice = entry.event.type === "DOUBLES"
+    //         ? (entry.isEarlyBird
+    //           ? (entry.event.earlyBirdPricePerPlayer || 0) * 2
+    //           : (entry.event.pricePerPlayer || 0) * 2)
+    //         : (entry.isEarlyBird
+    //           ? (entry.event.earlyBirdPricePerPlayer || 0)
+    //           : (entry.event.pricePerPlayer || 0))
+
+    //       console.log('Entry summary:', {
+    //         currentPendingAmount,
+    //         totalPaid,
+    //         refundableAmount,
+    //         hasExcess,
+    //         excessAmount,
+    //         eventPrice
+    //       });
+
+    //       if (refundableAmount > 0) {
+    //         totalRefundableAmount += refundableAmount
+    //         entriesData.push({
+    //           entry,
+    //           currentPendingAmount,
+    //           totalPaid,
+    //           refundableAmount,
+    //           eventPrice,
+    //           hasExcess,
+    //           excessAmount,
+    //           paidAmount: totalPaid - excessAmount,
+    //         })
+    //       }
+    //     }
+
+    //     if (entriesData.length === 0) {
+    //       throw new GraphQLError("No refundable amount available for selected entries", {
+    //         extensions: { code: "INVALID_OPERATION" },
+    //       })
+    //     }
+
+    //     console.log('\n=== Creating refund record ===');
+    //     const refund = await Refund.create({
+    //       ...args.input,
+    //       entryList: entries.map(e => e._id),
+    //       uploadedBy: ctx.user?._id,
+    //     })
+    //     console.log('Refund created:', {
+    //       id: refund._id,
+    //       referenceNumber: refund.referenceNumber,
+    //       amount: refund.amount
+    //     });
+
+    //     let remainingAmount = args.input.amount
+    //     const updatedEntries: typeof entries = []
+
+    //     for (let i = 0; i < entriesData.length; i++) {
+    //       const { entry, currentPendingAmount, refundableAmount, totalPaid, eventPrice, hasExcess, excessAmount }: any = entriesData[i]
+
+    //       let entryRefundAmount = 0
+
+    //       if (i === entriesData.length - 1) {
+    //         entryRefundAmount = Number(remainingAmount.toFixed(2))
+    //       } else {
+    //         entryRefundAmount = Number(Math.min(
+    //           (refundableAmount / totalRefundableAmount) * args.input.amount,
+    //           refundableAmount,
+    //           remainingAmount
+    //         ).toFixed(2))
+    //       }
+
+    //       if (entryRefundAmount <= 0) continue
+
+    //       console.log(`entryRefundAmount: ${entryRefundAmount}`);
+
+    //       // Get the entry's current status first
+    //       const currentEntry = await Entry.findById(entry._id).select('statuses');
+    //       const lastStatus = currentEntry?.statuses?.[currentEntry.statuses.length - 1]?.status;
+    //       const isCancelled = lastStatus === EntryStatus.CANCELLED;
+
+    //       // Calculate new pending amount after refund based on status
+    //       let newPendingAmount: number
+    //       let refundAppliedToExcess = 0
+    //       let excessAfterRefund = 0
+    //       let overRefundAmount = 0
+
+    //       if (isCancelled) {
+    //         // 🟢 CANCELLED STATUS - Ignore excess, refund from principal only
+    //         console.log(`Entry is CANCELLED - excess: ₱${excessAmount} (untouched), principal: ₱${totalPaid}`);
+
+    //         // Refund comes entirely from principal
+    //         const refundFromPrincipal = entryRefundAmount;
+
+    //         // Calculate remaining principal
+    //         const remainingPrincipal = totalPaid - refundFromPrincipal;
+
+    //         // Excess remains unchanged
+    //         // For cancelled entries, pendingAmount should still show the excess (negative)
+    //         // But we also need to track how much principal is left to refund
+    //         // Let's keep pendingAmount as the excess (negative)
+    //         newPendingAmount = -excessAmount; // Keep excess untouched (-200)
+
+    //         // Update the BALANCE_PAYMENT transaction - keep excess untouched
+    //         await Entry.updateOne(
+    //           {
+    //             _id: entry._id,
+    //             "transactions.transactionType": TransactionType.BALANCE_PAYMENT
+    //           },
+    //           {
+    //             $set: {
+    //               "transactions.$.pendingAmount": -excessAmount // Keep excess as negative
+    //             }
+    //           }
+    //         );
+
+    //         console.log(`Refunded from principal: ₱${refundFromPrincipal}`);
+    //         console.log(`Remaining principal to refund: ₱${remainingPrincipal}`);
+    //         console.log(`Excess remains: ₱${excessAmount} (untouched)`);
+
+    //         overRefundAmount = 0;
+
+    //       } else if (hasExcess) {
+    //         // 🟢 NORMAL STATUS WITH EXCESS - First apply to excess, then to balance
+    //         refundAppliedToExcess = Math.min(entryRefundAmount, excessAmount)
+
+    //         const refundAfterExcess = entryRefundAmount - refundAppliedToExcess
+
+    //         newPendingAmount = Number((currentPendingAmount + refundAppliedToExcess + refundAfterExcess).toFixed(2))
+    //         overRefundAmount = refundAfterExcess
+
+    //         excessAfterRefund = Math.max(0, excessAmount - refundAppliedToExcess)
+
+    //         console.log(`Has excess: refundAppliedToExcess=${refundAppliedToExcess}, refundAfterExcess=${refundAfterExcess}`);
+
+    //       } else {
+    //         // 🟢 NORMAL STATUS NO EXCESS - All refund goes to over-refund
+    //         newPendingAmount = Number((currentPendingAmount + entryRefundAmount).toFixed(2))
+    //         overRefundAmount = entryRefundAmount
+    //         console.log(`No excess, creating over-refund: ${newPendingAmount}`);
+    //       }
+
+    //       const isOverRefund = newPendingAmount > 0;
+
+    //       console.log(`Debug - newPendingAmount: ${newPendingAmount}, isOverRefund: ${isOverRefund}, overRefundAmount: ${overRefundAmount}`);
+
+    //       let reasonMessage = `Refund of ₱${entryRefundAmount.toFixed(2)} - Refund Ref: ${refund.referenceNumber}.`
+    //       if (hasExcess && refundAppliedToExcess > 0) {
+    //         reasonMessage += ` ₱${refundAppliedToExcess.toFixed(2)} applied to excess.`
+    //       }
+    //       if (isOverRefund) {
+    //         reasonMessage += ` This creates an over-refund of ₱${overRefundAmount.toFixed(2)}.`
+    //       }
+    //       reasonMessage += ` Reason: ${args.input.remarks || 'No reason provided'}`
+
+    //       // Create timestamps with slight delay to ensure order
+    //       const refundTimestamp = new Date()
+    //       const balanceTimestamp = new Date(refundTimestamp.getTime() + 1000) // Add 1 second later
+
+    //       // First, add the REFUND_PAYMENT transaction
+    //       await Entry.findByIdAndUpdate(
+    //         entry._id,
+    //         {
+    //           $push: {
+    //             transactions: {
+    //               transactionId: refund._id.toString(),
+    //               transactionType: TransactionType.REFUND_PAYMENT,
+    //               pendingAmount: newPendingAmount,
+    //               amountChanged: -entryRefundAmount,
+    //               transactionDate: refundTimestamp,
+    //             },
+    //           },
+    //         }
+    //       )
+
+    //       // Handle BALANCE_PAYMENT for over-refund cases (only for non-cancelled entries)
+    //       if (isOverRefund && overRefundAmount > 0 && !isCancelled) {
+    //         console.log(`Adding BALANCE_PAYMENT transaction for over-refund of ₱${overRefundAmount}`);
+
+    //         // Get the latest BALANCE_PAYMENT transaction from this entry
+    //         const entryWithTransactions = await Entry.findById(entry._id).select('transactions');
+
+    //         let latestBalanceTxId = refund._id.toString()
+    //         let originalAmountChanged = 0
+
+    //         if (entryWithTransactions && entryWithTransactions.transactions) {
+    //           const balanceTransactions = entryWithTransactions.transactions
+    //             .filter(t => t.transactionType === TransactionType.BALANCE_PAYMENT)
+    //             .sort((a, b) => new Date(b.transactionDate).getTime() - new Date(a.transactionDate).getTime());
+
+    //           if (balanceTransactions.length > 0) {
+    //             const latestTransaction = balanceTransactions[0];
+    //             if (latestTransaction) {
+    //               latestBalanceTxId = latestTransaction.transactionId;
+    //               originalAmountChanged = latestTransaction.amountChanged;
+    //               console.log(`Using latest BALANCE_PAYMENT transaction ID: ${latestBalanceTxId} with amountChanged: ${originalAmountChanged}`);
+    //             }
+    //           }
+    //         }
+
+    //         let pendAmount = newPendingAmount
+    //         let balanceAmounts = 0
+
+    //         const updateObject: any = {
+    //           $push: {
+    //             transactions: {
+    //               transactionId: latestBalanceTxId,
+    //               transactionType: TransactionType.BALANCE_PAYMENT,
+    //               pendingAmount: pendAmount,
+    //               amountChanged: balanceAmounts,
+    //               transactionDate: balanceTimestamp,
+    //             },
+    //           },
+    //         };
+
+    //         // Add status update for non-cancelled entries with over-refund
+    //         if (!isCancelled) {
+    //           if (!updateObject.$push.statuses) {
+    //             updateObject.$push.statuses = [];
+    //           }
+    //           updateObject.$push.statuses.push({
+    //             status: EntryStatus.PAYMENT_PARTIALLY_PAID,
+    //             date: new Date(),
+    //             by: ctx.user?._id,
+    //             reason: `Over-refund of ₱${overRefundAmount.toFixed(2)} created. New balance due: ₱${pendAmount.toFixed(2)}. Refund Ref: ${refund.referenceNumber}`,
+    //           });
+    //           console.log(`Entry is not cancelled, updating status to PAYMENT_PARTIALLY_PAID`);
+    //         }
+
+    //         await Entry.findByIdAndUpdate(
+    //           entry._id,
+    //           updateObject
+    //         )
+    //       }
+
+    //       // Fetch the fully updated entry with all new transactions, sorted by date
+    //       const fullyUpdatedEntry = await Entry.findById(entry._id)
+    //         .populate([
+    //           {
+    //             path: "event",
+    //             populate: { path: "tournament" },
+    //           },
+    //           {
+    //             path: "player1Entry player2Entry",
+    //           },
+    //         ])
+
+    //       if (fullyUpdatedEntry) {
+    //         // Sort transactions by date to ensure they're in the correct order
+    //         if (fullyUpdatedEntry.transactions) {
+    //           fullyUpdatedEntry.transactions.sort((a, b) =>
+    //             new Date(a.transactionDate).getTime() - new Date(b.transactionDate).getTime()
+    //           );
+    //         }
+    //         console.log(`Entry ${entry.entryNumber} updated successfully with ${(isOverRefund && !isCancelled) ? '2' : '1'} new transaction(s)`);
+    //         updatedEntries.push(fullyUpdatedEntry)
+    //       }
+
+    //       remainingAmount = Number((remainingAmount - entryRefundAmount).toFixed(2))
+    //     }
+
+    //     try {
+    //       const entryNumbers = entries.map(e => e.entryNumber).join(', ')
+    //       await logsModel.create({
+    //         user: ctx.user?._id,
+    //         action: `Processed refund of ₱${args.input.amount.toFixed(2)} for entries: ${entryNumbers}`,
+    //         metadata: {
+    //           refundId: refund._id,
+    //           refundReference: refund.referenceNumber,
+    //           refundAmount: args.input.amount,
+    //           entryNumbers: entries.map(e => e.entryNumber),
+    //           reason: args.input.remarks || 'No reason provided',
+    //           processedBy: {
+    //             userId: ctx.user?._id,
+    //             email: ctx.user?.email,
+    //             name: ctx.user?.name,
+    //           },
+    //         },
+    //       })
+    //       console.log('Refund log created');
+    //     } catch (logError) {
+    //       console.error("Failed to create refund log:", logError)
+    //     }
+
+    //     pubsub.publish(SUB_TRIGGER, {
+    //       refundChanged: {
+    //         type: "CREATE",
+    //         refund: {
+    //           _id: refund._id,
+    //           payerName: refund.payerName,
+    //           referenceNumber: refund.referenceNumber,
+    //           amount: refund.amount,
+    //           method: refund.method,
+    //           refundDate: refund.refundDate,
+    //           entries: entries.map(e => e.entryNumber).join(', '),
+    //         },
+    //       },
+    //     })
+
+    //     // Publish entry changed events with ALL financial fields
+    //     for (const updatedEntry of updatedEntries) {
+    //       const latestTransaction = updatedEntry.transactions?.[updatedEntry.transactions.length - 1]
+    //       const pendingAmount = latestTransaction?.pendingAmount ?? 0
+    //       const hasOverpayment = pendingAmount < 0
+    //       const hasOverRefund = pendingAmount > 0
+    //       const totalExcess = hasOverpayment ? Math.abs(pendingAmount) : 0
+    //       const totalOverRefund = hasOverRefund ? pendingAmount : 0
+    //       const currentStatus = updatedEntry.statuses?.[updatedEntry.statuses.length - 1]?.status
+
+    //       // ============= ADD THESE CALCULATIONS =============
+    //       // Calculate total paid from all BALANCE_PAYMENT transactions
+    //       const totalPaid = updatedEntry.transactions
+    //         ?.filter(t => t.transactionType === TransactionType.BALANCE_PAYMENT && t.amountChanged > 0)
+    //         .reduce((sum, t) => sum + (t.amountChanged || 0), 0) || 0
+
+    //       // Calculate total refund amount from REFUND_PAYMENT transactions
+    //       const totalRefundAmount = updatedEntry.transactions
+    //         ?.filter(t => t.transactionType === TransactionType.REFUND_PAYMENT)
+    //         .reduce((sum, t) => sum + Math.abs(t.amountChanged), 0) || 0
+
+    //       // Check if there are any refunds
+    //       const hasRefunds = totalRefundAmount > 0
+
+    //       // Calculate the latest payment amount (optional, but good to have)
+    //       const latestPaymentAmount = updatedEntry.transactions
+    //         ?.filter(t => t.transactionType === TransactionType.BALANCE_PAYMENT && t.amountChanged > 0)
+    //         .sort((a, b) => new Date(b.transactionDate).getTime() - new Date(a.transactionDate).getTime())[0]?.amountChanged || 0
+    //       // ==================================================
+
+    //       console.log(`Publishing ENTRY_CHANGED for ${updatedEntry.entryNumber}:`, {
+    //         hasOverpayment,
+    //         hasOverRefund,
+    //         pendingAmount,
+    //         totalExcess,
+    //         totalOverRefund,
+    //         currentStatus,
+    //         totalPaid,
+    //         totalRefundAmount,
+    //         hasRefunds
+    //       });
+
+    //       pubsub.publish("ENTRY_CHANGED", {
+    //         entryChanged: {
+    //           type: "REFUND",
+    //           entry: {
+    //             _id: updatedEntry._id,
+    //             dateUpdated: new Date(),
+    //             entryNumber: updatedEntry.entryNumber,
+    //             entryKey: updatedEntry.entryKey,
+    //             playerList: {
+    //               player1Name: `${updatedEntry.player1Entry.firstName} ${updatedEntry.player1Entry.lastName}`,
+    //               player2Name: updatedEntry.player2Entry
+    //                 ? `${updatedEntry.player2Entry.firstName} ${updatedEntry.player2Entry.lastName}`
+    //                 : null,
+    //             },
+    //             eventName: updatedEntry.event.name,
+    //             tournamentName: updatedEntry.event.tournament.name,
+    //             club: updatedEntry.club,
+    //             isInSoftware: updatedEntry.isInSoftware,
+    //             isEarlyBird: updatedEntry.isEarlyBird,
+    //             currentStatus: currentStatus || EntryStatus.PENDING,
+    //             hasOverpayment: hasOverpayment,
+    //             totalExcess: totalExcess,
+    //             pendingAmount: pendingAmount,
+    //             totalPaid: totalPaid,
+    //             totalRefundAmount: totalRefundAmount,
+    //             hasRefunds: hasRefunds,
+    //             latestPaymentAmount: latestPaymentAmount,
+    //           },
+    //         },
+    //       })
+    //     }
+
+    //     // ============= MOVE EMAIL SENDING TO ASYNC BACKGROUND TASK =============
+    //     // Don't await - let it run in the background
+    //     Promise.resolve().then(async () => {
+    //       try {
+    //         const tournament = entries[0]?.event?.tournament as ITournament | undefined
+    //         if (!tournament) {
+    //           console.error("Tournament not found for refund email notification");
+    //           return;
+    //         }
+
+    //         const allEmails = entries.flatMap(entry => [
+    //           entry.player1Entry.email,
+    //           entry.player2Entry?.email
+    //         ]).filter((email): email is string => !!email)
+
+    //         const uniqueEmails = [...new Set(allEmails)]
+
+    //         if (uniqueEmails.length === 0) {
+    //           console.error("No valid email addresses found for refund notification");
+    //           return;
+    //         }
+
+    //         await transporter.sendMail({
+    //           from: `"${tournament.name}" <${process.env.SMTP_USER}>`,
+    //           to: uniqueEmails.join(", "),
+    //           cc: [process.env.SMTP_USER, "development@c-one.ph"].join(", "),
+    //           subject: `${tournament.name} | Refund Processed`,
+    //           html: await render(
+    //             createElement(RefundEmail, {
+    //               refund,
+    //               entries,
+    //               tournament,
+    //             })
+    //           ),
+    //         });
+
+    //         console.log(`✓ Refund email sent for ${refund.referenceNumber}`);
+    //       } catch (emailError) {
+    //         console.error("Failed to send refund email:", emailError);
+
+    //         try {
+    //           await logsModel.create({
+    //             user: ctx.user?._id || null,
+    //             action: `Failed to send email for refund ${refund.referenceNumber}`,
+    //             metadata: {
+    //               refundId: refund._id,
+    //               refundReference: refund.referenceNumber,
+    //               error: emailError instanceof Error ? emailError.message : String(emailError),
+    //               entries: entries.map(e => e.entryNumber).join(', '),
+    //             }
+    //           });
+    //         } catch (logError) {
+    //           console.error("Failed to log email error:", logError);
+    //         }
+    //       }
+    //     }).catch(error => {
+    //       console.error("Unhandled error in refund email sending promise:", error);
+    //     });
+
+    //     console.log('=== Refund process completed ===\n');
+
+    //     return {
+    //       ok: true,
+    //       message: `Refund of ₱${args.input.amount.toFixed(2)} successfully processed for ${entries.length} entr${entries.length > 1 ? 'ies' : 'y'}.`,
+    //     }
+    //   } catch (error) {
+    //     console.error('=== Refund failed ===');
+    //     console.error('Error:', error);
+
+    //     try {
+    //       await logsModel.create({
+    //         user: ctx.user?._id || null,
+    //         action: `Refund failed for entries: ${args.input.entryList?.join(', ') || 'unknown'}`,
+    //         metadata: {
+    //           error: error instanceof Error ? error.message : String(error),
+    //           refundAmount: args.input.amount,
+    //           entryNumbers: args.input.entryList,
+    //           attemptedBy: ctx.user ? {
+    //             userId: ctx.user._id,
+    //             email: ctx.user.email,
+    //             name: ctx.user.name,
+    //           } : null,
+    //         },
+    //       })
+    //     } catch (logError) {
+    //       console.error("Failed to create error log:", logError)
+    //     }
+
+    //     throw error
+    //   }
+    // }),
+
+
+    // March 2 Karaan
+    // createRefund: compose(
+    //   validateAuth({
+    //     allowedRoles: [Role.ACCOUNTING, Role.ADMIN],
+    //   }),
+    //   validateInput(CreateRefundSchema)
+    // )(async (_: any, args: { input: IRefundInput }, ctx: IContext) => {
+    //   try {
+    //     const entries = await Entry.find({
+    //       entryNumber: { $in: args.input.entryList }
+    //     }).populate([
+    //       {
+    //         path: "event",
+    //         populate: { path: "tournament" },
+    //       },
+    //       {
+    //         path: "player1Entry player2Entry",
+    //       },
+    //     ])
+
+    //     if (!entries.length) {
+    //       throw new GraphQLError("No entries found", {
+    //         extensions: { code: "NOT_FOUND" },
+    //       })
+    //     }
+
+    //     console.log('=== Processing refund for entries ===');
+    //     console.log('Entry numbers:', args.input.entryList);
+    //     console.log('Found entries:', entries.map(e => ({
+    //       entryNumber: e.entryNumber,
+    //       id: e._id
+    //     })));
+
+    //     interface EntryData {
+    //       entry: typeof entries[0];
+    //       currentPendingAmount: number;
+    //       totalPaid: number;
+    //       refundableAmount: number;
+    //       eventPrice: number;
+    //       hasExcess: boolean;
+    //       excessAmount: number;
+    //       paidAmount: number;
+    //     }
+
+    //     let totalRefundableAmount = 0
+    //     const entriesData: EntryData[] = []
+
+    //     for (const entry of entries) {
+    //       console.log(`\n--- Processing entry: ${entry.entryNumber} ---`);
+
+    //       console.log('All transactions for this entry:');
+    //       if (entry.transactions && entry.transactions.length > 0) {
+    //         entry.transactions.forEach((t, idx) => {
+    //           console.log(`  Transaction ${idx}:`, {
+    //             transactionId: t.transactionId,
+    //             transactionType: t.transactionType,
+    //             amountChanged: t.amountChanged,
+    //             pendingAmount: t.pendingAmount,
+    //             transactionDate: t.transactionDate
+    //           });
+    //         });
+    //       }
+
+    //       const lastTransaction = entry.transactions?.[entry.transactions.length - 1]
+    //       const currentPendingAmount = lastTransaction?.pendingAmount || 0
+
+    //       // Calculate total paid from all BALANCE_PAYMENT transactions (positive amounts only)
+    //       const totalPaid = entry.transactions
+    //         ?.filter(t => t.transactionType === TransactionType.BALANCE_PAYMENT && t.amountChanged > 0)
+    //         .reduce((sum, t) => sum + (t.amountChanged || 0), 0) || 0
+
+    //       // Calculate refundable amount (total paid - what's left pending)
+    //       const refundableAmount = totalPaid - currentPendingAmount
+
+    //       // Check if there's excess (negative pending amount - overpayment)
+    //       const hasExcess = currentPendingAmount < 0
+    //       const excessAmount = hasExcess ? Math.abs(currentPendingAmount) : 0
+
+    //       // Calculate event price for status determination
+    //       const eventPrice = entry.event.type === "DOUBLES"
+    //         ? (entry.isEarlyBird
+    //           ? (entry.event.earlyBirdPricePerPlayer || 0) * 2
+    //           : (entry.event.pricePerPlayer || 0) * 2)
+    //         : (entry.isEarlyBird
+    //           ? (entry.event.earlyBirdPricePerPlayer || 0)
+    //           : (entry.event.pricePerPlayer || 0))
+
+    //       console.log('Entry summary:', {
+    //         currentPendingAmount,
+    //         totalPaid,
+    //         refundableAmount,
+    //         hasExcess,
+    //         excessAmount,
+    //         eventPrice
+    //       });
+
+    //       if (refundableAmount > 0) {
+    //         totalRefundableAmount += refundableAmount
+    //         entriesData.push({
+    //           entry,
+    //           currentPendingAmount,
+    //           totalPaid,
+    //           refundableAmount,
+    //           eventPrice,
+    //           hasExcess,
+    //           excessAmount,
+    //           paidAmount: totalPaid - excessAmount,
+    //         })
+    //       }
+    //     }
+
+    //     if (entriesData.length === 0) {
+    //       throw new GraphQLError("No refundable amount available for selected entries", {
+    //         extensions: { code: "INVALID_OPERATION" },
+    //       })
+    //     }
+
+    //     console.log('\n=== Creating refund record ===');
+    //     const refund = await Refund.create({
+    //       ...args.input,
+    //       entryList: entries.map(e => e._id),
+    //       uploadedBy: ctx.user?._id,
+    //     })
+    //     console.log('Refund created:', {
+    //       id: refund._id,
+    //       referenceNumber: refund.referenceNumber,
+    //       amount: refund.amount
+    //     });
+
+    //     let remainingAmount = args.input.amount
+    //     const updatedEntries: typeof entries = []
+
+    //     for (let i = 0; i < entriesData.length; i++) {
+    //       const { entry, currentPendingAmount, refundableAmount, totalPaid, eventPrice, hasExcess, excessAmount }: any = entriesData[i]
+
+    //       let entryRefundAmount = 0
+
+    //       if (i === entriesData.length - 1) {
+    //         entryRefundAmount = Number(remainingAmount.toFixed(2))
+    //       } else {
+    //         entryRefundAmount = Number(Math.min(
+    //           (refundableAmount / totalRefundableAmount) * args.input.amount,
+    //           refundableAmount,
+    //           remainingAmount
+    //         ).toFixed(2))
+    //       }
+
+    //       if (entryRefundAmount <= 0) continue
+
+    //       console.log(`entryRefundAmount: ${entryRefundAmount}`);
+
+    //       // Get the entry's current status
+    //       const currentEntry = await Entry.findById(entry._id).select('statuses');
+    //       const lastStatus = currentEntry?.statuses?.[currentEntry.statuses.length - 1]?.status;
+    //       const isCancelled = lastStatus === EntryStatus.CANCELLED;
+
+    //       // ============= CALCULATE NET PAID AFTER REFUND =============
+    //       const netPaidAfterRefund = totalPaid - entryRefundAmount
+
+    //       // Check if entry remains fully paid after refund
+    //       const remainsFullyPaid = netPaidAfterRefund >= eventPrice
+
+    //       console.log(`Entry ${entry.entryNumber} payment status after refund:`, {
+    //         totalPaidBeforeRefund: totalPaid,
+    //         refundAmount: entryRefundAmount,
+    //         netPaidAfterRefund,
+    //         eventPrice,
+    //         remainsFullyPaid,
+    //         currentStatus: lastStatus
+    //       })
+    //       // ===========================================================
+
+    //       // Calculate new pending amount after refund based on status
+    //       let newPendingAmount: number
+    //       let refundAppliedToExcess = 0
+    //       let excessAfterRefund = 0
+    //       let overRefundAmount = 0
+
+    //       if (isCancelled) {
+    //         // 🟢 CANCELLED STATUS - Ignore excess, refund from principal only
+    //         console.log(`Entry is CANCELLED - excess: ₱${excessAmount} (untouched), principal: ₱${totalPaid}`);
+
+    //         // Refund comes entirely from principal
+    //         const refundFromPrincipal = entryRefundAmount;
+
+    //         // Calculate remaining principal
+    //         const remainingPrincipal = totalPaid - refundFromPrincipal;
+
+    //         // Excess remains unchanged
+    //         newPendingAmount = -excessAmount;
+
+    //         // Update the BALANCE_PAYMENT transaction - keep excess untouched
+    //         await Entry.updateOne(
+    //           {
+    //             _id: entry._id,
+    //             "transactions.transactionType": TransactionType.BALANCE_PAYMENT
+    //           },
+    //           {
+    //             $set: {
+    //               "transactions.$.pendingAmount": -excessAmount
+    //             }
+    //           }
+    //         );
+
+    //         console.log(`Refunded from principal: ₱${refundFromPrincipal}`);
+    //         console.log(`Remaining principal to refund: ₱${remainingPrincipal}`);
+    //         console.log(`Excess remains: ₱${excessAmount} (untouched)`);
+
+    //         overRefundAmount = 0;
+
+    //       } else if (hasExcess) {
+    //         // 🟢 NORMAL STATUS WITH EXCESS - First apply to excess, then to balance
+    //         refundAppliedToExcess = Math.min(entryRefundAmount, excessAmount)
+
+    //         const refundAfterExcess = entryRefundAmount - refundAppliedToExcess
+
+    //         newPendingAmount = Number((currentPendingAmount + refundAppliedToExcess + refundAfterExcess).toFixed(2))
+    //         overRefundAmount = refundAfterExcess
+
+    //         excessAfterRefund = Math.max(0, excessAmount - refundAppliedToExcess)
+
+    //         console.log(`Has excess: refundAppliedToExcess=${refundAppliedToExcess}, refundAfterExcess=${refundAfterExcess}`);
+
+    //       } else {
+    //         // 🟢 NORMAL STATUS NO EXCESS - All refund goes to over-refund
+    //         newPendingAmount = Number((currentPendingAmount + entryRefundAmount).toFixed(2))
+    //         overRefundAmount = entryRefundAmount
+    //         console.log(`No excess, creating over-refund: ${newPendingAmount}`);
+    //       }
+
+    //       const isOverRefund = newPendingAmount > 0;
+
+    //       // ============= DETERMINE THE NEW ENTRY STATUS =============
+    //       let newEntryStatus: EntryStatus
+
+    //       if (isCancelled) {
+    //         newEntryStatus = EntryStatus.CANCELLED
+    //       } else if (remainsFullyPaid) {
+    //         // Entry was VERIFIED and still fully paid after refund
+    //         newEntryStatus = EntryStatus.VERIFIED
+    //       } else if (netPaidAfterRefund === 0) {
+    //         newEntryStatus = EntryStatus.PAYMENT_PENDING
+    //       } else if (netPaidAfterRefund < eventPrice && netPaidAfterRefund > 0) {
+    //         newEntryStatus = EntryStatus.PAYMENT_PARTIALLY_PAID
+    //       } else {
+    //         newEntryStatus = EntryStatus.PAYMENT_PAID
+    //       }
+
+    //       console.log(`Entry ${entry.entryNumber} new status: ${newEntryStatus}`);
+    //       // ==========================================================
+
+    //       console.log(`Debug - newPendingAmount: ${newPendingAmount}, isOverRefund: ${isOverRefund}, overRefundAmount: ${overRefundAmount}`);
+
+    //       let reasonMessage = `Refund of ₱${entryRefundAmount.toFixed(2)} - Refund Ref: ${refund.referenceNumber}.`
+    //       if (hasExcess && refundAppliedToExcess > 0) {
+    //         reasonMessage += ` ₱${refundAppliedToExcess.toFixed(2)} applied to excess.`
+    //       }
+    //       if (isOverRefund) {
+    //         reasonMessage += ` This creates an over-refund of ₱${overRefundAmount.toFixed(2)}.`
+    //       }
+    //       reasonMessage += ` Reason: ${args.input.remarks || 'No reason provided'}`
+
+    //       // Create timestamps with slight delay to ensure order
+    //       const refundTimestamp = new Date()
+    //       const balanceTimestamp = new Date(refundTimestamp.getTime() + 1000)
+
+    //       // First, add the REFUND_PAYMENT transaction
+    //       await Entry.findByIdAndUpdate(
+    //         entry._id,
+    //         {
+    //           $push: {
+    //             transactions: {
+    //               transactionId: refund._id.toString(),
+    //               transactionType: TransactionType.REFUND_PAYMENT,
+    //               pendingAmount: newPendingAmount,
+    //               amountChanged: -entryRefundAmount,
+    //               transactionDate: refundTimestamp,
+    //             },
+    //           },
+    //         }
+    //       )
+
+    //       // Add a status update for the refund
+    //       await Entry.findByIdAndUpdate(
+    //         entry._id,
+    //         {
+    //           $push: {
+    //             statuses: {
+    //               status: newEntryStatus,
+    //               date: refundTimestamp,
+    //               by: ctx.user?._id,
+    //               reason: `Refund of ₱${entryRefundAmount.toFixed(2)} processed. ${remainsFullyPaid ? 'Entry remains fully paid.' : ''} Refund Ref: ${refund.referenceNumber}`,
+    //             }
+    //           }
+    //         }
+    //       )
+
+    //       // Handle BALANCE_PAYMENT for over-refund cases (only for non-cancelled entries)
+    //       if (isOverRefund && overRefundAmount > 0 && !isCancelled) {
+    //         console.log(`Adding BALANCE_PAYMENT transaction for over-refund of ₱${overRefundAmount}`);
+
+    //         // Get the latest BALANCE_PAYMENT transaction from this entry
+    //         const entryWithTransactions = await Entry.findById(entry._id).select('transactions');
+
+    //         let latestBalanceTxId = refund._id.toString()
+    //         let originalAmountChanged = 0
+
+    //         if (entryWithTransactions && entryWithTransactions.transactions) {
+    //           const balanceTransactions = entryWithTransactions.transactions
+    //             .filter(t => t.transactionType === TransactionType.BALANCE_PAYMENT)
+    //             .sort((a, b) => new Date(b.transactionDate).getTime() - new Date(a.transactionDate).getTime());
+
+    //           if (balanceTransactions.length > 0) {
+    //             const latestTransaction = balanceTransactions[0];
+    //             if (latestTransaction) {
+    //               latestBalanceTxId = latestTransaction.transactionId;
+    //               originalAmountChanged = latestTransaction.amountChanged;
+    //               console.log(`Using latest BALANCE_PAYMENT transaction ID: ${latestBalanceTxId} with amountChanged: ${originalAmountChanged}`);
+    //             }
+    //           }
+    //         }
+
+    //         let pendAmount = newPendingAmount
+    //         let balanceAmounts = 0
+
+    //         const updateObject: any = {
+    //           $push: {
+    //             transactions: {
+    //               transactionId: latestBalanceTxId,
+    //               transactionType: TransactionType.BALANCE_PAYMENT,
+    //               pendingAmount: pendAmount,
+    //               amountChanged: balanceAmounts,
+    //               transactionDate: balanceTimestamp,
+    //             },
+    //           },
+    //         };
+
+    //         // Add status update for non-cancelled entries with over-refund
+    //         if (!isCancelled) {
+    //           if (!updateObject.$push.statuses) {
+    //             updateObject.$push.statuses = [];
+    //           }
+    //           updateObject.$push.statuses.push({
+    //             status: newEntryStatus,
+    //             date: balanceTimestamp,
+    //             by: ctx.user?._id,
+    //             reason: `Refund of ₱${entryRefundAmount.toFixed(2)} processed. ${remainsFullyPaid ? 'Entry remains fully paid.' : `New balance due: ₱${Math.max(0, eventPrice - netPaidAfterRefund).toFixed(2)}`} Refund Ref: ${refund.referenceNumber}`,
+    //           });
+    //           console.log(`Entry is not cancelled, updating status to ${newEntryStatus}`);
+    //         }
+
+    //         await Entry.findByIdAndUpdate(
+    //           entry._id,
+    //           updateObject
+    //         )
+    //       }
+
+    //       // Fetch the fully updated entry with all new transactions, sorted by date
+    //       const fullyUpdatedEntry = await Entry.findById(entry._id)
+    //         .populate([
+    //           {
+    //             path: "event",
+    //             populate: { path: "tournament" },
+    //           },
+    //           {
+    //             path: "player1Entry player2Entry",
+    //           },
+    //         ])
+
+    //       if (fullyUpdatedEntry) {
+    //         // Sort transactions by date to ensure they're in the correct order
+    //         if (fullyUpdatedEntry.transactions) {
+    //           fullyUpdatedEntry.transactions.sort((a, b) =>
+    //             new Date(a.transactionDate).getTime() - new Date(b.transactionDate).getTime()
+    //           );
+    //         }
+    //         console.log(`Entry ${entry.entryNumber} updated successfully with ${(isOverRefund && !isCancelled) ? '2' : '1'} new transaction(s)`);
+    //         updatedEntries.push(fullyUpdatedEntry)
+    //       }
+
+    //       remainingAmount = Number((remainingAmount - entryRefundAmount).toFixed(2))
+    //     }
+
+    //     try {
+    //       const entryNumbers = entries.map(e => e.entryNumber).join(', ')
+    //       await logsModel.create({
+    //         user: ctx.user?._id,
+    //         action: `Processed refund of ₱${args.input.amount.toFixed(2)} for entries: ${entryNumbers}`,
+    //         metadata: {
+    //           refundId: refund._id,
+    //           refundReference: refund.referenceNumber,
+    //           refundAmount: args.input.amount,
+    //           entryNumbers: entries.map(e => e.entryNumber),
+    //           reason: args.input.remarks || 'No reason provided',
+    //           processedBy: {
+    //             userId: ctx.user?._id,
+    //             email: ctx.user?.email,
+    //             name: ctx.user?.name,
+    //           },
+    //         },
+    //       })
+    //       console.log('Refund log created');
+    //     } catch (logError) {
+    //       console.error("Failed to create refund log:", logError)
+    //     }
+
+    //     pubsub.publish(SUB_TRIGGER, {
+    //       refundChanged: {
+    //         type: "CREATE",
+    //         refund: {
+    //           _id: refund._id,
+    //           payerName: refund.payerName,
+    //           referenceNumber: refund.referenceNumber,
+    //           amount: refund.amount,
+    //           method: refund.method,
+    //           refundDate: refund.refundDate,
+    //           entries: entries.map(e => e.entryNumber).join(', '),
+    //         },
+    //       },
+    //     })
+
+    //     // Publish entry changed events with ALL financial fields
+    //     for (const updatedEntry of updatedEntries) {
+    //       const latestTransaction = updatedEntry.transactions?.[updatedEntry.transactions.length - 1]
+    //       const pendingAmount = latestTransaction?.pendingAmount ?? 0
+    //       const hasOverpayment = pendingAmount < 0
+    //       const hasOverRefund = pendingAmount > 0
+    //       const totalExcess = hasOverpayment ? Math.abs(pendingAmount) : 0
+    //       const totalOverRefund = hasOverRefund ? pendingAmount : 0
+    //       const currentStatus = updatedEntry.statuses?.[updatedEntry.statuses.length - 1]?.status
+
+    //       // Calculate total paid from all BALANCE_PAYMENT transactions
+    //       const totalPaid = updatedEntry.transactions
+    //         ?.filter(t => t.transactionType === TransactionType.BALANCE_PAYMENT && t.amountChanged > 0)
+    //         .reduce((sum, t) => sum + (t.amountChanged || 0), 0) || 0
+
+    //       // Calculate total refund amount from REFUND_PAYMENT transactions
+    //       const totalRefundAmount = updatedEntry.transactions
+    //         ?.filter(t => t.transactionType === TransactionType.REFUND_PAYMENT)
+    //         .reduce((sum, t) => sum + Math.abs(t.amountChanged), 0) || 0
+
+    //       // Check if there are any refunds
+    //       const hasRefunds = totalRefundAmount > 0
+
+    //       // Calculate the latest payment amount
+    //       const latestPaymentAmount = updatedEntry.transactions
+    //         ?.filter(t => t.transactionType === TransactionType.BALANCE_PAYMENT && t.amountChanged > 0)
+    //         .sort((a, b) => new Date(b.transactionDate).getTime() - new Date(a.transactionDate).getTime())[0]?.amountChanged || 0
+
+    //       console.log(`Publishing ENTRY_CHANGED for ${updatedEntry.entryNumber}:`, {
+    //         hasOverpayment,
+    //         hasOverRefund,
+    //         pendingAmount,
+    //         totalExcess,
+    //         totalOverRefund,
+    //         currentStatus,
+    //         totalPaid,
+    //         totalRefundAmount,
+    //         hasRefunds
+    //       });
+
+    //       pubsub.publish("ENTRY_CHANGED", {
+    //         entryChanged: {
+    //           type: "REFUND",
+    //           entry: {
+    //             _id: updatedEntry._id,
+    //             dateUpdated: new Date(),
+    //             entryNumber: updatedEntry.entryNumber,
+    //             entryKey: updatedEntry.entryKey,
+    //             playerList: {
+    //               player1Name: `${updatedEntry.player1Entry.firstName} ${updatedEntry.player1Entry.lastName}`,
+    //               player2Name: updatedEntry.player2Entry
+    //                 ? `${updatedEntry.player2Entry.firstName} ${updatedEntry.player2Entry.lastName}`
+    //                 : null,
+    //             },
+    //             eventName: updatedEntry.event.name,
+    //             tournamentName: updatedEntry.event.tournament.name,
+    //             club: updatedEntry.club,
+    //             isInSoftware: updatedEntry.isInSoftware,
+    //             isEarlyBird: updatedEntry.isEarlyBird,
+    //             currentStatus: currentStatus || EntryStatus.PENDING,
+    //             hasOverpayment: hasOverpayment,
+    //             totalExcess: totalExcess,
+    //             pendingAmount: pendingAmount,
+    //             totalPaid: totalPaid,
+    //             totalRefundAmount: totalRefundAmount,
+    //             hasRefunds: hasRefunds,
+    //             latestPaymentAmount: latestPaymentAmount,
+    //           },
+    //         },
+    //       })
+    //     }
+
+    //     // Send email asynchronously
+    //     Promise.resolve().then(async () => {
+    //       try {
+    //         const tournament = entries[0]?.event?.tournament as ITournament | undefined
+    //         if (!tournament) {
+    //           console.error("Tournament not found for refund email notification");
+    //           return;
+    //         }
+
+    //         const allEmails = entries.flatMap(entry => [
+    //           entry.player1Entry.email,
+    //           entry.player2Entry?.email
+    //         ]).filter((email): email is string => !!email)
+
+    //         const uniqueEmails = [...new Set(allEmails)]
+
+    //         if (uniqueEmails.length === 0) {
+    //           console.error("No valid email addresses found for refund notification");
+    //           return;
+    //         }
+
+    //         await transporter.sendMail({
+    //           from: `"${tournament.name}" <${process.env.SMTP_USER}>`,
+    //           to: uniqueEmails.join(", "),
+    //           cc: [process.env.SMTP_USER, "development@c-one.ph"].join(", "),
+    //           subject: `${tournament.name} | Refund Processed`,
+    //           html: await render(
+    //             createElement(RefundEmail, {
+    //               refund,
+    //               entries,
+    //               tournament,
+    //             })
+    //           ),
+    //         });
+
+    //         console.log(`✓ Refund email sent for ${refund.referenceNumber}`);
+    //       } catch (emailError) {
+    //         console.error("Failed to send refund email:", emailError);
+
+    //         try {
+    //           await logsModel.create({
+    //             user: ctx.user?._id || null,
+    //             action: `Failed to send email for refund ${refund.referenceNumber}`,
+    //             metadata: {
+    //               refundId: refund._id,
+    //               refundReference: refund.referenceNumber,
+    //               error: emailError instanceof Error ? emailError.message : String(emailError),
+    //               entries: entries.map(e => e.entryNumber).join(', '),
+    //             }
+    //           });
+    //         } catch (logError) {
+    //           console.error("Failed to log email error:", logError);
+    //         }
+    //       }
+    //     }).catch(error => {
+    //       console.error("Unhandled error in refund email sending promise:", error);
+    //     });
+
+    //     console.log('=== Refund process completed ===\n');
+
+    //     return {
+    //       ok: true,
+    //       message: `Refund of ₱${args.input.amount.toFixed(2)} successfully processed for ${entries.length} entr${entries.length > 1 ? 'ies' : 'y'}.`,
+    //     }
+    //   } catch (error) {
+    //     console.error('=== Refund failed ===');
+    //     console.error('Error:', error);
+
+    //     try {
+    //       await logsModel.create({
+    //         user: ctx.user?._id || null,
+    //         action: `Refund failed for entries: ${args.input.entryList?.join(', ') || 'unknown'}`,
+    //         metadata: {
+    //           error: error instanceof Error ? error.message : String(error),
+    //           refundAmount: args.input.amount,
+    //           entryNumbers: args.input.entryList,
+    //           attemptedBy: ctx.user ? {
+    //             userId: ctx.user._id,
+    //             email: ctx.user.email,
+    //             name: ctx.user.name,
+    //           } : null,
+    //         },
+    //       })
+    //     } catch (logError) {
+    //       console.error("Failed to create error log:", logError)
+    //     }
+
+    //     throw error
+    //   }
+    // }),
+
+    // March 2 Bago
     createRefund: compose(
-      validateAuth({
-        allowedRoles: [Role.ACCOUNTING, Role.ADMIN],
-      }),
+      // validateAuth({
+      //   allowedRoles: [Role.ACCOUNTING, Role.ADMIN],
+      // }),
       validateInput(CreateRefundSchema)
     )(async (_: any, args: { input: IRefundInput }, ctx: IContext) => {
       try {
-        // Find ALL entries to refund - use $in operator to get all entries in the array
         const entries = await Entry.find({
           entryNumber: { $in: args.input.entryList }
         }).populate([
@@ -511,29 +2332,64 @@ const refundResolvers = {
           })
         }
 
-        // Define interface for entry data
+        console.log('=== Processing refund for entries ===');
+        console.log('Entry numbers:', args.input.entryList);
+        console.log('Found entries:', entries.map(e => ({
+          entryNumber: e.entryNumber,
+          id: e._id
+        })));
+
         interface EntryData {
           entry: typeof entries[0];
           currentPendingAmount: number;
           totalPaid: number;
           refundableAmount: number;
           eventPrice: number;
+          hasExcess: boolean;
+          excessAmount: number;
+          paidAmount: number;
+          verifiedPayments: Array<{
+            paymentId: string;
+            amount: number;
+            date: Date;
+          }>;
         }
 
-        // Calculate total refundable amount across all entries
         let totalRefundableAmount = 0
         const entriesData: EntryData[] = []
 
         for (const entry of entries) {
+          console.log(`\n--- Processing entry: ${entry.entryNumber} ---`);
+
+          console.log('All transactions for this entry:');
+          if (entry.transactions && entry.transactions.length > 0) {
+            entry.transactions.forEach((t, idx) => {
+              console.log(`  Transaction ${idx}:`, {
+                transactionId: t.transactionId,
+                transactionType: t.transactionType,
+                amountChanged: t.amountChanged,
+                pendingAmount: t.pendingAmount,
+                transactionDate: t.transactionDate
+              });
+            });
+          }
+
           const lastTransaction = entry.transactions?.[entry.transactions.length - 1]
           const currentPendingAmount = lastTransaction?.pendingAmount || 0
+
+          // Calculate total paid from all BALANCE_PAYMENT transactions (positive amounts only)
           const totalPaid = entry.transactions
-            ?.filter(t => t.transactionType === TransactionType.BALANCE_PAYMENT)
+            ?.filter(t => t.transactionType === TransactionType.BALANCE_PAYMENT && t.amountChanged > 0)
             .reduce((sum, t) => sum + (t.amountChanged || 0), 0) || 0
 
+          // Calculate refundable amount (total paid - what's left pending)
           const refundableAmount = totalPaid - currentPendingAmount
 
-          // Calculate event price for status determination
+          // Check if there's excess (negative pending amount - overpayment)
+          const hasExcess = currentPendingAmount < 0
+          const excessAmount = hasExcess ? Math.abs(currentPendingAmount) : 0
+
+          // Calculate event price
           const eventPrice = entry.event.type === "DOUBLES"
             ? (entry.isEarlyBird
               ? (entry.event.earlyBirdPricePerPlayer || 0) * 2
@@ -541,6 +2397,34 @@ const refundResolvers = {
             : (entry.isEarlyBird
               ? (entry.event.earlyBirdPricePerPlayer || 0)
               : (entry.event.pricePerPlayer || 0))
+
+          // ============= GET VERIFIED PAYMENTS FOR THIS ENTRY =============
+          // Find all verified payments for this entry
+          const allPayments = await paymentModel.find({
+            "entryList.entry": entry._id
+          });
+
+          const verifiedPayments = allPayments
+            .filter(p => {
+              const latestStatus = p.statuses[p.statuses.length - 1]?.status;
+              return latestStatus === PaymentStatus.VERIFIED;
+            })
+            .map(p => ({
+              paymentId: p._id.toString(),
+              amount: p.amount,
+              date: p.paymentDate
+            }))
+            .sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime()); // newest first
+
+          console.log('Entry summary:', {
+            currentPendingAmount,
+            totalPaid,
+            refundableAmount,
+            hasExcess,
+            excessAmount,
+            eventPrice,
+            verifiedPaymentsCount: verifiedPayments.length
+          });
 
           if (refundableAmount > 0) {
             totalRefundableAmount += refundableAmount
@@ -550,6 +2434,10 @@ const refundResolvers = {
               totalPaid,
               refundableAmount,
               eventPrice,
+              hasExcess,
+              excessAmount,
+              paidAmount: totalPaid - excessAmount,
+              verifiedPayments
             })
           }
         }
@@ -560,17 +2448,23 @@ const refundResolvers = {
           })
         }
 
+        console.log('\n=== Creating refund record ===');
         const refund = await Refund.create({
           ...args.input,
           entryList: entries.map(e => e._id),
           uploadedBy: ctx.user?._id,
         })
+        console.log('Refund created:', {
+          id: refund._id,
+          referenceNumber: refund.referenceNumber,
+          amount: refund.amount
+        });
 
         let remainingAmount = args.input.amount
         const updatedEntries: typeof entries = []
 
         for (let i = 0; i < entriesData.length; i++) {
-          const { entry, currentPendingAmount, refundableAmount, eventPrice }: any = entriesData[i]
+          const { entry, currentPendingAmount, refundableAmount, totalPaid, eventPrice, hasExcess, excessAmount, verifiedPayments }: any = entriesData[i]
 
           let entryRefundAmount = 0
 
@@ -586,86 +2480,255 @@ const refundResolvers = {
 
           if (entryRefundAmount <= 0) continue
 
-          const newPendingAmount = Number((currentPendingAmount + entryRefundAmount).toFixed(2))
+          console.log(`entryRefundAmount: ${entryRefundAmount}`);
 
-          const refundTransaction = {
-            transactionId: refund._id.toString(),
-            transactionType: TransactionType.REFUND_PAYMENT,
-            pendingAmount: newPendingAmount,
-            amountChanged: -entryRefundAmount,
-            transactionDate: new Date(),
+          // Get the entry's current status
+          const currentEntry = await Entry.findById(entry._id).select('statuses');
+          const lastStatus = currentEntry?.statuses?.[currentEntry.statuses.length - 1]?.status;
+          const isCancelled = lastStatus === EntryStatus.CANCELLED;
+
+          // ============= FIXED: Determine which verified payments to deduct refund from =============
+          // We need to deduct the refund from the most recent verified payments first (LIFO)
+          let remainingRefund = entryRefundAmount;
+          const refundAllocation: Array<{ paymentId: string; amount: number }> = [];
+
+          for (const vp of verifiedPayments) {
+            if (remainingRefund <= 0) break;
+
+            const amountFromThisPayment = Math.min(remainingRefund, vp.amount);
+            refundAllocation.push({
+              paymentId: vp.paymentId,
+              amount: amountFromThisPayment
+            });
+
+            remainingRefund -= amountFromThisPayment;
           }
 
-          // Determine new status
-          // let newStatus: EntryStatus
-          // if (newPendingAmount >= eventPrice) {
-          //   newStatus = EntryStatus.PAYMENT_PENDING
-          // } else if (newPendingAmount > 0) {
-          //   newStatus = EntryStatus.PAYMENT_PARTIALLY_PAID
-          // } else {
-          //   newStatus = EntryStatus.PAYMENT_PAID
-          // }
+          console.log('Refund allocation:', refundAllocation);
+          // ==========================================================================================
 
-          // Update entry
-          // const updatedEntry = await Entry.findByIdAndUpdate(
-          //   entry._id,
-          //   {
-          //     $push: {
-          //       transactions: refundTransaction,
-          //       statuses: {
-          //         status: newStatus,
-          //         date: new Date(),
-          //         by: ctx.user?._id,
-          //         reason: `Refund of ₱${entryRefundAmount.toFixed(2)} - Refund Ref: ${refund.referenceNumber}. Reason: ${args.input.remarks || 'No reason provided'}`,
-          //       },
-          //     },
-          //   },
-          //   { new: true }
-          // ).populate([
-          //   {
-          //     path: "event",
-          //     populate: { path: "tournament" },
-          //   },
-          //   {
-          //     path: "player1Entry player2Entry",
-          //   },
-          // ])
+          // Calculate net paid after refund
+          const netPaidAfterRefund = totalPaid - entryRefundAmount
 
-          let newStatus: EntryStatus = EntryStatus.CANCELLED
+          // Check if entry remains fully paid after refund
+          const remainsFullyPaid = netPaidAfterRefund >= eventPrice
 
-          // Update entry
-          const updatedEntry = await Entry.findByIdAndUpdate(
+          console.log(`Entry ${entry.entryNumber} payment status after refund:`, {
+            totalPaidBeforeRefund: totalPaid,
+            refundAmount: entryRefundAmount,
+            netPaidAfterRefund,
+            eventPrice,
+            remainsFullyPaid,
+            currentStatus: lastStatus
+          })
+
+          // Calculate new pending amount after refund based on status
+          let newPendingAmount: number
+          let refundAppliedToExcess = 0
+          let excessAfterRefund = 0
+          let overRefundAmount = 0
+
+          if (isCancelled) {
+            // CANCELLED STATUS - Ignore excess, refund from principal only
+            console.log(`Entry is CANCELLED - excess: ₱${excessAmount} (untouched), principal: ₱${totalPaid}`);
+
+            // Refund comes entirely from principal
+            const refundFromPrincipal = entryRefundAmount;
+
+            // Calculate remaining principal
+            const remainingPrincipal = totalPaid - refundFromPrincipal;
+
+            // Excess remains unchanged
+            newPendingAmount = -excessAmount;
+
+            // Update the BALANCE_PAYMENT transaction - keep excess untouched
+            await Entry.updateOne(
+              {
+                _id: entry._id,
+                "transactions.transactionType": TransactionType.BALANCE_PAYMENT
+              },
+              {
+                $set: {
+                  "transactions.$.pendingAmount": -excessAmount
+                }
+              }
+            );
+
+            console.log(`Refunded from principal: ₱${refundFromPrincipal}`);
+            console.log(`Remaining principal to refund: ₱${remainingPrincipal}`);
+            console.log(`Excess remains: ₱${excessAmount} (untouched)`);
+
+            overRefundAmount = 0;
+
+          } else if (hasExcess) {
+            // NORMAL STATUS WITH EXCESS - First apply to excess, then to balance
+            refundAppliedToExcess = Math.min(entryRefundAmount, excessAmount)
+
+            const refundAfterExcess = entryRefundAmount - refundAppliedToExcess
+
+            newPendingAmount = Number((currentPendingAmount + refundAppliedToExcess + refundAfterExcess).toFixed(2))
+            overRefundAmount = refundAfterExcess
+
+            excessAfterRefund = Math.max(0, excessAmount - refundAppliedToExcess)
+
+            console.log(`Has excess: refundAppliedToExcess=${refundAppliedToExcess}, refundAfterExcess=${refundAfterExcess}`);
+
+          } else {
+            // NORMAL STATUS NO EXCESS - All refund goes to over-refund
+            newPendingAmount = Number((currentPendingAmount + entryRefundAmount).toFixed(2))
+            overRefundAmount = entryRefundAmount
+            console.log(`No excess, creating over-refund: ${newPendingAmount}`);
+          }
+
+          const isOverRefund = newPendingAmount > 0;
+
+          // ============= DETERMINE THE NEW ENTRY STATUS =============
+          let newEntryStatus: EntryStatus
+
+          if (isCancelled) {
+            newEntryStatus = EntryStatus.CANCELLED
+          } else if (remainsFullyPaid) {
+            // Entry was VERIFIED and still fully paid after refund
+            newEntryStatus = EntryStatus.VERIFIED
+          } else if (netPaidAfterRefund === 0) {
+            newEntryStatus = EntryStatus.PAYMENT_PENDING
+          } else if (netPaidAfterRefund < eventPrice && netPaidAfterRefund > 0) {
+            newEntryStatus = EntryStatus.PAYMENT_PARTIALLY_PAID
+          } else {
+            newEntryStatus = EntryStatus.PAYMENT_PAID
+          }
+
+          console.log(`Entry ${entry.entryNumber} new status: ${newEntryStatus}`);
+          // ==========================================================
+
+          console.log(`Debug - newPendingAmount: ${newPendingAmount}, isOverRefund: ${isOverRefund}, overRefundAmount: ${overRefundAmount}`);
+
+          // Create timestamps
+          const refundTimestamp = new Date()
+          const balanceTimestamp = new Date(refundTimestamp.getTime() + 1000)
+
+          // ============= FIXED: Add REFUND_PAYMENT transactions for each affected verified payment =============
+          // Add a separate REFUND_PAYMENT transaction for each verified payment we're refunding from
+          for (const allocation of refundAllocation) {
+            await Entry.findByIdAndUpdate(
+              entry._id,
+              {
+                $push: {
+                  transactions: {
+                    transactionId: allocation.paymentId, // Use the actual payment ID being refunded from
+                    transactionType: TransactionType.REFUND_PAYMENT,
+                    pendingAmount: newPendingAmount,
+                    amountChanged: -allocation.amount, // Negative for refund
+                    transactionDate: refundTimestamp,
+                  },
+                },
+              }
+            );
+            console.log(`  Added REFUND_PAYMENT of ₱${allocation.amount} from payment ${allocation.paymentId}`);
+          }
+          // ====================================================================================================
+
+          // Add a status update for the refund
+          await Entry.findByIdAndUpdate(
             entry._id,
             {
               $push: {
-                transactions: refundTransaction,
                 statuses: {
-                  status: newStatus,
-                  date: new Date(),
+                  status: newEntryStatus,
+                  date: refundTimestamp,
                   by: ctx.user?._id,
-                  reason: `Refund of ₱${entryRefundAmount.toFixed(2)} - Refund Ref: ${refund.referenceNumber}. Entry returned to CANCELLED status.`,
+                  reason: `Refund of ₱${entryRefundAmount.toFixed(2)} processed from ${refundAllocation.length} verified payment(s). ${remainsFullyPaid ? 'Entry remains fully paid.' : ''} Refund Ref: ${refund.referenceNumber}`,
+                }
+              }
+            }
+          )
+
+          // Handle BALANCE_PAYMENT for over-refund cases (only for non-cancelled entries)
+          if (isOverRefund && overRefundAmount > 0 && !isCancelled) {
+            console.log(`Adding BALANCE_PAYMENT transaction for over-refund of ₱${overRefundAmount}`);
+
+            // Get the latest BALANCE_PAYMENT transaction from this entry
+            const entryWithTransactions = await Entry.findById(entry._id).select('transactions');
+
+            let latestBalanceTxId = refund._id.toString()
+            let originalAmountChanged = 0
+
+            if (entryWithTransactions && entryWithTransactions.transactions) {
+              const balanceTransactions = entryWithTransactions.transactions
+                .filter(t => t.transactionType === TransactionType.BALANCE_PAYMENT)
+                .sort((a, b) => new Date(b.transactionDate).getTime() - new Date(a.transactionDate).getTime());
+
+              if (balanceTransactions.length > 0) {
+                const latestTransaction = balanceTransactions[0];
+                if (latestTransaction) {
+                  latestBalanceTxId = latestTransaction.transactionId;
+                  originalAmountChanged = latestTransaction.amountChanged;
+                  console.log(`Using latest BALANCE_PAYMENT transaction ID: ${latestBalanceTxId} with amountChanged: ${originalAmountChanged}`);
+                }
+              }
+            }
+
+            let pendAmount = newPendingAmount
+            let balanceAmounts = 0
+
+            const updateObject: any = {
+              $push: {
+                transactions: {
+                  transactionId: latestBalanceTxId,
+                  transactionType: TransactionType.BALANCE_PAYMENT,
+                  pendingAmount: pendAmount,
+                  amountChanged: balanceAmounts,
+                  transactionDate: balanceTimestamp,
                 },
               },
-            },
-            { new: true }
-          ).populate([
-            {
-              path: "event",
-              populate: { path: "tournament" },
-            },
-            {
-              path: "player1Entry player2Entry",
-            },
-          ])
+            };
 
-          if (updatedEntry) {
-            updatedEntries.push(updatedEntry)
+            // Add status update for non-cancelled entries with over-refund
+            if (!isCancelled) {
+              if (!updateObject.$push.statuses) {
+                updateObject.$push.statuses = [];
+              }
+              updateObject.$push.statuses.push({
+                status: newEntryStatus,
+                date: balanceTimestamp,
+                by: ctx.user?._id,
+                reason: `Refund of ₱${entryRefundAmount.toFixed(2)} processed. ${remainsFullyPaid ? 'Entry remains fully paid.' : `New balance due: ₱${Math.max(0, eventPrice - netPaidAfterRefund).toFixed(2)}`} Refund Ref: ${refund.referenceNumber}`,
+              });
+              console.log(`Entry is not cancelled, updating status to ${newEntryStatus}`);
+            }
+
+            await Entry.findByIdAndUpdate(
+              entry._id,
+              updateObject
+            )
+          }
+
+          // Fetch the fully updated entry
+          const fullyUpdatedEntry = await Entry.findById(entry._id)
+            .populate([
+              {
+                path: "event",
+                populate: { path: "tournament" },
+              },
+              {
+                path: "player1Entry player2Entry",
+              },
+            ])
+
+          if (fullyUpdatedEntry) {
+            // Sort transactions by date
+            if (fullyUpdatedEntry.transactions) {
+              fullyUpdatedEntry.transactions.sort((a, b) =>
+                new Date(a.transactionDate).getTime() - new Date(b.transactionDate).getTime()
+              );
+            }
+            console.log(`Entry ${entry.entryNumber} updated successfully with ${refundAllocation.length} REFUND_PAYMENT transaction(s)`);
+            updatedEntries.push(fullyUpdatedEntry)
           }
 
           remainingAmount = Number((remainingAmount - entryRefundAmount).toFixed(2))
         }
 
-        // Create log entry for the bulk refund
         try {
           const entryNumbers = entries.map(e => e.entryNumber).join(', ')
           await logsModel.create({
@@ -684,11 +2747,11 @@ const refundResolvers = {
               },
             },
           })
+          console.log('Refund log created');
         } catch (logError) {
           console.error("Failed to create refund log:", logError)
         }
 
-        // Publish refund changed event
         pubsub.publish(SUB_TRIGGER, {
           refundChanged: {
             type: "CREATE",
@@ -704,13 +2767,49 @@ const refundResolvers = {
           },
         })
 
-        // Publish entry changed events for each updated entry
+        // Publish entry changed events with ALL financial fields
         for (const updatedEntry of updatedEntries) {
+          const latestTransaction = updatedEntry.transactions?.[updatedEntry.transactions.length - 1]
+          const pendingAmount = latestTransaction?.pendingAmount ?? 0
+          const hasOverpayment = pendingAmount < 0
+          const hasOverRefund = pendingAmount > 0
+          const totalExcess = hasOverpayment ? Math.abs(pendingAmount) : 0
+          const totalOverRefund = hasOverRefund ? pendingAmount : 0
           const currentStatus = updatedEntry.statuses?.[updatedEntry.statuses.length - 1]?.status
+
+          // Calculate total paid from all BALANCE_PAYMENT transactions
+          const totalPaid = updatedEntry.transactions
+            ?.filter(t => t.transactionType === TransactionType.BALANCE_PAYMENT && t.amountChanged > 0)
+            .reduce((sum, t) => sum + (t.amountChanged || 0), 0) || 0
+
+          // Calculate total refund amount from REFUND_PAYMENT transactions
+          const totalRefundAmount = updatedEntry.transactions
+            ?.filter(t => t.transactionType === TransactionType.REFUND_PAYMENT)
+            .reduce((sum, t) => sum + Math.abs(t.amountChanged), 0) || 0
+
+          // Check if there are any refunds
+          const hasRefunds = totalRefundAmount > 0
+
+          // Calculate the latest payment amount
+          const latestPaymentAmount = updatedEntry.transactions
+            ?.filter(t => t.transactionType === TransactionType.BALANCE_PAYMENT && t.amountChanged > 0)
+            .sort((a, b) => new Date(b.transactionDate).getTime() - new Date(a.transactionDate).getTime())[0]?.amountChanged || 0
+
+          console.log(`Publishing ENTRY_CHANGED for ${updatedEntry.entryNumber}:`, {
+            hasOverpayment,
+            hasOverRefund,
+            pendingAmount,
+            totalExcess,
+            totalOverRefund,
+            currentStatus,
+            totalPaid,
+            totalRefundAmount,
+            hasRefunds
+          });
 
           pubsub.publish("ENTRY_CHANGED", {
             entryChanged: {
-              type: "UPDATE",
+              type: "REFUND",
               entry: {
                 _id: updatedEntry._id,
                 dateUpdated: new Date(),
@@ -728,22 +2827,39 @@ const refundResolvers = {
                 isInSoftware: updatedEntry.isInSoftware,
                 isEarlyBird: updatedEntry.isEarlyBird,
                 currentStatus: currentStatus || EntryStatus.PENDING,
+                hasOverpayment: hasOverpayment,
+                totalExcess: totalExcess,
+                pendingAmount: pendingAmount,
+                totalPaid: totalPaid,
+                totalRefundAmount: totalRefundAmount,
+                hasRefunds: hasRefunds,
+                latestPaymentAmount: latestPaymentAmount,
               },
             },
           })
         }
 
-        // Send email to all players
-        const tournament = entries[0]?.event?.tournament as ITournament | undefined
-        const allEmails = entries.flatMap(entry => [
-          entry.player1Entry.email,
-          entry.player2Entry?.email
-        ]).filter((email): email is string => !!email)
-
-        const uniqueEmails = [...new Set(allEmails)]
-
-        if (uniqueEmails.length > 0 && tournament) {
+        // Send email asynchronously
+        Promise.resolve().then(async () => {
           try {
+            const tournament = entries[0]?.event?.tournament as ITournament | undefined
+            if (!tournament) {
+              console.error("Tournament not found for refund email notification");
+              return;
+            }
+
+            const allEmails = entries.flatMap(entry => [
+              entry.player1Entry.email,
+              entry.player2Entry?.email
+            ]).filter((email): email is string => !!email)
+
+            const uniqueEmails = [...new Set(allEmails)]
+
+            if (uniqueEmails.length === 0) {
+              console.error("No valid email addresses found for refund notification");
+              return;
+            }
+
             await transporter.sendMail({
               from: `"${tournament.name}" <${process.env.SMTP_USER}>`,
               to: uniqueEmails.join(", "),
@@ -756,17 +2872,41 @@ const refundResolvers = {
                   tournament,
                 })
               ),
-            })
+            });
+
+            console.log(`✓ Refund email sent for ${refund.referenceNumber}`);
           } catch (emailError) {
-            console.error("Failed to send refund email:", emailError)
+            console.error("Failed to send refund email:", emailError);
+
+            try {
+              await logsModel.create({
+                user: ctx.user?._id || null,
+                action: `Failed to send email for refund ${refund.referenceNumber}`,
+                metadata: {
+                  refundId: refund._id,
+                  refundReference: refund.referenceNumber,
+                  error: emailError instanceof Error ? emailError.message : String(emailError),
+                  entries: entries.map(e => e.entryNumber).join(', '),
+                }
+              });
+            } catch (logError) {
+              console.error("Failed to log email error:", logError);
+            }
           }
-        }
+        }).catch(error => {
+          console.error("Unhandled error in refund email sending promise:", error);
+        });
+
+        console.log('=== Refund process completed ===\n');
 
         return {
           ok: true,
           message: `Refund of ₱${args.input.amount.toFixed(2)} successfully processed for ${entries.length} entr${entries.length > 1 ? 'ies' : 'y'}.`,
         }
       } catch (error) {
+        console.error('=== Refund failed ===');
+        console.error('Error:', error);
+
         try {
           await logsModel.create({
             user: ctx.user?._id || null,

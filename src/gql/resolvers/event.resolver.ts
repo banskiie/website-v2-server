@@ -208,12 +208,14 @@ export default {
         throw error
       }
     }),
+    // UPDATED: Include price fields in the response
     eventOptionsByTournament: compose(validateAuth())(
       async (_: any, args: { tournamentId: string }) => {
         try {
           const events = await Event.find({
             tournament: args.tournamentId,
-          }).select("_id name type gender")
+          }).select("_id name type gender pricePerPlayer earlyBirdPricePerPlayer")
+
           if (!events)
             throw new GraphQLError("Events not found", {
               extensions: { code: "NOT_FOUND" },
@@ -224,6 +226,8 @@ export default {
             value: e._id,
             type: e.type,
             gender: e.gender,
+            pricePerPlayer: e.pricePerPlayer,
+            earlyBirdPricePerPlayer: e.earlyBirdPricePerPlayer,
           }))
         } catch (error) {
           throw error

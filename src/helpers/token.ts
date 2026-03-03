@@ -52,7 +52,7 @@ export const checkAccessToken = async (
     })
   }
   try {
-    console.log("Checking Access Token Validity...")
+    // console.log("Checking Access Token Validity...")
     const user = await User.findById(
       (jwt.decode(accessToken) as JwtPayload)?.sub,
     )
@@ -67,7 +67,7 @@ export const checkAccessToken = async (
         index == 0,
     )
 
-    console.log(device)
+    // console.log(device)
 
     if (!device || !device.refreshToken) {
       throw new GraphQLError("Device not recognized", {

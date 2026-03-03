@@ -1,4 +1,4 @@
-import { addDays, endOfDay, startOfDay } from "date-fns"
+import { addDays, endOfDay, format, startOfDay } from "date-fns"
 import { GraphQLError } from "graphql"
 import { Types, type PipelineStage } from "mongoose"
 import { pubsub } from "../../conf/pubsub.js"
@@ -110,6 +110,627 @@ const entryResolvers = {
         throw error
       }
     }),
+    // entries: compose(
+    //   validateAuth({
+    //     allowedRoles: [Role.ADMIN, Role.ORGANIZER, Role.SUPPORT],
+    //   }),
+    // )(
+    //   async (
+    //     _: any,
+    //     { first, after, search, filter, sort }: IDataTableInput,
+    //   ) => {
+    //     try {
+    //       const matchStage: Record<string, any> = {}
+
+    //       // Handle global search
+    //       if (search)
+    //         matchStage.$or = [
+    //           { entryNumber: { $regex: search, $options: "i" } },
+    //           { entryKey: { $regex: search, $options: "i" } },
+    //           { referenceNumber: { $regex: search, $options: "i" } },
+    //           { eventName: { $regex: search, $options: "i" } },
+    //           { tournamentName: { $regex: search, $options: "i" } },
+    //           { club: { $regex: search, $options: "i" } },
+    //           {
+    //             "playerList.player1Name": { $regex: search, $options: "i" },
+    //           },
+    //           {
+    //             "playerList.player2Name": { $regex: search, $options: "i" },
+    //           },
+    //         ]
+
+    //       // Handle filters
+    //       if (filter && filter.length)
+    //         matchStage.$and = filter.map(({ key, value, type }) => {
+    //           switch (type) {
+    //             case "TEXT":
+    //               switch (key) {
+    //                 case "players":
+    //                   return {
+    //                     $or: [
+    //                       {
+    //                         "playerList.player1Name": {
+    //                           $regex: value,
+    //                           $options: "i",
+    //                         },
+    //                       },
+    //                       {
+    //                         "playerList.player2Name": {
+    //                           $regex: value,
+    //                           $options: "i",
+    //                         },
+    //                       },
+    //                       {
+    //                         club: {
+    //                           $regex: value,
+    //                           $options: "i",
+    //                         },
+    //                       },
+    //                     ],
+    //                   }
+    //                 case "entryDetails":
+    //                   return {
+    //                     $or: [
+    //                       {
+    //                         entryKey: {
+    //                           $regex: value,
+    //                           $options: "i",
+    //                         },
+    //                       },
+    //                       {
+    //                         entryNumber: {
+    //                           $regex: value,
+    //                           $options: "i",
+    //                         },
+    //                       },
+    //                       {
+    //                         referenceNumber: {
+    //                           $regex: value,
+    //                           $options: "i",
+    //                         },
+    //                       },
+    //                     ],
+    //                   }
+    //                 case "event":
+    //                   return {
+    //                     $or: [
+    //                       {
+    //                         tournamentName: {
+    //                           $regex: value,
+    //                           $options: "i",
+    //                         },
+    //                       },
+    //                       {
+    //                         eventName: {
+    //                           $regex: value,
+    //                           $options: "i",
+    //                         },
+    //                       },
+    //                     ],
+    //                   }
+
+    //                 default:
+    //                   return { [key]: { $regex: value, $options: "i" } }
+    //               }
+
+    //             case "NUMBER":
+    //               return { [key]: Number(value) }
+    //             case "NUMBER_RANGE":
+    //               const [min, max] = value.split(",").map(Number)
+    //               return { [key]: { $gte: min, $lte: max } }
+    //             case "DATE":
+    //               const date = new Date(value)
+    //               const startDate = startOfDay(date)
+    //               const endDate = endOfDay(date)
+    //               return { [key]: { $gte: startDate, $lte: endDate } }
+    //             case "DATE_RANGE":
+    //               const [start, end] = value.split("_").map((date, index) => {
+    //                 if (index === 0) return startOfDay(new Date(date)) // Start
+    //                 if (index === 1) return endOfDay(new Date(date))
+    //               })
+    //               if (!start || !end) return
+    //               return {
+    //                 [key]: {
+    //                   $gte: startOfDay(start),
+    //                   $lte: endOfDay(end),
+    //                 },
+    //               }
+    //             case "BOOLEAN":
+    //               return { [key]: value === "true" }
+    //             default:
+    //               return
+    //           }
+    //         })
+
+    //       // Handle Cursor Pagination (using _id as cursor)
+    //       if (after) {
+    //         // Decode the cursor
+    //         const { type, id } = fromCursor(after)
+    //         if (type !== "entry") throw new Error("Invalid cursor")
+    //         matchStage._id = {
+    //           // If sort is provided, use it to determine the direction of pagination
+    //           ...(sort && sort?.order === "ASC"
+    //             ? { $gt: new Types.ObjectId(id) }
+    //             : { $lt: new Types.ObjectId(id) }),
+    //         }
+    //       }
+
+    //       // Aggregation Pipeline
+    //       const pipeline: PipelineStage[] = [
+    //         {
+    //           $lookup: {
+    //             from: "events",
+    //             localField: "event",
+    //             foreignField: "_id",
+    //             as: "event",
+    //           },
+    //         },
+    //         {
+    //           $unwind: {
+    //             path: "$event",
+    //             preserveNullAndEmptyArrays: true,
+    //           },
+    //         },
+    //         {
+    //           $lookup: {
+    //             from: "tournaments",
+    //             localField: "event.tournament",
+    //             foreignField: "_id",
+    //             as: "tournament",
+    //           },
+    //         },
+    //         {
+    //           $unwind: {
+    //             path: "$tournament",
+    //             preserveNullAndEmptyArrays: true,
+    //           },
+    //         },
+    //         {
+    //           $addFields: {
+    //             dateUpdated: "$updatedAt",
+    //             referenceNumber: {
+    //               $concat: ["$entryNumber", "_", "$entryKey"],
+    //             },
+    //             eventName: {
+    //               $concat: ["$event.name", " (", "$event.type", ")"],
+    //             },
+    //             tournamentName: "$tournament.name",
+    //             playerList: {
+    //               player1Name: {
+    //                 $concat: [
+    //                   "$player1Entry.firstName",
+    //                   " ",
+    //                   "$player1Entry.lastName",
+    //                 ],
+    //               },
+    //               player2Name: {
+    //                 $concat: [
+    //                   "$player2Entry.firstName",
+    //                   " ",
+    //                   "$player2Entry.lastName",
+    //                 ],
+    //               },
+    //             },
+    //             currentStatus: {
+    //               $arrayElemAt: ["$statuses.status", -1],
+    //             },
+    //           },
+    //         },
+    //         { $match: matchStage },
+    //         {
+    //           $sort: {
+    //             ...(sort
+    //               ? { [sort.key]: sort.order === "ASC" ? 1 : -1 }
+    //               : { _id: -1 }), // Default to sorting by latest _id if no sort is provided
+    //           },
+    //         },
+    //         { $limit: first + 1 },
+    //         {
+    //           $project: {
+    //             dateUpdated: 1,
+    //             entryNumber: 1,
+    //             entryKey: 1,
+    //             eventName: 1,
+    //             tournamentName: 1,
+    //             playerList: 1,
+    //             club: 1,
+    //             isInSoftware: 1,
+    //             isEarlyBird: 1,
+    //             currentStatus: 1,
+    //           },
+    //         },
+    //       ]
+
+    //       // Fetch from DB
+    //       let data = await Entry.aggregate(pipeline)
+
+    //       const edges = data.slice(0, first).map((edge) => ({
+    //         node: edge,
+    //         // Encode the cursor
+    //         cursor: toCursor("entry", edge._id.toString()),
+    //       }))
+
+    //       // Get total count (remove id and count all documents that match other criteria)
+    //       const total = await Entry.aggregate([
+    //         {
+    //           $match: (() => {
+    //             const { _id, ...rest } = matchStage
+    //             return rest
+    //           })(),
+    //         },
+    //         { $count: "total" },
+    //       ]).then((res) => (res[0] ? res[0].total : 0))
+
+    //       return {
+    //         total,
+    //         pages: Math.ceil(total / first),
+    //         edges,
+    //         pageInfo: {
+    //           endCursor: edges.length
+    //             ? (edges[edges.length - 1]?.cursor ?? null)
+    //             : null,
+    //           hasNextPage: data.length > first,
+    //         },
+    //       }
+    //     } catch (error) {
+    //       throw error
+    //     }
+    //   },
+    // ),
+
+    // entries: compose(
+    //   validateAuth({
+    //     allowedRoles: [Role.ADMIN, Role.ORGANIZER, Role.SUPPORT],
+    //   }),
+    // )(
+    //   async (
+    //     _: any,
+    //     { first, after, search, filter, sort }: IDataTableInput,
+    //   ) => {
+    //     try {
+    //       const matchStage: Record<string, any> = {}
+
+    //       // Handle global search
+    //       if (search)
+    //         matchStage.$or = [
+    //           { entryNumber: { $regex: search, $options: "i" } },
+    //           { entryKey: { $regex: search, $options: "i" } },
+    //           { referenceNumber: { $regex: search, $options: "i" } },
+    //           { eventName: { $regex: search, $options: "i" } },
+    //           { tournamentName: { $regex: search, $options: "i" } },
+    //           { club: { $regex: search, $options: "i" } },
+    //           {
+    //             "playerList.player1Name": { $regex: search, $options: "i" },
+    //           },
+    //           {
+    //             "playerList.player2Name": { $regex: search, $options: "i" },
+    //           },
+    //         ]
+
+    //       // Handle filters
+    //       if (filter && filter.length)
+    //         matchStage.$and = filter.map(({ key, value, type }) => {
+    //           switch (type) {
+    //             case "TEXT":
+    //               switch (key) {
+    //                 case "players":
+    //                   return {
+    //                     $or: [
+    //                       {
+    //                         "playerList.player1Name": {
+    //                           $regex: value,
+    //                           $options: "i",
+    //                         },
+    //                       },
+    //                       {
+    //                         "playerList.player2Name": {
+    //                           $regex: value,
+    //                           $options: "i",
+    //                         },
+    //                       },
+    //                       {
+    //                         club: {
+    //                           $regex: value,
+    //                           $options: "i",
+    //                         },
+    //                       },
+    //                     ],
+    //                   }
+    //                 case "entryDetails":
+    //                   return {
+    //                     $or: [
+    //                       {
+    //                         entryKey: {
+    //                           $regex: value,
+    //                           $options: "i",
+    //                         },
+    //                       },
+    //                       {
+    //                         entryNumber: {
+    //                           $regex: value,
+    //                           $options: "i",
+    //                         },
+    //                       },
+    //                       {
+    //                         referenceNumber: {
+    //                           $regex: value,
+    //                           $options: "i",
+    //                         },
+    //                       },
+    //                     ],
+    //                   }
+    //                 case "event":
+    //                   return {
+    //                     $or: [
+    //                       {
+    //                         tournamentName: {
+    //                           $regex: value,
+    //                           $options: "i",
+    //                         },
+    //                       },
+    //                       {
+    //                         eventName: {
+    //                           $regex: value,
+    //                           $options: "i",
+    //                         },
+    //                       },
+    //                     ],
+    //                   }
+
+    //                 default:
+    //                   return { [key]: { $regex: value, $options: "i" } }
+    //               }
+
+    //             case "NUMBER":
+    //               return { [key]: Number(value) }
+    //             case "NUMBER_RANGE":
+    //               const [min, max] = value.split(",").map(Number)
+    //               return { [key]: { $gte: min, $lte: max } }
+    //             case "DATE":
+    //               const date = new Date(value)
+    //               const startDate = startOfDay(date)
+    //               const endDate = endOfDay(date)
+    //               return { [key]: { $gte: startDate, $lte: endDate } }
+    //             case "DATE_RANGE":
+    //               const [start, end] = value.split("_").map((date, index) => {
+    //                 if (index === 0) return startOfDay(new Date(date)) // Start
+    //                 if (index === 1) return endOfDay(new Date(date))
+    //               })
+    //               if (!start || !end) return
+    //               return {
+    //                 [key]: {
+    //                   $gte: startOfDay(start),
+    //                   $lte: endOfDay(end),
+    //                 },
+    //               }
+    //             case "BOOLEAN":
+    //               return { [key]: value === "true" }
+    //             default:
+    //               return
+    //           }
+    //         })
+
+    //       // Handle Cursor Pagination (using _id as cursor)
+    //       if (after) {
+    //         // Decode the cursor
+    //         const { type, id } = fromCursor(after)
+    //         if (type !== "entry") throw new Error("Invalid cursor")
+    //         matchStage._id = {
+    //           // If sort is provided, use it to determine the direction of pagination
+    //           ...(sort && sort?.order === "ASC"
+    //             ? { $gt: new Types.ObjectId(id) }
+    //             : { $lt: new Types.ObjectId(id) }),
+    //         }
+    //       }
+
+    //       // Aggregation Pipeline
+    //       const pipeline: PipelineStage[] = [
+    //         {
+    //           $lookup: {
+    //             from: "events",
+    //             localField: "event",
+    //             foreignField: "_id",
+    //             as: "event",
+    //           },
+    //         },
+    //         {
+    //           $unwind: {
+    //             path: "$event",
+    //             preserveNullAndEmptyArrays: true,
+    //           },
+    //         },
+    //         {
+    //           $lookup: {
+    //             from: "tournaments",
+    //             localField: "event.tournament",
+    //             foreignField: "_id",
+    //             as: "tournament",
+    //           },
+    //         },
+    //         {
+    //           $unwind: {
+    //             path: "$tournament",
+    //             preserveNullAndEmptyArrays: true,
+    //           },
+    //         },
+    //         {
+    //           $addFields: {
+    //             dateUpdated: "$updatedAt",
+    //             referenceNumber: {
+    //               $concat: ["$entryNumber", "_", "$entryKey"],
+    //             },
+    //             eventName: {
+    //               $concat: ["$event.name", " (", "$event.type", ")"],
+    //             },
+    //             tournamentName: "$tournament.name",
+    //             playerList: {
+    //               player1Name: {
+    //                 $concat: [
+    //                   "$player1Entry.firstName",
+    //                   " ",
+    //                   "$player1Entry.lastName",
+    //                 ],
+    //               },
+    //               player2Name: {
+    //                 $concat: [
+    //                   "$player2Entry.firstName",
+    //                   " ",
+    //                   "$player2Entry.lastName",
+    //                 ],
+    //               },
+    //             },
+    //             currentStatus: {
+    //               $arrayElemAt: ["$statuses.status", -1],
+    //             },
+    //             pendingAmount: {
+    //               $ifNull: [
+    //                 { $arrayElemAt: ["$transactions.pendingAmount", -1] },
+    //                 0
+    //               ]
+    //             },
+    //             latestPaymentAmount: {
+    //               $ifNull: [
+    //                 {
+    //                   $let: {
+    //                     vars: {
+    //                       balancePayments: {
+    //                         $filter: {
+    //                           input: { $ifNull: ["$transactions", []] },
+    //                           as: "t",
+    //                           cond: {
+    //                             $eq: ["$$t.transactionType", "BALANCE_PAYMENT"]
+    //                           }
+    //                         }
+    //                       }
+    //                     },
+    //                     in: {
+    //                       $arrayElemAt: [
+    //                         {
+    //                           $map: {
+    //                             input: {
+    //                               $sortArray: {
+    //                                 input: "$$balancePayments",
+    //                                 sortBy: { transactionDate: -1 }
+    //                               }
+    //                             },
+    //                             as: "t",
+    //                             in: "$$t.amountChanged"
+    //                           }
+    //                         },
+    //                         0
+    //                       ]
+    //                     }
+    //                   }
+    //                 },
+    //                 0
+    //               ]
+    //             },
+    //             hasOverpayment: {
+    //               $gt: [
+    //                 {
+    //                   $size: {
+    //                     $filter: {
+    //                       input: { $ifNull: ["$transactions", []] },
+    //                       as: "transaction",
+    //                       cond: {
+    //                         $and: [
+    //                           { $eq: ["$$transaction.transactionType", "BALANCE_PAYMENT"] },
+    //                           { $lt: ["$$transaction.pendingAmount", 0] }
+    //                         ]
+    //                       }
+    //                     }
+    //                   }
+    //                 },
+    //                 0
+    //               ]
+    //             },
+    //             totalExcess: {
+    //               $sum: {
+    //                 $map: {
+    //                   input: {
+    //                     $filter: {
+    //                       input: { $ifNull: ["$transactions", []] },
+    //                       as: "transaction",
+    //                       cond: {
+    //                         $and: [
+    //                           { $eq: ["$$transaction.transactionType", "BALANCE_PAYMENT"] },
+    //                           { $lt: ["$$transaction.pendingAmount", 0] }
+    //                         ]
+    //                       }
+    //                     }
+    //                   },
+    //                   as: "t",
+    //                   in: { $abs: "$$t.pendingAmount" }
+    //                 }
+    //               }
+    //             }
+    //           }
+    //         },
+    //         { $match: matchStage },
+    //         {
+    //           $sort: {
+    //             ...(sort
+    //               ? { [sort.key]: sort.order === "ASC" ? 1 : -1 }
+    //               : { _id: -1 }), // Default to sorting by latest _id if no sort is provided
+    //           },
+    //         },
+    //         { $limit: first + 1 },
+    //         {
+    //           $project: {
+    //             dateUpdated: 1,
+    //             entryNumber: 1,
+    //             entryKey: 1,
+    //             eventName: 1,
+    //             tournamentName: 1,
+    //             playerList: 1,
+    //             club: 1,
+    //             isInSoftware: 1,
+    //             isEarlyBird: 1,
+    //             currentStatus: 1,
+    //             hasOverpayment: 1,
+    //             totalExcess: 1,
+    //             pendingAmount: 1,
+    //             latestPaymentAmount: 1,
+    //           },
+    //         },
+    //       ]
+
+    //       // Fetch from DB
+    //       let data = await Entry.aggregate(pipeline)
+
+    //       const edges = data.slice(0, first).map((edge) => ({
+    //         node: edge,
+    //         // Encode the cursor
+    //         cursor: toCursor("entry", edge._id.toString()),
+    //       }))
+
+    //       // Get total count (remove id and count all documents that match other criteria)
+    //       const total = await Entry.aggregate([
+    //         {
+    //           $match: (() => {
+    //             const { _id, ...rest } = matchStage
+    //             return rest
+    //           })(),
+    //         },
+    //         { $count: "total" },
+    //       ]).then((res) => (res[0] ? res[0].total : 0))
+
+    //       return {
+    //         total,
+    //         pages: Math.ceil(total / first),
+    //         edges,
+    //         pageInfo: {
+    //           endCursor: edges.length
+    //             ? (edges[edges.length - 1]?.cursor ?? null)
+    //             : null,
+    //           hasNextPage: data.length > first,
+    //         },
+    //       }
+    //     } catch (error) {
+    //       throw error
+    //     }
+    //   },
+    // ),
     entries: compose(
       validateAuth({
         allowedRoles: [Role.ADMIN, Role.ORGANIZER, Role.SUPPORT],
@@ -314,7 +935,145 @@ const entryResolvers = {
                 currentStatus: {
                   $arrayElemAt: ["$statuses.status", -1],
                 },
-              },
+                pendingAmount: {
+                  $ifNull: [
+                    { $arrayElemAt: ["$transactions.pendingAmount", -1] },
+                    0
+                  ]
+                },
+                // Get the latest BALANCE_PAYMENT amount
+                latestPaymentAmount: {
+                  $ifNull: [
+                    {
+                      $let: {
+                        vars: {
+                          balancePayments: {
+                            $filter: {
+                              input: { $ifNull: ["$transactions", []] },
+                              as: "t",
+                              cond: {
+                                $eq: ["$$t.transactionType", "BALANCE_PAYMENT"]
+                              }
+                            }
+                          }
+                        },
+                        in: {
+                          $arrayElemAt: [
+                            {
+                              $map: {
+                                input: {
+                                  $sortArray: {
+                                    input: "$$balancePayments",
+                                    sortBy: { transactionDate: -1 }
+                                  }
+                                },
+                                as: "t",
+                                in: "$$t.amountChanged"
+                              }
+                            },
+                            0
+                          ]
+                        }
+                      }
+                    },
+                    0
+                  ]
+                },
+                // Calculate total refund amount from REFUND_PAYMENT transactions
+                totalRefundAmount: {
+                  $sum: {
+                    $map: {
+                      input: {
+                        $filter: {
+                          input: { $ifNull: ["$transactions", []] },
+                          as: "t",
+                          cond: {
+                            $eq: ["$$t.transactionType", "REFUND_PAYMENT"]
+                          }
+                        }
+                      },
+                      as: "t",
+                      in: { $abs: "$$t.amountChanged" }
+                    }
+                  }
+                },
+                totalPaid: {
+                  $sum: {
+                    $map: {
+                      input: {
+                        $filter: {
+                          input: { $ifNull: ["$transactions", []] },
+                          as: "t",
+                          cond: {
+                            $and: [
+                              { $eq: ["$$t.transactionType", "BALANCE_PAYMENT"] },
+                              { $gt: ["$$t.amountChanged", 0] }
+                            ]
+                          }
+                        }
+                      },
+                      as: "t",
+                      in: "$$t.amountChanged"
+                    }
+                  }
+                },
+                // Check if there are any refunds
+                hasRefunds: {
+                  $gt: [
+                    {
+                      $size: {
+                        $filter: {
+                          input: { $ifNull: ["$transactions", []] },
+                          as: "t",
+                          cond: {
+                            $eq: ["$$t.transactionType", "REFUND_PAYMENT"]
+                          }
+                        }
+                      }
+                    },
+                    0
+                  ]
+                },
+                hasOverpayment: {
+                  $gt: [
+                    {
+                      $size: {
+                        $filter: {
+                          input: { $ifNull: ["$transactions", []] },
+                          as: "transaction",
+                          cond: {
+                            $and: [
+                              { $eq: ["$$transaction.transactionType", "BALANCE_PAYMENT"] },
+                              { $lt: ["$$transaction.pendingAmount", 0] }
+                            ]
+                          }
+                        }
+                      }
+                    },
+                    0
+                  ]
+                },
+                totalExcess: {
+                  $sum: {
+                    $map: {
+                      input: {
+                        $filter: {
+                          input: { $ifNull: ["$transactions", []] },
+                          as: "transaction",
+                          cond: {
+                            $and: [
+                              { $eq: ["$$transaction.transactionType", "BALANCE_PAYMENT"] },
+                              { $lt: ["$$transaction.pendingAmount", 0] }
+                            ]
+                          }
+                        }
+                      },
+                      as: "t",
+                      in: { $abs: "$$t.pendingAmount" }
+                    }
+                  }
+                }
+              }
             },
             { $match: matchStage },
             {
@@ -337,6 +1096,13 @@ const entryResolvers = {
                 isInSoftware: 1,
                 isEarlyBird: 1,
                 currentStatus: 1,
+                hasOverpayment: 1,
+                totalExcess: 1,
+                pendingAmount: 1,
+                latestPaymentAmount: 1,
+                totalRefundAmount: 1,
+                hasRefunds: 1,
+                totalPaid: 1,
               },
             },
           ]
@@ -567,6 +1333,7 @@ const entryResolvers = {
               path: "tournament",
             },
           })
+          .sort({ createdAt: -1 })
           .then(
             (entries) =>
               entries.filter((entry) => !!entry.event?.tournament?.isActive), // Filter out entries without a tournament
@@ -743,9 +1510,9 @@ const entryResolvers = {
                   status: {
                     $in: [
                       // as long as ang overpaid or abopve sa payment sa settings
-                      // "VERIFIED",
+                      "VERIFIED",
                       // "REJECTED",
-                      // "PAYMENT_VERIFIED",
+                      "PAYMENT_VERIFIED",
                       // "PAYMENT_PARTIALLY_PAID",
                       // "PAYMENT_PAID",
                       "CANCELLED",
@@ -769,6 +1536,7 @@ const entryResolvers = {
               path: "tournament",
             },
           })
+          .sort({ createdAt: -1 })
           .lean()
 
         // Filter entries with active tournaments
@@ -796,7 +1564,10 @@ const entryResolvers = {
 
             const totalPaid = payments.reduce((sum, p) => sum + p.amount, 0)
             const currentPendingAmount = latestTransaction?.pendingAmount || 0
-            const refundableAmount = totalPaid - currentPendingAmount
+            // ang currentPedningAmount kay negative ni siya like (-200) or something
+            // const refundableAmount = totalPaid - currentPendingAmount 
+            // Ang MAth.abs kayu gina positive niya ang currentPending
+            const refundableAmount = totalPaid
 
             // Calculate if there's an overpayment (amount paid exceeds what should be paid)
             const eventPrice = entry.event.type === "DOUBLES"
@@ -837,6 +1608,8 @@ const entryResolvers = {
               ],
               currentStatus: currentStatus,
               remainingFee: currentPendingAmount,
+              // Add createdAt field - using the entry's createdAt or the first status date
+              createdAt: entry._id.getTimestamp() || entry.statuses?.[0]?.date || new Date(),
               // Add transaction info for debugging/display if needed
               transactionCount: nonZeroTransactions.length,
               hasNonZeroTransactions: nonZeroTransactions.length > 0,
@@ -1160,6 +1933,359 @@ const entryResolvers = {
         throw error
       }
     }),
+    // createEntry: compose(
+    //   validateAuth({
+    //     allowedRoles: [Role.ADMIN, Role.ORGANIZER, Role.SUPPORT],
+    //   }),
+    //   validateInput(CreateEntrySchema),
+    // )(async (_: any, args: { input: IEntryInput }, ctx: IContext) => {
+    //   try {
+    //     const event = await Event.findById(args.input.event)
+    //     if (!event) {
+    //       throw new GraphQLError("Event not found", {
+    //         extensions: { code: "NOT_FOUND" },
+    //       })
+    //     }
+
+    //     const tournament = await Tournament.findById(event.tournament!)
+    //     if (!tournament) {
+    //       throw new GraphQLError("Tournament not found", {
+    //         extensions: { code: "NOT_FOUND" },
+    //       })
+    //     }
+
+    //     const player1Documents: IValidDocument[] = args.input.player1Entry
+    //       .validDocuments
+    //       ? args.input.player1Entry.validDocuments.map((doc) => ({
+    //         documentURL: doc.documentURL,
+    //         documentType: doc.documentType,
+    //         dateUploaded: doc.dateUploaded || new Date(),
+    //       }))
+    //       : []
+
+    //     const player2Documents: IValidDocument[] = args.input.player2Entry
+    //       ?.validDocuments
+    //       ? args.input.player2Entry.validDocuments.map((doc) => ({
+    //         documentURL: doc.documentURL,
+    //         documentType: doc.documentType,
+    //         dateUploaded: doc.dateUploaded || new Date(),
+    //       }))
+    //       : []
+
+    //     // Handle player creation/connection during entry creation
+    //     let connectedPlayer1Id = args.input.connectedPlayer1
+    //     let connectedPlayer2Id = args.input.connectedPlayer2
+    //     let shouldHaveAssignedStatus = false
+
+    //     // Handle Player 1
+    //     if (args.input.isPlayer1New) {
+    //       // Create new player from player1Entry data
+    //       const newPlayer1 = await Player.create({
+    //         firstName: args.input.player1Entry.firstName,
+    //         middleName: args.input.player1Entry.middleName || "",
+    //         lastName: args.input.player1Entry.lastName,
+    //         suffix: args.input.player1Entry.suffix || "",
+    //         gender: args.input.player1Entry.gender,
+    //         birthDate: args.input.player1Entry.birthDate,
+    //         email: args.input.player1Entry.email,
+    //         phoneNumber: `+63${args.input.player1Entry.phoneNumber}`,
+    //         jerseySize: args.input.player1Entry.jerseySize,
+    //         validDocuments: player1Documents,
+    //       })
+    //       connectedPlayer1Id = newPlayer1._id
+    //       shouldHaveAssignedStatus = true
+    //     } else if (args.input.connectedPlayer1) {
+    //       if (args.input.migratePlayer1Data) {
+    //         const updateData: any = {}
+
+    //         // Map migration fields
+    //         Object.entries(args.input.migratePlayer1Data).forEach(
+    //           ([key, value]) => {
+    //             if (value && key in args.input.player1Entry) {
+    //               updateData[key] =
+    //                 args.input.player1Entry[
+    //                 key as keyof typeof args.input.player1Entry
+    //                 ]
+    //             }
+    //           },
+    //         )
+
+    //         // Add documents if requested
+    //         if (
+    //           player1Documents.length > 0 &&
+    //           args.input.migratePlayer1Data.validDocuments
+    //         ) {
+    //           const player1 = await Player.findById(args.input.connectedPlayer1)
+    //           if (player1) {
+    //             const existingDocumentURLs = new Set(
+    //               player1.validDocuments.map((doc) => doc.documentURL),
+    //             )
+    //             const newDocuments = player1Documents.filter(
+    //               (doc) => !existingDocumentURLs.has(doc.documentURL),
+    //             )
+
+    //             if (newDocuments.length > 0) {
+    //               updateData.$push = { validDocuments: { $each: newDocuments } }
+    //             }
+    //           }
+    //         }
+
+    //         if (Object.keys(updateData).length > 0) {
+    //           await Player.findByIdAndUpdate(
+    //             args.input.connectedPlayer1,
+    //             updateData,
+    //           )
+    //         }
+    //       }
+    //       shouldHaveAssignedStatus = true
+    //     }
+
+    //     // Handle Player 2 (if exists)
+    //     if (args.input.player2Entry) {
+    //       if (args.input.isPlayer2New) {
+    //         // Create new player from player2Entry data
+    //         const newPlayer2 = await Player.create({
+    //           firstName: args.input.player2Entry.firstName,
+    //           middleName: args.input.player2Entry.middleName || "",
+    //           lastName: args.input.player2Entry.lastName,
+    //           suffix: args.input.player2Entry.suffix || "",
+    //           gender: args.input.player2Entry.gender,
+    //           birthDate: args.input.player2Entry.birthDate,
+    //           email: args.input.player2Entry.email,
+    //           phoneNumber: `+63${args.input.player2Entry.phoneNumber}`,
+    //           jerseySize: args.input.player2Entry.jerseySize,
+    //           validDocuments: player2Documents,
+    //         })
+    //         connectedPlayer2Id = newPlayer2._id
+    //         shouldHaveAssignedStatus = true
+    //       } else if (args.input.connectedPlayer2) {
+    //         // Update existing player if migrate data is requested
+    //         if (args.input.migratePlayer2Data) {
+    //           const updateData: any = {}
+
+    //           // Map migration fields
+    //           Object.entries(args.input.migratePlayer2Data).forEach(
+    //             ([key, value]) => {
+    //               if (
+    //                 value &&
+    //                 args.input.player2Entry &&
+    //                 key in args.input.player2Entry
+    //               ) {
+    //                 updateData[key] =
+    //                   args.input.player2Entry[
+    //                   key as keyof typeof args.input.player2Entry
+    //                   ]
+    //               }
+    //             },
+    //           )
+
+    //           // Add documents if requested
+    //           if (
+    //             player2Documents.length > 0 &&
+    //             args.input.migratePlayer2Data.validDocuments
+    //           ) {
+    //             const player2 = await Player.findById(
+    //               args.input.connectedPlayer2,
+    //             )
+    //             if (player2) {
+    //               const existingDocumentURLs = new Set(
+    //                 player2.validDocuments.map((doc) => doc.documentURL),
+    //               )
+    //               const newDocuments = player2Documents.filter(
+    //                 (doc) => !existingDocumentURLs.has(doc.documentURL),
+    //               )
+
+    //               if (newDocuments.length > 0) {
+    //                 updateData.$push = {
+    //                   validDocuments: { $each: newDocuments },
+    //                 }
+    //               }
+    //             }
+    //           }
+
+    //           if (Object.keys(updateData).length > 0) {
+    //             await Player.findByIdAndUpdate(
+    //               args.input.connectedPlayer2,
+    //               updateData,
+    //             )
+    //           }
+    //         }
+    //         shouldHaveAssignedStatus = true
+    //       }
+    //     }
+
+    //     // Prepare entry data
+    //     const entryData: any = {
+    //       ...args.input,
+    //       connectedPlayer1: connectedPlayer1Id,
+    //       connectedPlayer2: connectedPlayer2Id,
+    //       isEarlyBird: args.input.isEarlyBird,
+    //       player1Entry: {
+    //         ...args.input.player1Entry,
+    //         validDocuments: player1Documents,
+    //       },
+    //       ...(args.input.player2Entry && {
+    //         player2Entry: {
+    //           ...args.input.player2Entry,
+    //           validDocuments: player2Documents,
+    //         },
+    //       }),
+    //       statuses: [
+    //         {
+    //           status: "PENDING",
+    //           date: new Date(),
+    //           by: null,
+    //         },
+    //         ...(shouldHaveAssignedStatus
+    //           ? [
+    //             {
+    //               status: "ASSIGNED",
+    //               date: new Date(),
+    //               by: ctx.user,
+    //             },
+    //             {
+    //               status: "LEVEL_PENDING",
+    //               date: new Date(),
+    //               by: ctx.user,
+    //             },
+    //           ]
+    //           : []),
+    //       ],
+    //       transactions: [
+    //         {
+    //           transactionId: null,
+    //           transactionType: TransactionType.INITIAL_FEE,
+    //           pendingAmount:
+    //             event.type === "DOUBLES"
+    //               ? 2 *
+    //               (args.input.isEarlyBird
+    //                 ? event.earlyBirdPricePerPlayer
+    //                 : event.pricePerPlayer)
+    //               : args.input.isEarlyBird
+    //                 ? event.earlyBirdPricePerPlayer
+    //                 : event.pricePerPlayer,
+    //           amountChanged: 0,
+    //           transactionDate: new Date(),
+    //         },
+    //       ],
+    //     }
+
+    //     delete entryData.migratePlayer1Data
+    //     delete entryData.migratePlayer2Data
+    //     delete entryData.isPlayer1New
+    //     delete entryData.isPlayer2New
+
+    //     const entry = await Entry.create(entryData)
+
+    //     if (!entry) {
+    //       throw new GraphQLError("Failed to create entry", {
+    //         extensions: { code: "INTERNAL_SERVER_ERROR" },
+    //       })
+    //     }
+
+    //     try {
+    //       const Log = logsModel
+
+    //       const player1Name = `${args.input.player1Entry.firstName} ${args.input.player1Entry.lastName}`
+    //       const player2Name = args.input.player2Entry
+    //         ? `${args.input.player2Entry.firstName} ${args.input.player2Entry.lastName}`
+    //         : null
+
+    //       const eventTypeDisplay =
+    //         event.type === "SINGLES" ? "Singles" : "Doubles"
+
+    //       await Log.create({
+    //         user: ctx.user._id,
+    //         action: `Created ${eventTypeDisplay} entry ${entry.entryNumber} for ${tournament.name} - ${event.name}`,
+    //         metadata: {
+    //           entryNumber: entry.entryNumber,
+    //           tournamentName: tournament.name,
+    //           eventName: event.name,
+    //           eventType: event.type,
+    //           player1: player1Name,
+    //           player2: player2Name,
+    //           isEarlyBird: args.input.isEarlyBird,
+    //           createdBy: {
+    //             userId: ctx.user._id,
+    //             email: ctx.user.email,
+    //             name: ctx.user.name,
+    //           },
+    //         },
+    //       })
+    //     } catch (logError) {
+    //       console.error("Failed to create log entry:", logError)
+    //     }
+
+    //     try {
+    //       await transporter.sendMail({
+    //         from: `"${tournament.name}" <${process.env.SMTP_USER}>`,
+    //         to: [entry.player1Entry.email, entry.player2Entry?.email]
+    //           .filter(Boolean)
+    //           .join(", "),
+    //         cc: [process.env.SMTP_USER, "development@c-one.ph"].join(", "),
+    //         subject: `${tournament.name} | Registration Under Review`,
+    //         html: await render(
+    //           createElement(RegistrationConfirmationEmail, {
+    //             entry,
+    //             event,
+    //             tournament,
+    //           }),
+    //         ),
+    //       })
+    //     } catch (emailError) {
+    //       console.error("Failed to send email:", emailError)
+    //     }
+
+    //     const populatedEntry = await Entry.findById(entry._id)
+    //       .populate({
+    //         path: "event",
+    //         populate: { path: "tournament" },
+    //       })
+    //       .lean()
+
+    //     const currentStatus = shouldHaveAssignedStatus
+    //       ? EntryStatus.LEVEL_PENDING
+    //       : EntryStatus.PENDING
+
+    //     pubsub.publish(SUB_TRIGGER, {
+    //       entryChanged: {
+    //         type: "CREATE",
+    //         entry: {
+    //           _id: entry._id,
+    //           dateUpdated: new Date(),
+    //           entryNumber: entry.entryNumber,
+    //           entryKey: entry.entryKey,
+    //           playerList: {
+    //             player1Name:
+    //               entry.player1Entry.firstName +
+    //               " " +
+    //               entry.player1Entry.lastName,
+    //             player2Name: entry.player2Entry
+    //               ? entry.player2Entry.firstName +
+    //               " " +
+    //               entry.player2Entry.lastName
+    //               : null,
+    //           },
+    //           eventName: event.name,
+    //           tournamentName: tournament.name,
+    //           club: entry.club,
+    //           isInSoftware: entry.isInSoftware,
+    //           isEarlyBird: entry.isEarlyBird,
+    //           currentStatus,
+    //         },
+    //       },
+    //     })
+
+    //     return {
+    //       ok: true,
+    //       message: "Entry created successfully",
+    //     }
+    //   } catch (error) {
+    //     console.error("Create entry error:", error)
+    //     throw error
+    //   }
+    // }),
+
     createEntry: compose(
       validateAuth({
         allowedRoles: [Role.ADMIN, Role.ORGANIZER, Role.SUPPORT],
@@ -1167,6 +2293,9 @@ const entryResolvers = {
       validateInput(CreateEntrySchema),
     )(async (_: any, args: { input: IEntryInput }, ctx: IContext) => {
       try {
+        console.log('=== CREATE ENTRY DEBUG ===');
+        console.log('1. Received isEarlyBird from frontend:', args.input.isEarlyBird);
+
         const event = await Event.findById(args.input.event)
         if (!event) {
           throw new GraphQLError("Event not found", {
@@ -1341,6 +2470,17 @@ const entryResolvers = {
           }
         }
 
+        // FIX: Calculate the correct pending amount based on isEarlyBird
+        const pricePerPlayer = args.input.isEarlyBird && event.earlyBirdPricePerPlayer
+          ? event.earlyBirdPricePerPlayer
+          : event.pricePerPlayer;
+
+        const pendingAmount = event.type === "DOUBLES"
+          ? 2 * pricePerPlayer
+          : pricePerPlayer;
+
+        console.log('2. isEarlyBird value before creating entryData:', args.input.isEarlyBird);
+
         // Prepare entry data
         const entryData: any = {
           ...args.input,
@@ -1382,15 +2522,7 @@ const entryResolvers = {
             {
               transactionId: null,
               transactionType: TransactionType.INITIAL_FEE,
-              pendingAmount:
-                event.type === "DOUBLES"
-                  ? 2 *
-                  (args.input.isEarlyBird
-                    ? event.earlyBirdPricePerPlayer
-                    : event.pricePerPlayer)
-                  : args.input.isEarlyBird
-                    ? event.earlyBirdPricePerPlayer
-                    : event.pricePerPlayer,
+              pendingAmount: pendingAmount,
               amountChanged: 0,
               transactionDate: new Date(),
             },
@@ -1402,7 +2534,12 @@ const entryResolvers = {
         delete entryData.isPlayer1New
         delete entryData.isPlayer2New
 
+        console.log('3. entryData.isEarlyBird before create:', entryData.isEarlyBird);
+
         const entry = await Entry.create(entryData)
+
+        console.log('4. Entry created with ID:', entry._id);
+        console.log('5. isEarlyBird in created entry:', entry.isEarlyBird);
 
         if (!entry) {
           throw new GraphQLError("Failed to create entry", {
@@ -1432,6 +2569,7 @@ const entryResolvers = {
               player1: player1Name,
               player2: player2Name,
               isEarlyBird: args.input.isEarlyBird,
+              amount: pendingAmount, // Log the amount for debugging
               createdBy: {
                 userId: ctx.user._id,
                 email: ctx.user.email,
@@ -1512,6 +2650,7 @@ const entryResolvers = {
         throw error
       }
     }),
+
     updateEntry: compose(
       validateAuth({
         allowedRoles: [Role.ADMIN, Role.ORGANIZER, Role.SUPPORT],
@@ -2182,6 +3321,360 @@ const entryResolvers = {
         throw error
       }
     }),
+    // approveEntry: compose(
+    //   validateAuth({
+    //     allowedRoles: [Role.ADMIN, Role.ORGANIZER, Role.SUPPORT, Role.LEVELLER],
+    //   }),
+    // )(async (_: any, args: { _id: string }, ctx: IContext) => {
+    //   try {
+    //     const existingEntry = await Entry.findById(args._id)
+    //       .populate({
+    //         path: "event",
+    //         populate: { path: "tournament" },
+    //       })
+    //       .lean()
+
+    //     if (!existingEntry)
+    //       throw new GraphQLError("Entry not found", {
+    //         extensions: { code: "NOT_FOUND" },
+    //       })
+
+    //     const updatedEntry = await Entry.findByIdAndUpdate(
+    //       args._id,
+    //       {
+    //         ...existingEntry,
+    //         statuses: [
+    //           ...(existingEntry?.statuses || []),
+    //           {
+    //             status: EntryStatus.LEVEL_APPROVED,
+    //             date: new Date(),
+    //             by: ctx.user!._id,
+    //           },
+    //           {
+    //             status: EntryStatus.PAYMENT_PENDING,
+    //             date: new Date(),
+    //             by: ctx.user!._id,
+    //           },
+    //         ],
+    //       },
+    //       {
+    //         new: true,
+    //         populate: {
+    //           path: "event",
+    //           populate: { path: "tournament" },
+    //         },
+    //       },
+    //     )
+
+    //     if (!updatedEntry)
+    //       throw new GraphQLError("Entry not found", {
+    //         extensions: { code: "NOT_FOUND" },
+    //       })
+
+    //     try {
+    //       const Log = logsModel
+
+    //       const player1Name = `${existingEntry.player1Entry.firstName} ${existingEntry.player1Entry.lastName}`
+    //       const player2Name = existingEntry.player2Entry
+    //         ? `${existingEntry.player2Entry.firstName} ${existingEntry.player2Entry.lastName}`
+    //         : null
+
+    //       const eventTypeDisplay =
+    //         (existingEntry.event as any).type === "SINGLES"
+    //           ? "Singles"
+    //           : "Doubles"
+    //       const players = player2Name
+    //         ? `${player1Name} & ${player2Name}`
+    //         : player1Name
+
+    //       await Log.create({
+    //         user: ctx.user._id,
+    //         action: `Approved ${eventTypeDisplay} entry ${existingEntry.entryNumber} (${players}) for ${(existingEntry.event as any).tournament.name} - ${(existingEntry.event as any).name}`,
+    //         metadata: {
+    //           entryNumber: existingEntry.entryNumber,
+    //           tournamentName: (existingEntry.event as any).tournament.name,
+    //           eventName: (existingEntry.event as any).name,
+    //           eventType: (existingEntry.event as any).type,
+    //           player1: player1Name,
+    //           player2: player2Name,
+    //           previousStatus:
+    //             existingEntry.statuses[existingEntry.statuses.length - 1]
+    //               ?.status || "PENDING",
+    //           newStatus: "LEVEL_APPROVED",
+    //           approvedBy: {
+    //             userId: ctx.user._id,
+    //             email: ctx.user.email,
+    //             name: ctx.user.name,
+    //           },
+    //           nextStatus: "PAYMENT_PENDING",
+    //           notes: "Entry approved and moved to payment pending status",
+    //         },
+    //       })
+    //     } catch (logError) {
+    //       console.error("Failed to create log entry:", logError)
+    //     }
+
+    //     pubsub.publish(SUB_TRIGGER, {
+    //       entryChanged: {
+    //         type: "APPROVE",
+    //         entry: {
+    //           _id: updatedEntry?._id,
+    //           dateUpdated: new Date(),
+    //           entryNumber: updatedEntry?.entryNumber,
+    //           entryKey: updatedEntry?.entryKey,
+    //           playerList: {
+    //             player1Name:
+    //               updatedEntry?.player1Entry.firstName +
+    //               " " +
+    //               updatedEntry?.player1Entry.lastName,
+    //             player2Name: updatedEntry?.player2Entry
+    //               ? updatedEntry?.player2Entry.firstName +
+    //               " " +
+    //               updatedEntry?.player2Entry.lastName
+    //               : null,
+    //           },
+    //           eventName: updatedEntry?.event?.name,
+    //           tournamentName: updatedEntry?.event?.tournament?.name,
+    //           club: updatedEntry?.club,
+    //           isInSoftware: updatedEntry?.isInSoftware,
+    //           isEarlyBird: updatedEntry?.isEarlyBird,
+    //           currentStatus:
+    //             updatedEntry?.statuses[updatedEntry?.statuses?.length - 1]
+    //               ?.status || "PENDING",
+    //         },
+    //       },
+    //     })
+
+    //     await transporter.sendMail({
+    //       from: `"${updatedEntry?.event?.tournament?.name}" <${process.env.SMTP_USER}>`,
+    //       to: [
+    //         updatedEntry.player1Entry.email,
+    //         updatedEntry.player2Entry?.email,
+    //       ]
+    //         .filter(Boolean)
+    //         .join(", "),
+    //       cc: [process.env.SMTP_USER, "development@c-one.ph"].join(", "),
+    //       subject: `Entry Approved and Ready for Payment | ${updatedEntry?.event?.tournament?.name}`,
+    //       html: await render(
+    //         createElement(ApprovedEmail, {
+    //           entry: updatedEntry,
+    //           event: updatedEntry.event,
+    //           tournament: updatedEntry.event.tournament,
+    //           entryEventAmountDetails:
+    //             await entryResolvers.Query.entryEventAmountDetails(
+    //               _,
+    //               {
+    //                 referenceNumber: `${updatedEntry.entryNumber}_${updatedEntry.entryKey}`,
+    //               },
+    //               ctx,
+    //             ),
+    //         }),
+    //       ),
+    //     })
+
+    //     return {
+    //       ok: true,
+    //       message: "Entry approved successfully",
+    //     }
+    //   } catch (error) {
+    //     throw error
+    //   }
+    // }),
+
+    // Mao ning ApproveEntry na before ko nag add sa scheduler na jobs
+    // approveEntry: compose(
+    //   validateAuth({
+    //     allowedRoles: [Role.ADMIN, Role.ORGANIZER, Role.SUPPORT, Role.LEVELLER],
+    //   }),
+    // )(async (_: any, args: { _id: string }, ctx: IContext) => {
+    //   try {
+    //     const existingEntry = await Entry.findById(args._id)
+    //       .populate({
+    //         path: "event",
+    //         populate: { path: "tournament" },
+    //       })
+    //       .lean()
+
+    //     if (!existingEntry)
+    //       throw new GraphQLError("Entry not found", {
+    //         extensions: { code: "NOT_FOUND" },
+    //       })
+
+    //     // Calculate the pending amount based on event type and early bird status
+    //     const event = existingEntry.event as any;
+    //     const pendingAmount = event.type === "DOUBLES"
+    //       ? 2 * (existingEntry.isEarlyBird ? event.earlyBirdPricePerPlayer : event.pricePerPlayer)
+    //       : (existingEntry.isEarlyBird ? event.earlyBirdPricePerPlayer : event.pricePerPlayer);
+
+    //     // First, update the statuses only
+    //     const updatedEntry = await Entry.findByIdAndUpdate(
+    //       args._id,
+    //       {
+    //         $push: {
+    //           statuses: {
+    //             $each: [
+    //               {
+    //                 status: EntryStatus.LEVEL_APPROVED,
+    //                 date: new Date(),
+    //                 by: ctx.user!._id,
+    //               },
+    //               {
+    //                 status: EntryStatus.PAYMENT_PENDING,
+    //                 date: new Date(),
+    //                 by: ctx.user!._id,
+    //               },
+    //             ],
+    //           },
+    //         },
+    //       },
+    //       {
+    //         new: true,
+    //         populate: {
+    //           path: "event",
+    //           populate: { path: "tournament" },
+    //         },
+    //       },
+    //     )
+
+    //     if (!updatedEntry)
+    //       throw new GraphQLError("Entry not found", {
+    //         extensions: { code: "NOT_FOUND" },
+    //       })
+
+    //     // Then, update the transaction separately
+    //     await Entry.updateOne(
+    //       {
+    //         _id: args._id,
+    //         "transactions.transactionType": TransactionType.INITIAL_FEE
+    //       },
+    //       {
+    //         $set: {
+    //           "transactions.$.pendingAmount": pendingAmount
+    //         }
+    //       }
+    //     );
+
+    //     // Fetch the fully updated entry with all changes
+    //     const finalEntry = await Entry.findById(args._id)
+    //       .populate({
+    //         path: "event",
+    //         populate: { path: "tournament" },
+    //       });
+
+    //     if (!finalEntry) throw new GraphQLError("Entry not found");
+
+    //     // Log the approval
+    //     try {
+    //       const Log = logsModel
+    //       const player1Name = `${existingEntry.player1Entry.firstName} ${existingEntry.player1Entry.lastName}`
+    //       const player2Name = existingEntry.player2Entry
+    //         ? `${existingEntry.player2Entry.firstName} ${existingEntry.player2Entry.lastName}`
+    //         : null
+    //       const eventTypeDisplay =
+    //         (existingEntry.event as any).type === "SINGLES"
+    //           ? "Singles"
+    //           : "Doubles"
+    //       const players = player2Name
+    //         ? `${player1Name} & ${player2Name}`
+    //         : player1Name
+
+    //       await Log.create({
+    //         user: ctx.user._id,
+    //         action: `Approved ${eventTypeDisplay} entry ${existingEntry.entryNumber} (${players}) for ${(existingEntry.event as any).tournament.name} - ${(existingEntry.event as any).name}`,
+    //         metadata: {
+    //           entryNumber: existingEntry.entryNumber,
+    //           tournamentName: (existingEntry.event as any).tournament.name,
+    //           eventName: (existingEntry.event as any).name,
+    //           eventType: (existingEntry.event as any).type,
+    //           player1: player1Name,
+    //           player2: player2Name,
+    //           previousStatus:
+    //             existingEntry.statuses[existingEntry.statuses.length - 1]
+    //               ?.status || "PENDING",
+    //           newStatus: "LEVEL_APPROVED",
+    //           approvedBy: {
+    //             userId: ctx.user._id,
+    //             email: ctx.user.email,
+    //             name: ctx.user.name,
+    //           },
+    //           nextStatus: "PAYMENT_PENDING",
+    //           notes: "Entry approved and moved to payment pending status",
+    //         },
+    //       })
+    //     } catch (logError) {
+    //       console.error("Failed to create log entry:", logError)
+    //     }
+
+    //     // Prepare the entry data for subscription
+    //     const subscriptionEntry = {
+    //       _id: finalEntry._id,
+    //       dateUpdated: new Date(),
+    //       entryNumber: finalEntry.entryNumber,
+    //       entryKey: finalEntry.entryKey,
+    //       playerList: {
+    //         player1Name: `${finalEntry.player1Entry.firstName} ${finalEntry.player1Entry.lastName}`,
+    //         player2Name: finalEntry.player2Entry
+    //           ? `${finalEntry.player2Entry.firstName} ${finalEntry.player2Entry.lastName}`
+    //           : null,
+    //       },
+    //       eventName: (finalEntry.event as any).name,
+    //       tournamentName: (finalEntry.event as any).tournament?.name,
+    //       club: finalEntry.club,
+    //       isInSoftware: finalEntry.isInSoftware,
+    //       isEarlyBird: finalEntry.isEarlyBird,
+    //       currentStatus: finalEntry.statuses[finalEntry.statuses.length - 1]?.status || "PENDING",
+    //       pendingAmount: pendingAmount, // This is the important field for Balance Due
+    //       totalRefundAmount: 0,
+    //       hasRefunds: false,
+    //       totalPaid: 0,
+    //       hasOverpayment: false,
+    //       totalExcess: 0,
+    //       latestPaymentAmount: 0,
+    //     }
+
+    //     pubsub.publish(SUB_TRIGGER, {
+    //       entryChanged: {
+    //         type: "APPROVE",
+    //         entry: subscriptionEntry,
+    //       },
+    //     })
+
+    //     await transporter.sendMail({
+    //       from: `"${finalEntry?.event?.tournament?.name}" <${process.env.SMTP_USER}>`,
+    //       to: [
+    //         finalEntry.player1Entry.email,
+    //         finalEntry.player2Entry?.email,
+    //       ]
+    //         .filter(Boolean)
+    //         .join(", "),
+    //       cc: [process.env.SMTP_USER, "development@c-one.ph"].join(", "),
+    //       subject: `Entry Approved and Ready for Payment | ${finalEntry?.event?.tournament?.name}`,
+    //       html: await render(
+    //         createElement(ApprovedEmail, {
+    //           entry: finalEntry,
+    //           event: finalEntry.event,
+    //           tournament: finalEntry.event.tournament,
+    //           entryEventAmountDetails:
+    //             await entryResolvers.Query.entryEventAmountDetails(
+    //               _,
+    //               {
+    //                 referenceNumber: `${finalEntry.entryNumber}_${finalEntry.entryKey}`,
+    //               },
+    //               ctx,
+    //             ),
+    //         }),
+    //       ),
+    //     })
+
+    //     return {
+    //       ok: true,
+    //       message: "Entry approved successfully",
+    //     }
+    //   } catch (error) {
+    //     throw error
+    //   }
+    // }),
+
     approveEntry: compose(
       validateAuth({
         allowedRoles: [Role.ADMIN, Role.ORGANIZER, Role.SUPPORT, Role.LEVELLER],
@@ -2193,30 +3686,51 @@ const entryResolvers = {
             path: "event",
             populate: { path: "tournament" },
           })
-          .lean()
+          .lean();
 
         if (!existingEntry)
           throw new GraphQLError("Entry not found", {
             extensions: { code: "NOT_FOUND" },
-          })
+          });
 
+        // Calculate the pending amount based on event type and early bird status
+        const event = existingEntry.event as any;
+        const pendingAmount = event.type === "DOUBLES"
+          ? 2 * (existingEntry.isEarlyBird ? event.earlyBirdPricePerPlayer : event.pricePerPlayer)
+          : (existingEntry.isEarlyBird ? event.earlyBirdPricePerPlayer : event.pricePerPlayer);
+
+        // Calculate early bird expiry date (10 MINUTES from approval date)
+        const levelApprovedDate = new Date();
+        const earlyBirdExpiryDate = new Date(levelApprovedDate.getTime() + 2 * 60 * 1000); // Add 2 minutes in milliseconds
+
+        // Format the expiry date for display
+        const formattedExpiryDate = format(earlyBirdExpiryDate, 'MMM dd, yyyy h:mm a');
+
+        // First, update the statuses only
         const updatedEntry = await Entry.findByIdAndUpdate(
           args._id,
           {
-            ...existingEntry,
-            statuses: [
-              ...(existingEntry?.statuses || []),
-              {
-                status: EntryStatus.LEVEL_APPROVED,
-                date: new Date(),
-                by: ctx.user!._id,
+            $push: {
+              statuses: {
+                $each: [
+                  {
+                    status: EntryStatus.LEVEL_APPROVED,
+                    date: levelApprovedDate,
+                    by: ctx.user!._id,
+                  },
+                  {
+                    status: EntryStatus.PAYMENT_PENDING,
+                    date: new Date(),
+                    by: ctx.user!._id,
+                    reason: existingEntry.isEarlyBird
+                      ? `Early bird rate valid until ${formattedExpiryDate} (10 minutes from now). Please complete payment before expiry.`
+                      : `Payment required: ₱${pendingAmount.toLocaleString()}`,
+                  },
+                ],
               },
-              {
-                status: EntryStatus.PAYMENT_PENDING,
-                date: new Date(),
-                by: ctx.user!._id,
-              },
-            ],
+            },
+            // Store expiry date in the entry (add this field to schema)
+            earlyBirdExpiryDate: existingEntry.isEarlyBird ? earlyBirdExpiryDate : null,
           },
           {
             new: true,
@@ -2225,28 +3739,49 @@ const entryResolvers = {
               populate: { path: "tournament" },
             },
           },
-        )
+        );
 
         if (!updatedEntry)
           throw new GraphQLError("Entry not found", {
             extensions: { code: "NOT_FOUND" },
-          })
+          });
 
+        // Then, update the transaction separately
+        await Entry.updateOne(
+          {
+            _id: args._id,
+            "transactions.transactionType": TransactionType.INITIAL_FEE
+          },
+          {
+            $set: {
+              "transactions.$.pendingAmount": pendingAmount
+            }
+          }
+        );
+
+        // Fetch the fully updated entry with all changes
+        const finalEntry = await Entry.findById(args._id)
+          .populate({
+            path: "event",
+            populate: { path: "tournament" },
+          });
+
+        if (!finalEntry) throw new GraphQLError("Entry not found");
+
+        // Log the approval
         try {
-          const Log = logsModel
-
-          const player1Name = `${existingEntry.player1Entry.firstName} ${existingEntry.player1Entry.lastName}`
+          const Log = logsModel;
+          const player1Name = `${existingEntry.player1Entry.firstName} ${existingEntry.player1Entry.lastName}`;
           const player2Name = existingEntry.player2Entry
             ? `${existingEntry.player2Entry.firstName} ${existingEntry.player2Entry.lastName}`
-            : null
-
+            : null;
           const eventTypeDisplay =
             (existingEntry.event as any).type === "SINGLES"
               ? "Singles"
-              : "Doubles"
+              : "Doubles";
           const players = player2Name
             ? `${player1Name} & ${player2Name}`
-            : player1Name
+            : player1Name;
 
           await Log.create({
             user: ctx.user._id,
@@ -2268,79 +3803,94 @@ const entryResolvers = {
                 name: ctx.user.name,
               },
               nextStatus: "PAYMENT_PENDING",
-              notes: "Entry approved and moved to payment pending status",
+              notes: existingEntry.isEarlyBird
+                ? `Entry approved with early bird rate. Must pay by ${formattedExpiryDate} (10 minutes)`
+                : "Entry approved with regular rate.",
+              earlyBirdExpiryDate: existingEntry.isEarlyBird ? earlyBirdExpiryDate : null,
             },
-          })
+          });
         } catch (logError) {
-          console.error("Failed to create log entry:", logError)
+          console.error("Failed to create log entry:", logError);
         }
+
+        // Prepare the entry data for subscription
+        const subscriptionEntry = {
+          _id: finalEntry._id,
+          dateUpdated: new Date(),
+          entryNumber: finalEntry.entryNumber,
+          entryKey: finalEntry.entryKey,
+          playerList: {
+            player1Name: `${finalEntry.player1Entry.firstName} ${finalEntry.player1Entry.lastName}`,
+            player2Name: finalEntry.player2Entry
+              ? `${finalEntry.player2Entry.firstName} ${finalEntry.player2Entry.lastName}`
+              : null,
+          },
+          eventName: (finalEntry.event as any).name,
+          tournamentName: (finalEntry.event as any).tournament?.name,
+          club: finalEntry.club,
+          isInSoftware: finalEntry.isInSoftware,
+          isEarlyBird: finalEntry.isEarlyBird,
+          currentStatus: finalEntry.statuses[finalEntry.statuses.length - 1]?.status || "PENDING",
+          pendingAmount: pendingAmount,
+          totalRefundAmount: 0,
+          hasRefunds: false,
+          totalPaid: 0,
+          hasOverpayment: false,
+          totalExcess: 0,
+          latestPaymentAmount: 0,
+          earlyBirdExpiryDate: existingEntry.isEarlyBird ? earlyBirdExpiryDate : null, // Add this for real-time updates
+        };
 
         pubsub.publish(SUB_TRIGGER, {
           entryChanged: {
             type: "APPROVE",
-            entry: {
-              _id: updatedEntry?._id,
-              dateUpdated: new Date(),
-              entryNumber: updatedEntry?.entryNumber,
-              entryKey: updatedEntry?.entryKey,
-              playerList: {
-                player1Name:
-                  updatedEntry?.player1Entry.firstName +
-                  " " +
-                  updatedEntry?.player1Entry.lastName,
-                player2Name: updatedEntry?.player2Entry
-                  ? updatedEntry?.player2Entry.firstName +
-                  " " +
-                  updatedEntry?.player2Entry.lastName
-                  : null,
-              },
-              eventName: updatedEntry?.event?.name,
-              tournamentName: updatedEntry?.event?.tournament?.name,
-              club: updatedEntry?.club,
-              isInSoftware: updatedEntry?.isInSoftware,
-              isEarlyBird: updatedEntry?.isEarlyBird,
-              currentStatus:
-                updatedEntry?.statuses[updatedEntry?.statuses?.length - 1]
-                  ?.status || "PENDING",
-            },
+            entry: subscriptionEntry,
           },
-        })
+        });
 
+        // Send email with expiry information
         await transporter.sendMail({
-          from: `"${updatedEntry?.event?.tournament?.name}" <${process.env.SMTP_USER}>`,
+          from: `"${finalEntry?.event?.tournament?.name}" <${process.env.SMTP_USER}>`,
           to: [
-            updatedEntry.player1Entry.email,
-            updatedEntry.player2Entry?.email,
+            finalEntry.player1Entry.email,
+            finalEntry.player2Entry?.email,
           ]
             .filter(Boolean)
             .join(", "),
           cc: [process.env.SMTP_USER, "development@c-one.ph"].join(", "),
-          subject: `Entry Approved and Ready for Payment | ${updatedEntry?.event?.tournament?.name}`,
+          subject: `Entry Approved and Ready for Payment | ${finalEntry?.event?.tournament?.name}`,
           html: await render(
             createElement(ApprovedEmail, {
-              entry: updatedEntry,
-              event: updatedEntry.event,
-              tournament: updatedEntry.event.tournament,
-              entryEventAmountDetails:
-                await entryResolvers.Query.entryEventAmountDetails(
+              entry: finalEntry,
+              event: finalEntry.event,
+              tournament: finalEntry.event.tournament,
+              entryEventAmountDetails: {
+                ...(await entryResolvers.Query.entryEventAmountDetails(
                   _,
                   {
-                    referenceNumber: `${updatedEntry.entryNumber}_${updatedEntry.entryKey}`,
+                    referenceNumber: `${finalEntry.entryNumber}_${finalEntry.entryKey}`,
                   },
                   ctx,
-                ),
+                )),
+                earlyBirdExpiryDate: existingEntry.isEarlyBird ? earlyBirdExpiryDate : null,
+                formattedExpiryDate: existingEntry.isEarlyBird ? formattedExpiryDate : null,
+                expiryTimeMinutes: 10,
+              },
             }),
           ),
-        })
+        });
 
         return {
           ok: true,
-          message: "Entry approved successfully",
-        }
+          message: existingEntry.isEarlyBird
+            ? `Entry approved successfully with early bird rate. Payment must be completed by ${formattedExpiryDate} (10 minutes from now).`
+            : "Entry approved successfully.",
+        };
       } catch (error) {
-        throw error
+        throw error;
       }
     }),
+
     rejectEntry: compose(
       validateAuth({
         allowedRoles: [Role.ADMIN, Role.ORGANIZER, Role.SUPPORT, Role.LEVELLER],
@@ -2896,6 +4446,25 @@ const entryResolvers = {
             )
           }
 
+          // Calculate ALL financial fields for the subscription
+          const latestTransaction = entry.transactions?.[entry.transactions.length - 1];
+          const pendingAmount = latestTransaction?.pendingAmount ?? 0;
+          const hasOverpayment = pendingAmount < 0;
+          const totalExcess = hasOverpayment ? Math.abs(pendingAmount) : 0;
+
+          // Calculate total paid from all BALANCE_PAYMENT transactions
+          const totalPaid = entry.transactions
+            ?.filter((t: any) => t.transactionType === "BALANCE_PAYMENT" && t.amountChanged > 0)
+            .reduce((sum: number, t: any) => sum + (t.amountChanged || 0), 0) || 0;
+
+          // Calculate total refund amount from REFUND_PAYMENT transactions
+          const totalRefundAmount = entry.transactions
+            ?.filter((t: any) => t.transactionType === "REFUND_PAYMENT")
+            .reduce((sum: number, t: any) => sum + Math.abs(t.amountChanged), 0) || 0;
+
+          // Check if there are any refunds
+          const hasRefunds = totalRefundAmount > 0;
+
           pubsub.publish(SUB_TRIGGER, {
             entryChanged: {
               type: "CANCEL",
@@ -2916,6 +4485,13 @@ const entryResolvers = {
                 isInSoftware: entry.isInSoftware,
                 isEarlyBird: entry.isEarlyBird,
                 currentStatus: "CANCELLED",
+                hasOverpayment: hasOverpayment,
+                totalExcess: totalExcess,
+                pendingAmount: pendingAmount,
+                totalPaid: totalPaid,
+                totalRefundAmount: totalRefundAmount,
+                hasRefunds: hasRefunds,
+                latestPaymentAmount: 0,
               },
             },
           })
@@ -2924,10 +4500,9 @@ const entryResolvers = {
           const playerIds = [
             entry.connectedPlayer1,
             entry.connectedPlayer2
-          ].filter(Boolean) // Remove null/undefined values
+          ].filter(Boolean)
 
           if (playerIds.length > 0) {
-            // Use find() instead of findOne() to get all jerseys
             const jerseys = await jerseyModel.find({
               player: { $in: playerIds },
               tournament: entry.event.tournament._id,
@@ -2935,7 +4510,6 @@ const entryResolvers = {
               .populate("player")
               .populate("tournament")
 
-            // Update each jersey found
             for (const jersey of jerseys) {
               jersey.statuses.push({
                 status: JerseyStatus.CANCELLED,
