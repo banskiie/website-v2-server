@@ -18,43 +18,34 @@ import {
 import type { IEntry } from "../src/types/entry.interface.js"
 import type { ITournament } from "../src/types/tournament.interface.js"
 
-const EarlyBirdReminderEmail = ({
-    entries,
-    tournament,
-}: {
-    entries?: IEntry[]
-    tournament?: ITournament
-}) => {
-    // Get the early bird deadline from tournament dates
-    const earlyBirdDeadline = tournament?.dates?.earlyBirdPaymentEnd
-    const registrationEnd = tournament?.dates?.registrationPaymentEnd
+interface EarlyBirdReminderEmailProps {
+    entry: IEntry  // Required
+    tournament: ITournament  // Required
+    minutesLeft: number  // Required
+    allEntries?: IEntry[]  // Optional with default
+}
 
-    // Format the deadline date
-    const formattedDeadline = earlyBirdDeadline
-        ? new Date(earlyBirdDeadline).toLocaleDateString('en-US', {
+const EarlyBirdReminderEmail = ({
+    entry,
+    tournament,
+    minutesLeft = 5,
+    allEntries = [],
+}: EarlyBirdReminderEmailProps) => {
+    const hasPlayer2 = entry?.player2Entry && entry?.event?.type === "DOUBLES"
+
+    // Format the expiry date
+    const formattedExpiry = entry?.earlyBirdExpiryDate
+        ? new Date(entry.earlyBirdExpiryDate).toLocaleDateString('en-US', {
             year: 'numeric',
             month: 'long',
             day: 'numeric',
             hour: '2-digit',
             minute: '2-digit',
         })
-        : registrationEnd
-            ? new Date(registrationEnd).toLocaleDateString('en-US', {
-                year: 'numeric',
-                month: 'long',
-                day: 'numeric',
-                hour: '2-digit',
-                minute: '2-digit',
-            })
-            : 'End of Day Today'
+        : 'End of Day Today'
 
-    // Check if entry is still within early bird period
-    const isStillEarlyBird = (entry: IEntry) => {
-        return entry.isEarlyBird && entry.earlyBirdExpiryDate > new Date()
-    }
-
-    // Filter to only show entries that are still in early bird status
-    const pendingEarlyBirdEntries = entries?.filter(isStillEarlyBird) || []
+    // Get count of pending early bird entries for this tournament
+    const pendingCount = allEntries.length || 1
 
     return (
         <Tailwind
@@ -67,6 +58,7 @@ const EarlyBirdReminderEmail = ({
                             primary: "#facc16",
                             link: "#3b82f6",
                             warning: "#dc2626",
+                            urgent: "#b91c1c",
                         },
                     },
                 },
@@ -97,164 +89,144 @@ const EarlyBirdReminderEmail = ({
                         <Section className="p-5 gap-4 flex flex-col">
                             <Section className="text-center">
                                 <Row>
-                                    <span className="text-2xl font-bold mb-2 text-warning">
-                                        ⚠️ Early Bird Payment Reminder
+                                    <span className="text-2xl font-bold mb-2 text-urgent">
+                                        ⚠️ {minutesLeft} MINUTE WARNING!
                                     </span>
                                 </Row>
                                 <Row>
                                     <span className="text-sm">
-                                        Complete your payment today to secure your early bird rate!
+                                        Your early bird rate expires in {minutesLeft} minute{minutesLeft !== 1 ? 's' : ''}!
                                     </span>
                                 </Row>
                             </Section>
 
-                            <Section className="bg-warning/10 p-4 rounded border border-warning/30 text-center">
+                            <Section className="bg-urgent/10 p-4 rounded border border-urgent/30 text-center">
                                 <Text className="font-bold text-lg m-0">
-                                    Deadline: {formattedDeadline}
+                                    ⏰ Time Left: {minutesLeft} minute{minutesLeft !== 1 ? 's' : ''}
                                 </Text>
                                 <Text className="text-sm m-0 mt-1">
-                                    {pendingEarlyBirdEntries.length} {pendingEarlyBirdEntries.length === 1 ? 'entry' : 'entries'} pending payment
+                                    Deadline: {formattedExpiry}
+                                </Text>
+                                <Text className="text-sm m-0 mt-2 font-bold text-urgent">
+                                    {pendingCount} {pendingCount === 1 ? 'entry' : 'entries'} pending payment
                                 </Text>
                             </Section>
 
                             <Text>Dear Player,</Text>
                             <Text>
-                                This is a friendly reminder that your early bird payment for{" "}
+                                This is an <span className="font-bold text-urgent">URGENT reminder</span> that your early bird payment for{" "}
                                 <span className="font-bold">
                                     {tournament?.name || "Placeholder"}
                                 </span>{" "}
-                                is due today. To avoid losing your early bird rate,
-                                please complete your payment before the deadline.
+                                will expire in <span className="font-bold">{minutesLeft} minute{minutesLeft !== 1 ? 's' : ''}</span>.
+                                Complete your payment now to secure your early bird rate!
                             </Text>
 
-                            {pendingEarlyBirdEntries.length > 0 ? (
-                                <Section className="bg-white p-4 border border-dashed border-warning rounded">
-                                    <Heading as="h3" className="text-lg font-bold mb-3">
-                                        Your Early Bird Entries
-                                    </Heading>
-                                    {pendingEarlyBirdEntries.map((entry, index) => {
-                                        const hasPlayer2 =
-                                            entry?.player2Entry && entry?.event?.type === "DOUBLES"
-                                                ? true
-                                                : false
-                                        const event = entry?.event
-
-                                        return (
-                                            <Section
-                                                key={entry._id.toString()}
-                                                className={index > 0 ? "mt-4 pt-4 border-t border-dashed border-gray-300" : ""}
-                                            >
-                                                <Section className="bg-gray-50 p-3 rounded">
-                                                    <Row>
-                                                        <Column className="w-1/2">
-                                                            <span className="text-sm font-bold">Entry #:</span>{" "}
-                                                            <span className="text-sm">{entry?.entryNumber || "Placeholder"}</span>
-                                                        </Column>
-                                                        <Column className="w-1/2">
-                                                            <span className="text-sm font-bold">Event:</span>{" "}
-                                                            <span className="text-sm">{event?.name || "Placeholder"} ({event?.type || "SINGLES"})</span>
-                                                        </Column>
-                                                    </Row>
-
-                                                    <Row className="mt-2">
-                                                        <Column className="w-1/2">
-                                                            <span className="text-sm font-bold">Status:</span>{" "}
-                                                            <span className="text-sm text-green-600 font-bold">
-                                                                Early Bird Rate
-                                                            </span>
-                                                        </Column>
-                                                        <Column className="w-1/2">
-                                                            <span className="text-sm font-bold">Expires:</span>{" "}
-                                                            <span className="text-sm text-warning">
-                                                                {entry.earlyBirdExpiryDate
-                                                                    ? new Date(entry.earlyBirdExpiryDate).toLocaleDateString()
-                                                                    : formattedDeadline}
-                                                            </span>
-                                                        </Column>
-                                                    </Row>
-
-                                                    <Row className="mt-2">
-                                                        <span className="text-sm font-bold">Players:</span>
-                                                    </Row>
-                                                    <Row>
-                                                        <span className="text-sm">
-                                                            • {entry?.player1Entry
-                                                                ? `${entry.player1Entry.lastName}, ${entry.player1Entry.firstName}`
-                                                                : "Placeholder"}
-                                                            {tournament?.settings?.hasFreeJersey && entry?.player1Entry?.jerseySize &&
-                                                                ` (Jersey: ${entry.player1Entry.jerseySize})`}
-                                                        </span>
-                                                    </Row>
-                                                    {hasPlayer2 && (
-                                                        <Row>
-                                                            <span className="text-sm">
-                                                                • {entry?.player2Entry
-                                                                    ? `${entry.player2Entry.lastName}, ${entry.player2Entry.firstName}`
-                                                                    : "Placeholder"}
-                                                                {tournament?.settings?.hasFreeJersey && entry?.player2Entry?.jerseySize &&
-                                                                    ` (Jersey: ${entry.player2Entry.jerseySize})`}
-                                                            </span>
-                                                        </Row>
-                                                    )}
-
-                                                    <Hr className="my-2" />
-
-                                                    <Row>
-                                                        <span className="text-sm">
-                                                            Reference No.:{" "}
-                                                            <span className="font-mono font-bold">
-                                                                {entry?.entryNumber || "Placeholder"}_{entry?.entryKey || "Placeholder"}
-                                                            </span>
-                                                        </span>
-                                                    </Row>
-                                                </Section>
-                                            </Section>
-                                        )
-                                    })}
-                                </Section>
-                            ) : (
-                                <Section className="bg-green-50 p-4 border border-dashed border-green-500 rounded">
-                                    <Text className="text-center text-green-700">
-                                        ✓ All your entries are paid or no longer in early bird status.
-                                    </Text>
-                                </Section>
-                            )}
-
-                            <Section className="bg-white p-4 border border-dashed border-gray-500 rounded">
-                                <Heading as="h3" className="text-sm font-bold mb-2">
-                                    How to Complete Your Payment:
+                            <Section className="bg-white p-4 border-2 border-urgent border-dashed rounded">
+                                <Heading as="h3" className="text-lg font-bold mb-3">
+                                    ⚡ Your Entry - Action Required Now!
                                 </Heading>
-                                <ul className="list-disc text-sm pl-5 m-0">
-                                    <li>Visit our official page:{" "}
+
+                                <Section className="bg-urgent/5 p-3 rounded">
+                                    <Row>
+                                        <Column className="w-1/2">
+                                            <span className="text-sm font-bold">Entry #:</span>{" "}
+                                            <span className="text-sm">{entry?.entryNumber || "Placeholder"}</span>
+                                        </Column>
+                                        <Column className="w-1/2">
+                                            <span className="text-sm font-bold">Event:</span>{" "}
+                                            <span className="text-sm">{entry?.event?.name || "Placeholder"} ({entry?.event?.type || "SINGLES"})</span>
+                                        </Column>
+                                    </Row>
+
+                                    <Row className="mt-2">
+                                        <Column className="w-1/2">
+                                            <span className="text-sm font-bold">Rate:</span>{" "}
+                                            <span className="text-sm font-bold text-green-600">
+                                                Early Bird
+                                            </span>
+                                        </Column>
+                                        <Column className="w-1/2">
+                                            <span className="text-sm font-bold">Amount:</span>{" "}
+                                            <span className="text-sm font-bold">
+                                                ₱{entry?.transactions?.[entry.transactions.length - 1]?.pendingAmount?.toLocaleString() || '0'}
+                                            </span>
+                                        </Column>
+                                    </Row>
+
+                                    <Row className="mt-2">
+                                        <span className="text-sm font-bold">Expires in:</span>{" "}
+                                        <span className="text-sm font-bold text-urgent">
+                                            {minutesLeft} minute{minutesLeft !== 1 ? 's' : ''}
+                                        </span>
+                                    </Row>
+
+                                    <Row className="mt-2">
+                                        <span className="text-sm font-bold">Players:</span>
+                                    </Row>
+                                    <Row>
+                                        <span className="text-sm">
+                                            • {entry?.player1Entry
+                                                ? `${entry.player1Entry.lastName}, ${entry.player1Entry.firstName}`
+                                                : "Placeholder"}
+                                            {tournament?.settings?.hasFreeJersey && entry?.player1Entry?.jerseySize &&
+                                                ` (Jersey: ${entry.player1Entry.jerseySize})`}
+                                        </span>
+                                    </Row>
+                                    {hasPlayer2 && (
+                                        <Row>
+                                            <span className="text-sm">
+                                                • {entry?.player2Entry
+                                                    ? `${entry.player2Entry.lastName}, ${entry.player2Entry.firstName}`
+                                                    : "Placeholder"}
+                                                {tournament?.settings?.hasFreeJersey && entry?.player2Entry?.jerseySize &&
+                                                    ` (Jersey: ${entry.player2Entry.jerseySize})`}
+                                            </span>
+                                        </Row>
+                                    )}
+
+                                    <Hr className="my-2" />
+
+                                    <Row>
+                                        <span className="text-sm">
+                                            Reference No.:{" "}
+                                            <span className="font-mono font-bold">
+                                                {entry?.entryNumber || "Placeholder"}_{entry?.entryKey || "Placeholder"}
+                                            </span>
+                                        </span>
+                                    </Row>
+                                </Section>
+                            </Section>
+
+                            <Section className="bg-white p-4 border border-dashed border-urgent rounded">
+                                <Heading as="h3" className="text-sm font-bold mb-2 text-urgent">
+                                    ⚡ Immediate Action Required:
+                                </Heading>
+                                <ol className="list-decimal text-sm pl-5 m-0">
+                                    <li className="mb-1">Click this link to pay now:{" "}
                                         <Link
                                             href="https://c-one.ph/sportscenter"
-                                            className="text-link hover:underline"
+                                            className="text-link font-bold hover:underline"
                                         >
-                                            C-ONE Sports Center
+                                            Complete Payment
                                         </Link>
                                     </li>
-                                    <li>Click on <strong>Check My Registration Status</strong></li>
-                                    <li>Enter your <strong>Reference Number(s)</strong> as shown above</li>
-                                    <li>Follow the payment instructions</li>
-                                    <li>Upload your payment proof (if applicable)</li>
-                                    <li>Wait for payment verification confirmation</li>
-                                </ul>
+                                    <li className="mb-1">Enter your Reference Number: <strong>{entry?.entryNumber}_{entry?.entryKey}</strong></li>
+                                    <li className="mb-1">Complete the payment process immediately</li>
+                                    <li>Upload your payment proof</li>
+                                </ol>
                             </Section>
 
                             <Section>
-                                <Text className="font-bold text-warning">
-                                    ⚡ Important: If payment is not received by {formattedDeadline},
-                                    your early bird rate will expire and your entry will be converted to regular rate.
+                                <Text className="font-bold text-urgent text-center text-lg">
+                                    ⚠️ AFTER {minutesLeft} MINUTE{minutesLeft !== 1 ? 'S' : ''}, YOUR RATE WILL INCREASE TO REGULAR PRICE!
                                 </Text>
                             </Section>
 
                             <Section>
                                 <Text>
-                                    Need assistance? Contact our support team. We're here to help ensure
-                                    your registration process goes smoothly.
-                                </Text>
-                                <Text>
-                                    Don't miss out on your early bird savings - complete your payment today!
+                                    Need immediate assistance? Contact our support team right away.
+                                    Don't lose your early bird savings!
                                 </Text>
                             </Section>
 
@@ -285,8 +257,7 @@ const EarlyBirdReminderEmail = ({
                                         Cagayan de Oro City, Misamis Oriental
                                     </span>
                                     <span className="text-[0.65rem] text-slate-500 text-center block">
-                                        This is an automated reminder. If you've already completed your payment,
-                                        please disregard this message.
+                                        This is an automated urgent reminder. Please complete your payment immediately.
                                     </span>
                                 </Section>
                             </Section>

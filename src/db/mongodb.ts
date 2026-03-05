@@ -1,6 +1,8 @@
 import mongoose from "mongoose"
 import { MONGODB_URI } from "../conf/env.js"
+import { setServers } from "node:dns/promises"
 
+setServers(["1.1.1.1", "8.8.8.8"])
 // Connect to Database
 const connectDB = async () => {
   if (!MONGODB_URI)
