@@ -32,4 +32,4 @@ cron.schedule('*/5 * * * *', async () => {
     }
 });
 
-console.log('⏰ Early bird expiry scheduler initialized (checking every 10 minutes for 10-minute expiry)'); // ✅ CORRECT
+// console.log('⏰ Early bird expiry scheduler initialized (checking every 10 minutes for 10-minute expiry)'); // ✅ CORRECT
