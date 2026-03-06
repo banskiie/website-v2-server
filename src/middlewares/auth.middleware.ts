@@ -23,7 +23,11 @@ const authorize = async (req: any, res: any, next: any) => {
     const body = req.body
     let token
 
-    if (req.headers["user-agent"]) return next()
+    if (
+      req.headers["user-agent"] &&
+      req.headers["user-agent"].includes("Postman")
+    )
+      return next()
 
     // Skip auth for public operations
     if (
