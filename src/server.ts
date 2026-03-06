@@ -64,7 +64,7 @@ async function startServer() {
   // 🚀 Start the HTTP backup server
   httpServer.listen(PORT, Number(IP_ADDRESS), () => {
     console.log(`🌐 HTTP HRIS API at: http://${IP_ADDRESS}:${PORT}`)
-    console.log('⏰ Early bird expiry scheduler should now be running...')
+    // console.log('⏰ Early bird expiry scheduler should now be running...')
   })
 }
 

@@ -3701,7 +3701,7 @@ const entryResolvers = {
 
         // Calculate early bird expiry date (10 MINUTES from approval date)
         const levelApprovedDate = new Date();
-        const earlyBirdExpiryDate = new Date(levelApprovedDate.getTime() + 2 * 60 * 1000); // Add 2 minutes in milliseconds
+        const earlyBirdExpiryDate = new Date(levelApprovedDate.getTime() + 10 * 60 * 1000); // Add 10 minutes in milliseconds
 
         // Format the expiry date for display
         const formattedExpiryDate = format(earlyBirdExpiryDate, 'MMM dd, yyyy h:mm a');
@@ -3723,7 +3723,7 @@ const entryResolvers = {
                     date: new Date(),
                     by: ctx.user!._id,
                     reason: existingEntry.isEarlyBird
-                      ? `Early bird rate valid until ${formattedExpiryDate} (10 minutes from now). Please complete payment before expiry.`
+                      ? `Early bird rate valid until ${formattedExpiryDate}. Please complete payment before expiry.`
                       : `Payment required: ₱${pendingAmount.toLocaleString()}`,
                   },
                 ],
@@ -3883,7 +3883,7 @@ const entryResolvers = {
         return {
           ok: true,
           message: existingEntry.isEarlyBird
-            ? `Entry approved successfully with early bird rate. Payment must be completed by ${formattedExpiryDate} (10 minutes from now).`
+            ? `Entry approved successfully with early bird rate. Payment must be completed by ${formattedExpiryDate}.`
             : "Entry approved successfully.",
         };
       } catch (error) {
