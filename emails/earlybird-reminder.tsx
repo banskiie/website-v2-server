@@ -44,7 +44,6 @@ const EarlyBirdReminderEmail = ({
         })
         : 'End of Day Today'
 
-    // Get count of pending early bird entries for this tournament
     const pendingCount = allEntries.length || 1
 
     return (
@@ -102,7 +101,7 @@ const EarlyBirdReminderEmail = ({
 
                             <Section className="bg-urgent/10 p-4 rounded border border-urgent/30 text-center">
                                 <Text className="font-bold text-lg m-0">
-                                    ⏰ Time Left: {minutesLeft} minute{minutesLeft !== 1 ? 's' : ''}
+                                    Time Left: {minutesLeft} minute{minutesLeft !== 1 ? 's' : ''}
                                 </Text>
                                 <Text className="text-sm m-0 mt-1">
                                     Deadline: {formattedExpiry}
@@ -124,7 +123,7 @@ const EarlyBirdReminderEmail = ({
 
                             <Section className="bg-white p-4 border-2 border-urgent border-dashed rounded">
                                 <Heading as="h3" className="text-lg font-bold mb-3">
-                                    ⚡ Your Entry - Action Required Now!
+                                    Your Entry - Action Required Now!
                                 </Heading>
 
                                 <Section className="bg-urgent/5 p-3 rounded">
@@ -200,7 +199,7 @@ const EarlyBirdReminderEmail = ({
 
                             <Section className="bg-white p-4 border border-dashed border-urgent rounded">
                                 <Heading as="h3" className="text-sm font-bold mb-2 text-urgent">
-                                    ⚡ Immediate Action Required:
+                                    Immediate Action Required:
                                 </Heading>
                                 <ol className="list-decimal text-sm pl-5 m-0">
                                     <li className="mb-1">Click this link to pay now:{" "}
@@ -219,7 +218,7 @@ const EarlyBirdReminderEmail = ({
 
                             <Section>
                                 <Text className="font-bold text-urgent text-center text-lg">
-                                    ⚠️ AFTER {minutesLeft} MINUTE{minutesLeft !== 1 ? 'S' : ''}, YOUR RATE WILL INCREASE TO REGULAR PRICE!
+                                    ⚠️ AFTER {minutesLeft} MINUTE{minutesLeft !== 1 ? 'S' : ''}, YOUR RATE WILL REVERT BACK TO REGULAR PRICE!
                                 </Text>
                             </Section>
 

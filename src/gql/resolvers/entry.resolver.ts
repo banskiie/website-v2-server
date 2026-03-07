@@ -1843,12 +1843,33 @@ const entryResolvers = {
           "tournament",
         )
 
-        const { earlyBirdRegistrationEnd } = event.tournament.dates
-        const { hasEarlyBird = false } = event.tournament.settings?.hasEarlyBird
+        if (!event) {
+          throw new GraphQLError("Event not found", {
+            extensions: { code: "NOT_FOUND" },
+          })
+        }
 
-        const isEarlyBird = !!(hasEarlyBird && earlyBirdRegistrationEnd)
-          ? new Date() <= earlyBirdRegistrationEnd
+        if (!event.tournament) {
+          throw new GraphQLError("Tournament not found for this event", {
+            extensions: { code: "NOT_FOUND" },
+          })
+        }
+
+        const hasEarlyBird = event.tournament.settings?.hasEarlyBird || false
+        const { earlyBirdRegistrationEnd } = event.tournament.dates
+
+        const now = new Date()
+        const isEarlyBird = hasEarlyBird && earlyBirdRegistrationEnd
+          ? now <= new Date(earlyBirdRegistrationEnd)
           : false
+
+        console.log("=== EARLY BIRD DEBUG ===");
+        console.log("Tournament:", event.tournament.name);
+        console.log("hasEarlyBird setting:", hasEarlyBird);
+        console.log("earlyBirdRegistrationEnd:", earlyBirdRegistrationEnd);
+        console.log("Current date:", now);
+        console.log("Is early bird active:", isEarlyBird);
+        console.log("========================");
 
         const input = {
           ...args.input,
@@ -1864,6 +1885,14 @@ const entryResolvers = {
           })
         }
 
+        const pricePerPlayer = isEarlyBird && event.earlyBirdPricePerPlayer
+          ? event.earlyBirdPricePerPlayer
+          : event.pricePerPlayer
+
+        const pendingAmount = event.type === "DOUBLES"
+          ? 2 * pricePerPlayer
+          : pricePerPlayer
+
         const entry = await Entry.create({
           ...input,
           isEarlyBird,
@@ -1878,22 +1907,39 @@ const entryResolvers = {
             {
               transactionId: null,
               transactionType: TransactionType.INITIAL_FEE,
-              pendingAmount:
-                event.type === "DOUBLES"
-                  ? 2 *
-                  (isEarlyBird
-                    ? event.earlyBirdPricePerPlayer
-                    : event.pricePerPlayer)
-                  : isEarlyBird
-                    ? event.earlyBirdPricePerPlayer
-                    : event.pricePerPlayer,
+              pendingAmount: pendingAmount,
               amountChanged: 0,
               transactionDate: new Date(),
             },
           ],
         })
 
-        // Notify via subscription
+        if (!entry) {
+          throw new GraphQLError("Failed to create entry", {
+            extensions: { code: "INTERNAL_SERVER_ERROR" },
+          })
+        }
+
+        try {
+          await transporter.sendMail({
+            from: `"${event.tournament.name}" <${process.env.SMTP_USER}>`,
+            to: [entry.player1Entry.email, entry.player2Entry?.email]
+              .filter(Boolean)
+              .join(", "),
+            cc: [process.env.SMTP_USER, "development@c-one.ph"].join(", "),
+            subject: `${event.tournament.name} | Registration Under Review`,
+            html: await render(
+              createElement(RegistrationConfirmationEmail, {
+                entry,
+                event,
+                tournament: event.tournament,
+              }),
+            ),
+          })
+        } catch (emailError) {
+          console.error("Failed to send registration email:", emailError)
+        }
+
         pubsub.publish(SUB_TRIGGER, {
           entryChanged: {
             type: "CREATE",
@@ -1916,20 +1962,30 @@ const entryResolvers = {
               eventName: event.name,
               tournamentName: event.tournament.name,
               club: entry.club,
-              isInSoftware: entry.isInSoftware,
+              isInSoftware: entry.isInSoftware || false,
               isEarlyBird: entry.isEarlyBird,
               currentStatus:
                 entry?.statuses[entry?.statuses?.length - 1]?.status ||
                 "PENDING",
+              pendingAmount: pendingAmount,
+              hasOverpayment: false,
+              totalExcess: 0,
+              totalPaid: 0,
+              totalRefundAmount: 0,
+              hasRefunds: false,
+              latestPaymentAmount: 0,
             },
           },
         })
 
         return {
           ok: true,
-          message: "Entry registered successfully",
+          message: isEarlyBird
+            ? "Entry registered successfully with early bird discount!"
+            : "Entry registered successfully",
         }
       } catch (error) {
+        console.error("Register entry error:", error)
         throw error
       }
     }),
@@ -2293,8 +2349,6 @@ const entryResolvers = {
       validateInput(CreateEntrySchema),
     )(async (_: any, args: { input: IEntryInput }, ctx: IContext) => {
       try {
-        console.log('=== CREATE ENTRY DEBUG ===');
-        console.log('1. Received isEarlyBird from frontend:', args.input.isEarlyBird);
 
         const event = await Event.findById(args.input.event)
         if (!event) {
@@ -2479,9 +2533,6 @@ const entryResolvers = {
           ? 2 * pricePerPlayer
           : pricePerPlayer;
 
-        console.log('2. isEarlyBird value before creating entryData:', args.input.isEarlyBird);
-
-        // Prepare entry data
         const entryData: any = {
           ...args.input,
           connectedPlayer1: connectedPlayer1Id,
@@ -2534,12 +2585,8 @@ const entryResolvers = {
         delete entryData.isPlayer1New
         delete entryData.isPlayer2New
 
-        console.log('3. entryData.isEarlyBird before create:', entryData.isEarlyBird);
-
         const entry = await Entry.create(entryData)
 
-        console.log('4. Entry created with ID:', entry._id);
-        console.log('5. isEarlyBird in created entry:', entry.isEarlyBird);
 
         if (!entry) {
           throw new GraphQLError("Failed to create entry", {
@@ -4436,9 +4483,6 @@ const entryResolvers = {
               },
             })
 
-            console.log(
-              `✓ Log created for cancelled entry ${entry.entryNumber} by ${ctx.user.email}`,
-            )
           } catch (logError) {
             console.error(
               "Failed to create log entry for cancellation:",

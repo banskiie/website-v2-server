@@ -2332,13 +2332,6 @@ const refundResolvers = {
           })
         }
 
-        console.log('=== Processing refund for entries ===');
-        console.log('Entry numbers:', args.input.entryList);
-        console.log('Found entries:', entries.map(e => ({
-          entryNumber: e.entryNumber,
-          id: e._id
-        })));
-
         interface EntryData {
           entry: typeof entries[0];
           currentPendingAmount: number;
@@ -2359,37 +2352,18 @@ const refundResolvers = {
         const entriesData: EntryData[] = []
 
         for (const entry of entries) {
-          console.log(`\n--- Processing entry: ${entry.entryNumber} ---`);
-
-          console.log('All transactions for this entry:');
-          if (entry.transactions && entry.transactions.length > 0) {
-            entry.transactions.forEach((t, idx) => {
-              console.log(`  Transaction ${idx}:`, {
-                transactionId: t.transactionId,
-                transactionType: t.transactionType,
-                amountChanged: t.amountChanged,
-                pendingAmount: t.pendingAmount,
-                transactionDate: t.transactionDate
-              });
-            });
-          }
-
           const lastTransaction = entry.transactions?.[entry.transactions.length - 1]
           const currentPendingAmount = lastTransaction?.pendingAmount || 0
 
-          // Calculate total paid from all BALANCE_PAYMENT transactions (positive amounts only)
           const totalPaid = entry.transactions
             ?.filter(t => t.transactionType === TransactionType.BALANCE_PAYMENT && t.amountChanged > 0)
             .reduce((sum, t) => sum + (t.amountChanged || 0), 0) || 0
 
-          // Calculate refundable amount (total paid - what's left pending)
           const refundableAmount = totalPaid - currentPendingAmount
 
-          // Check if there's excess (negative pending amount - overpayment)
           const hasExcess = currentPendingAmount < 0
           const excessAmount = hasExcess ? Math.abs(currentPendingAmount) : 0
 
-          // Calculate event price
           const eventPrice = entry.event.type === "DOUBLES"
             ? (entry.isEarlyBird
               ? (entry.event.earlyBirdPricePerPlayer || 0) * 2
@@ -2398,8 +2372,6 @@ const refundResolvers = {
               ? (entry.event.earlyBirdPricePerPlayer || 0)
               : (entry.event.pricePerPlayer || 0))
 
-          // ============= GET VERIFIED PAYMENTS FOR THIS ENTRY =============
-          // Find all verified payments for this entry
           const allPayments = await paymentModel.find({
             "entryList.entry": entry._id
           });
@@ -2415,16 +2387,6 @@ const refundResolvers = {
               date: p.paymentDate
             }))
             .sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime()); // newest first
-
-          console.log('Entry summary:', {
-            currentPendingAmount,
-            totalPaid,
-            refundableAmount,
-            hasExcess,
-            excessAmount,
-            eventPrice,
-            verifiedPaymentsCount: verifiedPayments.length
-          });
 
           if (refundableAmount > 0) {
             totalRefundableAmount += refundableAmount
@@ -2448,18 +2410,11 @@ const refundResolvers = {
           })
         }
 
-        console.log('\n=== Creating refund record ===');
         const refund = await Refund.create({
           ...args.input,
           entryList: entries.map(e => e._id),
           uploadedBy: ctx.user?._id,
         })
-        console.log('Refund created:', {
-          id: refund._id,
-          referenceNumber: refund.referenceNumber,
-          amount: refund.amount
-        });
-
         let remainingAmount = args.input.amount
         const updatedEntries: typeof entries = []
 
@@ -2480,15 +2435,10 @@ const refundResolvers = {
 
           if (entryRefundAmount <= 0) continue
 
-          console.log(`entryRefundAmount: ${entryRefundAmount}`);
-
-          // Get the entry's current status
           const currentEntry = await Entry.findById(entry._id).select('statuses');
           const lastStatus = currentEntry?.statuses?.[currentEntry.statuses.length - 1]?.status;
           const isCancelled = lastStatus === EntryStatus.CANCELLED;
 
-          // ============= FIXED: Determine which verified payments to deduct refund from =============
-          // We need to deduct the refund from the most recent verified payments first (LIFO)
           let remainingRefund = entryRefundAmount;
           const refundAllocation: Array<{ paymentId: string; amount: number }> = [];
 
@@ -2504,44 +2454,23 @@ const refundResolvers = {
             remainingRefund -= amountFromThisPayment;
           }
 
-          console.log('Refund allocation:', refundAllocation);
-          // ==========================================================================================
-
-          // Calculate net paid after refund
           const netPaidAfterRefund = totalPaid - entryRefundAmount
 
-          // Check if entry remains fully paid after refund
           const remainsFullyPaid = netPaidAfterRefund >= eventPrice
 
-          console.log(`Entry ${entry.entryNumber} payment status after refund:`, {
-            totalPaidBeforeRefund: totalPaid,
-            refundAmount: entryRefundAmount,
-            netPaidAfterRefund,
-            eventPrice,
-            remainsFullyPaid,
-            currentStatus: lastStatus
-          })
-
-          // Calculate new pending amount after refund based on status
           let newPendingAmount: number
           let refundAppliedToExcess = 0
           let excessAfterRefund = 0
           let overRefundAmount = 0
 
           if (isCancelled) {
-            // CANCELLED STATUS - Ignore excess, refund from principal only
-            console.log(`Entry is CANCELLED - excess: ₱${excessAmount} (untouched), principal: ₱${totalPaid}`);
 
-            // Refund comes entirely from principal
             const refundFromPrincipal = entryRefundAmount;
 
-            // Calculate remaining principal
             const remainingPrincipal = totalPaid - refundFromPrincipal;
 
-            // Excess remains unchanged
             newPendingAmount = -excessAmount;
 
-            // Update the BALANCE_PAYMENT transaction - keep excess untouched
             await Entry.updateOne(
               {
                 _id: entry._id,
@@ -2553,10 +2482,6 @@ const refundResolvers = {
                 }
               }
             );
-
-            console.log(`Refunded from principal: ₱${refundFromPrincipal}`);
-            console.log(`Remaining principal to refund: ₱${remainingPrincipal}`);
-            console.log(`Excess remains: ₱${excessAmount} (untouched)`);
 
             overRefundAmount = 0;
 
@@ -2571,18 +2496,13 @@ const refundResolvers = {
 
             excessAfterRefund = Math.max(0, excessAmount - refundAppliedToExcess)
 
-            console.log(`Has excess: refundAppliedToExcess=${refundAppliedToExcess}, refundAfterExcess=${refundAfterExcess}`);
-
           } else {
-            // NORMAL STATUS NO EXCESS - All refund goes to over-refund
             newPendingAmount = Number((currentPendingAmount + entryRefundAmount).toFixed(2))
             overRefundAmount = entryRefundAmount
-            console.log(`No excess, creating over-refund: ${newPendingAmount}`);
           }
 
           const isOverRefund = newPendingAmount > 0;
 
-          // ============= DETERMINE THE NEW ENTRY STATUS =============
           let newEntryStatus: EntryStatus
 
           if (isCancelled) {
@@ -2598,37 +2518,25 @@ const refundResolvers = {
             newEntryStatus = EntryStatus.PAYMENT_PAID
           }
 
-          console.log(`Entry ${entry.entryNumber} new status: ${newEntryStatus}`);
-          // ==========================================================
-
-          console.log(`Debug - newPendingAmount: ${newPendingAmount}, isOverRefund: ${isOverRefund}, overRefundAmount: ${overRefundAmount}`);
-
-          // Create timestamps
           const refundTimestamp = new Date()
           const balanceTimestamp = new Date(refundTimestamp.getTime() + 1000)
 
-          // ============= FIXED: Add REFUND_PAYMENT transactions for each affected verified payment =============
-          // Add a separate REFUND_PAYMENT transaction for each verified payment we're refunding from
           for (const allocation of refundAllocation) {
             await Entry.findByIdAndUpdate(
               entry._id,
               {
                 $push: {
                   transactions: {
-                    transactionId: allocation.paymentId, // Use the actual payment ID being refunded from
+                    transactionId: allocation.paymentId,
                     transactionType: TransactionType.REFUND_PAYMENT,
                     pendingAmount: newPendingAmount,
-                    amountChanged: -allocation.amount, // Negative for refund
+                    amountChanged: -allocation.amount,
                     transactionDate: refundTimestamp,
                   },
                 },
               }
             );
-            console.log(`  Added REFUND_PAYMENT of ₱${allocation.amount} from payment ${allocation.paymentId}`);
           }
-          // ====================================================================================================
-
-          // Add a status update for the refund
           await Entry.findByIdAndUpdate(
             entry._id,
             {
@@ -2643,11 +2551,8 @@ const refundResolvers = {
             }
           )
 
-          // Handle BALANCE_PAYMENT for over-refund cases (only for non-cancelled entries)
           if (isOverRefund && overRefundAmount > 0 && !isCancelled) {
-            console.log(`Adding BALANCE_PAYMENT transaction for over-refund of ₱${overRefundAmount}`);
 
-            // Get the latest BALANCE_PAYMENT transaction from this entry
             const entryWithTransactions = await Entry.findById(entry._id).select('transactions');
 
             let latestBalanceTxId = refund._id.toString()
@@ -2663,7 +2568,6 @@ const refundResolvers = {
                 if (latestTransaction) {
                   latestBalanceTxId = latestTransaction.transactionId;
                   originalAmountChanged = latestTransaction.amountChanged;
-                  console.log(`Using latest BALANCE_PAYMENT transaction ID: ${latestBalanceTxId} with amountChanged: ${originalAmountChanged}`);
                 }
               }
             }
@@ -2683,7 +2587,6 @@ const refundResolvers = {
               },
             };
 
-            // Add status update for non-cancelled entries with over-refund
             if (!isCancelled) {
               if (!updateObject.$push.statuses) {
                 updateObject.$push.statuses = [];
@@ -2694,7 +2597,6 @@ const refundResolvers = {
                 by: ctx.user?._id,
                 reason: `Refund of ₱${entryRefundAmount.toFixed(2)} processed. ${remainsFullyPaid ? 'Entry remains fully paid.' : `New balance due: ₱${Math.max(0, eventPrice - netPaidAfterRefund).toFixed(2)}`} Refund Ref: ${refund.referenceNumber}`,
               });
-              console.log(`Entry is not cancelled, updating status to ${newEntryStatus}`);
             }
 
             await Entry.findByIdAndUpdate(
@@ -2722,7 +2624,6 @@ const refundResolvers = {
                 new Date(a.transactionDate).getTime() - new Date(b.transactionDate).getTime()
               );
             }
-            console.log(`Entry ${entry.entryNumber} updated successfully with ${refundAllocation.length} REFUND_PAYMENT transaction(s)`);
             updatedEntries.push(fullyUpdatedEntry)
           }
 
@@ -2747,7 +2648,6 @@ const refundResolvers = {
               },
             },
           })
-          console.log('Refund log created');
         } catch (logError) {
           console.error("Failed to create refund log:", logError)
         }
@@ -2767,7 +2667,6 @@ const refundResolvers = {
           },
         })
 
-        // Publish entry changed events with ALL financial fields
         for (const updatedEntry of updatedEntries) {
           const latestTransaction = updatedEntry.transactions?.[updatedEntry.transactions.length - 1]
           const pendingAmount = latestTransaction?.pendingAmount ?? 0
@@ -2777,35 +2676,19 @@ const refundResolvers = {
           const totalOverRefund = hasOverRefund ? pendingAmount : 0
           const currentStatus = updatedEntry.statuses?.[updatedEntry.statuses.length - 1]?.status
 
-          // Calculate total paid from all BALANCE_PAYMENT transactions
           const totalPaid = updatedEntry.transactions
             ?.filter(t => t.transactionType === TransactionType.BALANCE_PAYMENT && t.amountChanged > 0)
             .reduce((sum, t) => sum + (t.amountChanged || 0), 0) || 0
 
-          // Calculate total refund amount from REFUND_PAYMENT transactions
           const totalRefundAmount = updatedEntry.transactions
             ?.filter(t => t.transactionType === TransactionType.REFUND_PAYMENT)
             .reduce((sum, t) => sum + Math.abs(t.amountChanged), 0) || 0
 
-          // Check if there are any refunds
           const hasRefunds = totalRefundAmount > 0
 
-          // Calculate the latest payment amount
           const latestPaymentAmount = updatedEntry.transactions
             ?.filter(t => t.transactionType === TransactionType.BALANCE_PAYMENT && t.amountChanged > 0)
             .sort((a, b) => new Date(b.transactionDate).getTime() - new Date(a.transactionDate).getTime())[0]?.amountChanged || 0
-
-          console.log(`Publishing ENTRY_CHANGED for ${updatedEntry.entryNumber}:`, {
-            hasOverpayment,
-            hasOverRefund,
-            pendingAmount,
-            totalExcess,
-            totalOverRefund,
-            currentStatus,
-            totalPaid,
-            totalRefundAmount,
-            hasRefunds
-          });
 
           pubsub.publish("ENTRY_CHANGED", {
             entryChanged: {
@@ -2874,7 +2757,6 @@ const refundResolvers = {
               ),
             });
 
-            console.log(`✓ Refund email sent for ${refund.referenceNumber}`);
           } catch (emailError) {
             console.error("Failed to send refund email:", emailError);
 
@@ -2896,8 +2778,6 @@ const refundResolvers = {
         }).catch(error => {
           console.error("Unhandled error in refund email sending promise:", error);
         });
-
-        console.log('=== Refund process completed ===\n');
 
         return {
           ok: true,

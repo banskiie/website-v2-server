@@ -39,7 +39,7 @@ async function startServer() {
   await server.start()
 
   app.use(cors({
-    origin: "https://192.168.1.83:3000",
+    origin: "https://192.168.6.64:3000",
     credentials: true
   }))
   app.use(express.json())

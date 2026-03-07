@@ -270,22 +270,14 @@ entrySchema.pre("save", async function (next) {
     }
   }
 
-  console.log('=== MODEL PRE-SAVE HOOK ===');
-  console.log('isNew:', this.isNew);
-  console.log('isEarlyBird before check:', this.isEarlyBird);
-  console.log('tournament.hasEarlyBird:', tournament.settings.hasEarlyBird);
-  console.log('earlyBirdRegistrationEnd:', tournament.dates.earlyBirdRegistrationEnd);
-  console.log('current date:', new Date());
-  console.log('should be early bird:', new Date() <= tournament.dates.earlyBirdRegistrationEnd!);
 
   if (this.isEarlyBird === undefined) {
     if (tournament.settings.hasEarlyBird) {
       const now = new Date()
       this.isEarlyBird = now <= tournament.dates.earlyBirdRegistrationEnd!
-      console.log('Auto-setting isEarlyBird to:', this.isEarlyBird);
     }
   } else {
-    console.log('Preserving existing isEarlyBird value:', this.isEarlyBird);
+    console.error('Preserving existing isEarlyBird value:', this.isEarlyBird);
   }
 
   next()

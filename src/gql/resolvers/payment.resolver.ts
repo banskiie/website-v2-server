@@ -429,10 +429,8 @@ const paymentResolvers = {
         if (lastEntry) {
           lastEntry.newPendingAmount -= remainingPayment;
           lastEntry.amountPaid += remainingPayment;
-          console.log(`Overpayment of ₱${remainingPayment} added to entry ${lastEntry.entry.entryNumber} as excess`);
         }
 
-        // Calculate if there's any overpayment for logging
         const totalOverpayment = remainingPayment > 0 ? remainingPayment : 0;
 
         const payment = await Payment.create({
@@ -487,12 +485,11 @@ const paymentResolvers = {
               }
             })
 
-            console.log(`✓ Log created for payment ${payment.referenceNumber}`)
           } catch (logError) {
             console.error("Failed to create payment log:", logError)
           }
         } else {
-          console.log(`Payment created anonymously: ${payment.referenceNumber}`)
+          console.error(`Payment created anonymously: ${payment.referenceNumber}`)
         }
 
         await Promise.all(
@@ -1674,7 +1671,6 @@ const paymentResolvers = {
         if (lastEntry) {
           lastEntry.newPendingAmount -= remainingPayment;
           lastEntry.amountPaid += remainingPayment;
-          console.log(`Overpayment of ₱${remainingPayment} added to entry ${lastEntry.entry.entryNumber} as excess`);
         }
         // Calculate if there's any overpayment for logging
         const totalOverpayment = remainingPayment > 0 ? remainingPayment : 0;
@@ -1731,12 +1727,11 @@ const paymentResolvers = {
               }
             })
 
-            console.log(`✓ Log created for payment ${payment.referenceNumber}`)
           } catch (logError) {
             console.error("Failed to create payment log:", logError)
           }
         } else {
-          console.log(`Payment created anonymously: ${payment.referenceNumber}`)
+          console.error(`Payment created anonymously: ${payment.referenceNumber}`)
         }
 
         await Promise.all(
@@ -1765,28 +1760,14 @@ const paymentResolvers = {
                 ? (thisEntry.event.earlyBirdPricePerPlayer || 0)
                 : (thisEntry.event.pricePerPlayer || 0))
 
-            // Determine if entry is fully paid after this payment
             const isFullyPaidAfterThisPayment = netPaidAfterThisPayment >= eventPrice
 
-            console.log(`Entry ${thisEntry.entryNumber} after payment:`, {
-              totalPaidSoFar,
-              totalRefundsSoFar,
-              netPaidAfterThisPayment,
-              eventPrice,
-              isFullyPaidAfterThisPayment
-            })
-
-            // Determine new status based on pending amount AND net paid
             let newStatus: EntryStatus;
             if (dist.newPendingAmount < 0) {
-              // Overpayment case
               newStatus = EntryStatus.PAYMENT_PAID;
             } else if (isFullyPaidAfterThisPayment) {
-              // Entry is fully paid after this payment (net paid covers fee)
-              // But we don't set VERIFIED here because payments need to be verified first
               newStatus = EntryStatus.PAYMENT_PAID;
             } else if (dist.newPendingAmount === 0) {
-              // Exactly paid the pending amount but still not fully paid overall
               newStatus = EntryStatus.PAYMENT_PAID;
             } else {
               newStatus = EntryStatus.PAYMENT_PARTIALLY_PAID;
@@ -1976,7 +1957,6 @@ const paymentResolvers = {
               ),
             });
 
-            console.log(`✓ Email sent for payment ${payment.referenceNumber}`);
           } catch (emailError) {
             console.error("Failed to send payment confirmation email:", emailError);
 
@@ -3897,15 +3877,10 @@ const paymentResolvers = {
             const hasOverpayment = pendingAmount < 0;
             const overpaymentAmount = hasOverpayment ? Math.abs(pendingAmount) : 0;
 
-            // ============= CHECK ALL PAYMENTS FOR THIS ENTRY, EXCLUDING REJECTED ONES =============
-            // Find ALL payments for this entry
             const allPaymentsForEntry = await Payment.find({
               "entryList.entry": entry._id
             });
 
-            console.log(`Entry ${entry.entryNumber} has ${allPaymentsForEntry.length} total payments`);
-
-            // Check the verification status of each payment, EXCLUDING REJECTED payments
             let verifiedPaymentCount = 0;
             let unverifiedPaymentCount = 0;
             let rejectedPaymentCount = 0;
@@ -3917,7 +3892,6 @@ const paymentResolvers = {
               // Skip rejected payments - they don't count toward verification
               if (latestPaymentStatus === PaymentStatus.REJECTED) {
                 rejectedPaymentCount++;
-                console.log(`  Payment ${p.referenceNumber}: status = REJECTED (excluding from verification check)`);
                 continue;
               }
 
@@ -3930,7 +3904,6 @@ const paymentResolvers = {
                 unverifiedPaymentCount++;
               }
 
-              console.log(`  Payment ${p.referenceNumber}: status = ${latestPaymentStatus}`);
             }
 
             // Filter out REJECTED payments for verification check
@@ -3947,54 +3920,35 @@ const paymentResolvers = {
 
             const isThisPaymentVerified = payment.statuses.some(s => s.status === PaymentStatus.VERIFIED);
 
-            console.log(`Entry ${entry.entryNumber}:`);
-            console.log(`  - Total payments: ${allPaymentsForEntry.length}`);
-            console.log(`  - Verified payments: ${verifiedPaymentCount}`);
-            console.log(`  - Unverified payments: ${unverifiedPaymentCount}`);
-            console.log(`  - Rejected payments: ${rejectedPaymentCount}`);
-            console.log(`  - All relevant payments verified: ${allRelevantPaymentsVerified}`);
-            // =======================================================================
-
-            // ============= GET ENTRY FEE FROM INITIAL_FEE TRANSACTION =============
-            // Get fee from INITIAL_FEE transaction
             const initialFeeTransaction = entry.transactions?.find(
               t => t.transactionType === TransactionType.INITIAL_FEE
             );
             const entryFee = initialFeeTransaction?.pendingAmount || 0;
-            // =======================================================================
 
-            // ============= CALCULATE TOTAL PAID FROM VERIFIED PAYMENTS =============
-            // Calculate total paid from VERIFIED payments only
             const totalVerifiedPaid = verifiedPayments.reduce((sum, p) => sum + p.amount, 0);
 
-            // ============= CALCULATE REFUNDS FROM VERIFIED PAYMENTS =============
-            // Get all REFUND_PAYMENT transactions
             const refundTransactions = entry.transactions
               ?.filter(t => t.transactionType === TransactionType.REFUND_PAYMENT) || [];
 
             let totalRefundsFromVerifiedPayments = 0;
 
             for (const refundTx of refundTransactions) {
-              // Find the payment that this refund is associated with
               const refundedPayment = await Payment.findById(refundTx.transactionId);
 
               if (refundedPayment) {
                 const paymentStatus = refundedPayment.statuses[refundedPayment.statuses.length - 1]?.status;
 
-                // Only count refunds from VERIFIED payments
                 if (paymentStatus === PaymentStatus.VERIFIED) {
                   totalRefundsFromVerifiedPayments += Math.abs(refundTx.amountChanged);
-                  console.log(`  ✅ Refund of ₱${Math.abs(refundTx.amountChanged)} from VERIFIED payment ${refundedPayment.referenceNumber} counts toward refunds`);
                 } else {
-                  console.log(`  ❌ Refund of ₱${Math.abs(refundTx.amountChanged)} from ${paymentStatus} payment ${refundedPayment.referenceNumber} does NOT count toward refunds`);
+                  console.error(`Refund of ₱${Math.abs(refundTx.amountChanged)} from ${paymentStatus} payment ${refundedPayment.referenceNumber} does NOT count toward refunds`);
                 }
               } else {
-                // If we can't find the payment, check pendingAmount as indicator
                 if (refundTx.pendingAmount > 0) {
-                  console.log(`  ⚠️ Refund of ₱${Math.abs(refundTx.amountChanged)} from unknown payment with pendingAmount > 0 - likely from REJECTED payment`);
+                  console.error(`Refund of ₱${Math.abs(refundTx.amountChanged)} from unknown payment with pendingAmount > 0 - likely from REJECTED payment`);
                 } else {
                   totalRefundsFromVerifiedPayments += Math.abs(refundTx.amountChanged);
-                  console.log(`  ⚠️ Refund of ₱${Math.abs(refundTx.amountChanged)} from unknown payment with pendingAmount <= 0 - counting as from VERIFIED payment`);
+                  console.error(`Refund of ₱${Math.abs(refundTx.amountChanged)} from unknown payment with pendingAmount <= 0 - counting as from VERIFIED payment`);
                 }
               }
             }
@@ -4016,41 +3970,18 @@ const paymentResolvers = {
             const remainingBalance = Math.max(0, entryFee - netPaidAmount);
             const hasExcessPayment = netPaidAmount > entryFee;
             const excessAmount = hasExcessPayment ? netPaidAmount - entryFee : 0;
-
-            console.log(`Entry ${entry.entryNumber} financials:`);
-            console.log(`  - Entry fee: ₱${entryFee}`);
-            console.log(`  - Total verified paid: ₱${totalVerifiedPaid}`);
-            console.log(`  - Refunds from verified: ₱${totalRefundsFromVerifiedPayments}`);
-            console.log(`  - Net paid amount: ₱${netPaidAmount}`);
-            console.log(`  - All balance payments: ₱${allBalancePayments}`);
-            console.log(`  - Last pending amount: ₱${lastPendingAmount}`);
-            console.log(`  - Is fully paid: ${isEntryFullyPaid}`);
-            console.log(`  - Remaining balance: ₱${remainingBalance}`);
-            console.log(`  - Has excess payment: ${hasExcessPayment}`);
-            console.log(`  - Excess amount: ₱${excessAmount}`);
-            // ====================================================================
-
-            // ============= DETERMINE THE CORRECT STATUS =============
             let finalEntryStatus: EntryStatus;
 
             if (allRelevantPaymentsVerified) {
               if (isEntryFullyPaid) {
-                // All relevant payments are verified AND entry is fully paid
                 finalEntryStatus = EntryStatus.VERIFIED;
-                console.log(`  ✓ Entry is fully paid! Setting status to VERIFIED`);
               } else {
-                // All relevant payments verified but entry is not fully paid
                 finalEntryStatus = EntryStatus.PAYMENT_VERIFIED;
-                console.log(`  ⚠️ Entry has all payments verified but net paid (₱${netPaidAmount}) < entry fee (₱${entryFee})`);
               }
             } else {
-              // Not all relevant payments are verified yet
               finalEntryStatus = EntryStatus.PAYMENT_VERIFIED;
-              console.log(`  ℹ️ Not all payments are verified (${unverifiedPaymentCount} unverified)`);
             }
-            // =========================================================
 
-            // Check if we already added PAYMENT_VERIFIED for this specific payment
             const hasPaymentVerifiedForThisPayment = payment.referenceNumber
               ? entry.statuses.some(s =>
                 s.status === EntryStatus.PAYMENT_VERIFIED &&
@@ -4069,17 +4000,12 @@ const paymentResolvers = {
                 by: ctx.user,
                 reason: `Payment Reference No.: ${payment.referenceNumber || payment._id.toString()}`,
               });
-              console.log(`  ✓ Added PAYMENT_VERIFIED status for payment ${payment.referenceNumber}`);
             }
 
-            // ============= FIXED: CHECK IF ENTRY SHOULD BE VERIFIED =============
-            // Only add VERIFIED if the entry is fully paid based on net paid amount
             if (allRelevantPaymentsVerified && isEntryFullyPaid) {
-              // Check if VERIFIED status already exists
               const hasVerified = entry.statuses.some(s => s.status === EntryStatus.VERIFIED);
 
               if (!hasVerified) {
-                // Remove any existing VERIFIED status if we're adding a new one (optional)
                 entry.statuses = entry.statuses.filter(s => s.status !== EntryStatus.VERIFIED);
 
                 entry.statuses.push({
@@ -4088,9 +4014,6 @@ const paymentResolvers = {
                   by: ctx.user,
                   reason: `All payments verified and entry fully paid. Net paid: ₱${netPaidAmount.toFixed(2)}, Refunds: ₱${totalRefundsFromVerifiedPayments.toFixed(2)}`,
                 });
-                console.log(`  ✓ Added VERIFIED status for entry ${entry.entryNumber}`);
-
-                // Update jerseys to PAID only when entry is fully verified
                 const playerIds = [
                   entry.connectedPlayer1,
                   entry.connectedPlayer2
@@ -4109,7 +4032,6 @@ const paymentResolvers = {
                     })
                     await jersey.save()
 
-                    // Log jersey status update
                     try {
                       const Log = logsModel;
                       await Log.create({
@@ -4154,13 +4076,10 @@ const paymentResolvers = {
                 }
               }
             } else {
-              console.log(`  ℹ️ Entry ${entry.entryNumber} not fully verified yet:`);
-              if (!allRelevantPaymentsVerified) console.log(`     - Not all payments are verified (${unverifiedPaymentCount} unverified, ${rejectedPaymentCount} rejected)`);
-              if (!isEntryFullyPaid) console.log(`     - Net paid (₱${netPaidAmount}) < entry fee (₱${entryFee}) - remaining: ₱${remainingBalance}`);
+              if (!allRelevantPaymentsVerified) console.error(`Not all payments are verified (${unverifiedPaymentCount} unverified, ${rejectedPaymentCount} rejected)`);
+              if (!isEntryFullyPaid) console.error(`Net paid (₱${netPaidAmount}) < entry fee (₱${entryFee}) - remaining: ₱${remainingBalance}`);
             }
-            // ====================================================================
 
-            // Log entry status update
             try {
               const Log = logsModel;
 
@@ -4258,8 +4177,6 @@ const paymentResolvers = {
               .reduce((sum, t) => sum + Math.abs(t.amountChanged), 0) || 0;
 
             const hasRefunds = totalRefundAmount > 0;
-
-            console.log(`Entry ${entry.entryNumber} final status: ${finalEntryStatus}`);
 
             pubsub.publish("ENTRY_CHANGED", {
               entryChanged: {
@@ -4453,7 +4370,6 @@ const paymentResolvers = {
             }
           });
 
-          console.log(`✓ Transfer initiated: ${originalEntriesDisplay} → ${newEntriesDisplay} by ${ctx.user.email}`);
         } catch (logError) {
           console.error("Failed to create log entry for payment transfer initiation:", logError);
         }
@@ -4972,7 +4888,6 @@ const paymentResolvers = {
             }
           });
 
-          console.log(`✓ Transfer completed: ${originalEntriesDisplay} → ${newEntriesDisplay} (₱${payment.amount.toFixed(2)}) by ${ctx.user.email}`);
         } catch (logError) {
           console.error("Failed to create log entry for successful payment transfer:", logError);
         }
@@ -5642,14 +5557,6 @@ const paymentResolvers = {
 
             const hasRefunds = totalRefundAmount > 0;
             const currentStatus = updatedEntry.statuses[updatedEntry.statuses.length - 1]?.status || "PENDING";
-
-            console.log(`Entry ${entry.entryNumber} after rejection:`, {
-              entryFee,
-              totalVerifiedPayments,
-              newPendingAmount,
-              totalPaid,
-              totalRefundAmount
-            });
 
             pubsub.publish("ENTRY_CHANGED", {
               entryChanged: {

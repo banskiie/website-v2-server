@@ -589,8 +589,6 @@ interface EarlyBirdExpiryResult {
 
 export const checkEarlyBirdExpiry = async (reminderMode: boolean = false): Promise<EarlyBirdExpiryResult> => {
     try {
-        console.log(`🔍 Running early bird ${reminderMode ? 'reminder' : 'expiry'} check at:`, new Date().toISOString());
-
         const query: any = {
             isEarlyBird: true,
             earlyBirdExpiryDate: { $ne: null },
@@ -616,8 +614,6 @@ export const checkEarlyBirdExpiry = async (reminderMode: boolean = false): Promi
                 populate: { path: "tournament" }
             })
             .lean();
-
-        console.log(`📋 Found ${entries.length} entries to check for early bird ${reminderMode ? 'reminders' : 'expiry'}`);
 
         let updatedCount = 0;
         let reminderCount = 0;
@@ -647,39 +643,20 @@ export const checkEarlyBirdExpiry = async (reminderMode: boolean = false): Promi
             );
             const approvedDate = levelApprovedStatus ? new Date(levelApprovedStatus.date) : null;
 
-            // Log for debugging
-            console.log(`\n📝 Entry ${entry.entryNumber}:`);
-            console.log(`   - Stored expiry (10min): ${format(storedExpiryDate, 'MMM dd, yyyy h:mm a')}`);
             if (earlyBirdPaymentEnd) {
-                console.log(`   - Tournament earlyBirdPaymentEnd: ${format(earlyBirdPaymentEnd, 'MMM dd, yyyy h:mm a')}`);
+                console.error(`   - Tournament earlyBirdPaymentEnd: ${format(earlyBirdPaymentEnd, 'MMM dd, yyyy h:mm a')}`);
             }
-            console.log(`   - ACTUAL expiry: ${format(actualExpiryDate, 'MMM dd, yyyy h:mm a')}`);
-            console.log(`   - Minutes until expiry: ${minutesUntilExpiry}`);
-
             // if (reminderMode) {
             //     // Send reminders at 5, 3, and 1 minutes before the ACTUAL expiry
             //     if (minutesUntilExpiry === 5 || minutesUntilExpiry === 3 || minutesUntilExpiry === 1) {
             //         console.log(`⚠️ REMINDER: Entry ${entry.entryNumber} - Only ${minutesUntilExpiry} minute${minutesUntilExpiry > 1 ? 's' : ''} left for early bird rate!`);
             //         reminderCount++;
             if (reminderMode) {
-                console.log(`\n🔍 === REMINDER CHECK START [${new Date().toISOString()}] ===`);
-                console.log(`📋 Processing entry: ${entry.entryNumber}`);
 
                 const reminderExpiryDate = new Date(entry.earlyBirdExpiryDate!);
                 const minutesUntilReminderExpiry = differenceInMinutes(reminderExpiryDate, now);
 
-                console.log(`📅 Stored expiry (10min window): ${format(reminderExpiryDate, 'MMM dd, yyyy h:mm a')}`);
-                console.log(`⏱️ Raw minutes until reminder expiry: ${minutesUntilReminderExpiry}`);
-                console.log(`🎯 Checking if minutes === 5, 3, or 1: ${minutesUntilReminderExpiry === 5 || minutesUntilReminderExpiry === 3 || minutesUntilReminderExpiry === 1}`);
-
-                // Log the exact minute values for debugging
-                console.log(`   - Is 5? ${minutesUntilReminderExpiry === 5}`);
-                console.log(`   - Is 3? ${minutesUntilReminderExpiry === 3}`);
-                console.log(`   - Is 1? ${minutesUntilReminderExpiry === 1}`);
-
                 if (minutesUntilReminderExpiry === 5 || minutesUntilReminderExpiry === 3 || minutesUntilReminderExpiry === 1) {
-                    console.log(`🎯 REMINDER TRIGGERED at exactly ${minutesUntilReminderExpiry} minutes!`);
-                    console.log(`📧 Attempting to send email...`);
                     reminderCount++;
 
                     try {
@@ -702,8 +679,6 @@ export const checkEarlyBirdExpiry = async (reminderMode: boolean = false): Promi
                         ].filter(Boolean);
 
                         if (playerEmails.length > 0) {
-                            console.log(`📨 Sending email to: ${playerEmails.join(", ")}`);
-                            console.log(`📝 Email subject: ⏰ ${minutesUntilReminderExpiry} Minute Warning...`);
 
                             await transporter.sendMail({
                                 from: `"${entry.event.tournament.name}" <${process.env.SMTP_USER}>`,
@@ -719,17 +694,15 @@ export const checkEarlyBirdExpiry = async (reminderMode: boolean = false): Promi
                                     })
                                 ),
                             });
-                            console.log(`✅ Email sent successfully for entry ${entry.entryNumber}`);
                         } else {
-                            console.log(`❌ No valid email addresses for entry ${entry.entryNumber}`);
+                            console.error(`No valid email addresses for entry ${entry.entryNumber}`);
                         }
                     } catch (emailError) {
-                        console.error(`❌ Failed to send email:`, emailError);
+                        console.error(`Failed to send email:`, emailError);
                     }
                 } else {
-                    console.log(`⏸️ No reminder triggered for entry ${entry.entryNumber} (minutes: ${minutesUntilReminderExpiry})`);
+                    console.error(`⏸️ No reminder triggered for entry ${entry.entryNumber} (minutes: ${minutesUntilReminderExpiry})`);
                 }
-                console.log(`=== END CHECK FOR ${entry.entryNumber} ===\n`);
                 continue;
             }
 
@@ -741,13 +714,6 @@ export const checkEarlyBirdExpiry = async (reminderMode: boolean = false): Promi
                 (!earlyBirdPaymentEnd || isAfter(now, earlyBirdPaymentEnd));
 
             if (shouldExpire) {
-                console.log(`⏰ Entry ${entry.entryNumber} early bird expired!`);
-                console.log(`   Expired at: ${now.toISOString()}`);
-                console.log(`   Reason: ${isAfter(now, storedExpiryDate) ? '10-minute window passed' : ''} ${(!earlyBirdPaymentEnd || isAfter(now, earlyBirdPaymentEnd)) ? 'and tournament early bird payment deadline passed' : ''}`);
-
-                if (approvedDate) {
-                    console.log(`   Approved at: ${approvedDate.toISOString()}`);
-                }
 
                 const event = await Event.findById(entry.event._id);
                 if (!event) {
@@ -758,8 +724,6 @@ export const checkEarlyBirdExpiry = async (reminderMode: boolean = false): Promi
                 const regularPrice = event.type === "DOUBLES"
                     ? (event.pricePerPlayer || 0) * 2
                     : (event.pricePerPlayer || 0);
-
-                console.log(`💰 Entry ${entry.entryNumber} - Regular price: ₱${regularPrice}`);
 
                 const updatedEntry = await Entry.findByIdAndUpdate(
                     entry._id,
@@ -786,8 +750,6 @@ export const checkEarlyBirdExpiry = async (reminderMode: boolean = false): Promi
 
                 if (updatedEntry) {
                     updatedCount++;
-                    console.log(`✅ Entry ${entry.entryNumber} successfully updated to regular price`);
-
                     try {
                         const playerEmails = [
                             entry.player1Entry.email,
@@ -816,7 +778,6 @@ export const checkEarlyBirdExpiry = async (reminderMode: boolean = false): Promi
                                     })
                                 ),
                             });
-                            console.log(`📧 Sent expiry notification email for entry ${entry.entryNumber}`);
                         }
                     } catch (emailError) {
                         console.error(`❌ Failed to send expiry email for entry ${entry.entryNumber}:`, emailError);
@@ -897,29 +858,24 @@ export const checkEarlyBirdExpiry = async (reminderMode: boolean = false): Promi
                                     }
                                 }
                             });
-                            console.log(`📢 Published entry change for ${populatedEntry.entryNumber} with amount ₱${pendingAmount}`);
                         }
                     } catch (pubsubError) {
                         console.error("❌ Failed to publish entry change:", pubsubError);
                     }
                 }
             } else if (isAfter(now, storedExpiryDate) && earlyBirdPaymentEnd && !isAfter(now, earlyBirdPaymentEnd)) {
-                // This case: 10-minute window passed but tournament early bird deadline hasn't passed yet
-                console.log(`⏳ Entry ${entry.entryNumber} - 10-minute window passed, but tournament early bird deadline (${format(earlyBirdPaymentEnd, 'MMM dd, yyyy h:mm a')}) hasn't passed yet. Keeping early bird rate.`);
             } else {
-                console.log(`⏳ Entry ${entry.entryNumber} - ${minutesUntilExpiry} minutes remaining for early bird rate`);
+                console.error(`Entry ${entry.entryNumber} - ${minutesUntilExpiry} minutes remaining for early bird rate`);
             }
         }
 
         if (reminderMode) {
-            console.log(`✅ Early bird reminder check completed. Sent ${reminderCount} reminders.`);
             return {
                 success: true,
                 updatedCount: 0,
                 reminderCount: reminderCount
             };
         } else {
-            console.log(`✅ Early bird expiry check completed. Updated ${updatedCount} entries.`);
             return {
                 success: true,
                 updatedCount: updatedCount

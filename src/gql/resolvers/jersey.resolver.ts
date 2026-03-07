@@ -297,13 +297,9 @@ export default {
             paidEntryNumber = entry.entryNumber
             latestStatus =
               entry.statuses[entry.statuses.length - 1]?.status ?? null
-            console.log("Found fully paid entry:", entry.entryNumber)
             break
           }
         }
-
-        console.log("Final result - hasFullyPaidEntry:", hasFullyPaidEntry)
-        console.log("Final result - paidEntryNumber:", paidEntryNumber)
 
         return {
           playerId: args.playerId,
@@ -347,11 +343,11 @@ export default {
                   ?.pendingAmount || 0,
               playerEntry: playerEntry
                 ? {
-                    firstName: playerEntry.firstName,
-                    middleName: playerEntry.middleName || "",
-                    lastName: playerEntry.lastName,
-                    fullName: `${playerEntry.firstName} ${playerEntry.middleName ? playerEntry.middleName + " " : ""}${playerEntry.lastName}`,
-                  }
+                  firstName: playerEntry.firstName,
+                  middleName: playerEntry.middleName || "",
+                  lastName: playerEntry.lastName,
+                  fullName: `${playerEntry.firstName} ${playerEntry.middleName ? playerEntry.middleName + " " : ""}${playerEntry.lastName}`,
+                }
                 : null,
             } as any
           }),
@@ -513,7 +509,7 @@ export default {
           currentStatus:
             populatedJersey.statuses?.length > 0
               ? populatedJersey.statuses[populatedJersey.statuses.length - 1]
-                  ?.status
+                ?.status
               : "UNKNOWN",
         }
 
