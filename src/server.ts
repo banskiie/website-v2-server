@@ -10,7 +10,7 @@ import cookieParser from "cookie-parser"
 import { expressMiddleware } from "@as-integrations/express5"
 import { apiLimiter } from "./middlewares/rateLimiter.middleware.js"
 
-import { IP_ADDRESS, PORT } from "./conf/env.js"
+import { IP_ADDRESS, PORT, CLIENT_URL } from "./conf/env.js"
 import connectDB from "./db/mongodb.js"
 import { createApolloServer } from "./conf/apollo.js"
 import authorize from "./middlewares/auth.middleware.js"
@@ -38,10 +38,12 @@ async function startServer() {
   const server = createApolloServer(httpServer)
   await server.start()
 
-  app.use(cors({
-    origin: "https://192.168.6.64:3000",
-    credentials: true
-  }))
+  app.use(
+    cors({
+      origin: CLIENT_URL,
+      credentials: true,
+    }),
+  )
   app.use(express.json())
   app.use(express.urlencoded({ extended: false }))
   app.use(cookieParser())
