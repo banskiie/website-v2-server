@@ -1863,13 +1863,13 @@ const entryResolvers = {
           ? now <= new Date(earlyBirdRegistrationEnd)
           : false
 
-        console.log("=== EARLY BIRD DEBUG ===");
-        console.log("Tournament:", event.tournament.name);
-        console.log("hasEarlyBird setting:", hasEarlyBird);
-        console.log("earlyBirdRegistrationEnd:", earlyBirdRegistrationEnd);
-        console.log("Current date:", now);
-        console.log("Is early bird active:", isEarlyBird);
-        console.log("========================");
+        // console.log("=== EARLY BIRD DEBUG ===");
+        // console.log("Tournament:", event.tournament.name);
+        // console.log("hasEarlyBird setting:", hasEarlyBird);
+        // console.log("earlyBirdRegistrationEnd:", earlyBirdRegistrationEnd);
+        // console.log("Current date:", now);
+        // console.log("Is early bird active:", isEarlyBird);
+        // console.log("========================");
 
         const input = {
           ...args.input,
