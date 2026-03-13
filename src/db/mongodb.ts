@@ -14,7 +14,7 @@ const connectDB = async () => {
       appName: "websiteV2",
       dbName: "websiteV2",
     })
-    console.log("🍃 MongoDB connected...")
+    // console.log("🍃 MongoDB connected...")
   } catch (error) {
     console.error("Error connecting to database: ", error)
     process.exit(1)

@@ -1107,16 +1107,13 @@ const entryResolvers = {
             },
           ]
 
-          // Fetch from DB
           let data = await Entry.aggregate(pipeline)
 
           const edges = data.slice(0, first).map((edge) => ({
             node: edge,
-            // Encode the cursor
             cursor: toCursor("entry", edge._id.toString()),
           }))
 
-          // Get total count (remove id and count all documents that match other criteria)
           const total = await Entry.aggregate([
             {
               $match: (() => {
@@ -1843,12 +1840,33 @@ const entryResolvers = {
           "tournament",
         )
 
-        const { earlyBirdRegistrationEnd } = event.tournament.dates
-        const { hasEarlyBird = false } = event.tournament.settings?.hasEarlyBird
+        if (!event) {
+          throw new GraphQLError("Event not found", {
+            extensions: { code: "NOT_FOUND" },
+          })
+        }
 
-        const isEarlyBird = !!(hasEarlyBird && earlyBirdRegistrationEnd)
-          ? new Date() <= earlyBirdRegistrationEnd
+        if (!event.tournament) {
+          throw new GraphQLError("Tournament not found for this event", {
+            extensions: { code: "NOT_FOUND" },
+          })
+        }
+
+        const hasEarlyBird = event.tournament.settings?.hasEarlyBird || false
+        const { earlyBirdRegistrationEnd } = event.tournament.dates
+
+        const now = new Date()
+        const isEarlyBird = hasEarlyBird && earlyBirdRegistrationEnd
+          ? now <= new Date(earlyBirdRegistrationEnd)
           : false
+
+        // console.log("=== EARLY BIRD DEBUG ===");
+        // console.log("Tournament:", event.tournament.name);
+        // console.log("hasEarlyBird setting:", hasEarlyBird);
+        // console.log("earlyBirdRegistrationEnd:", earlyBirdRegistrationEnd);
+        // console.log("Current date:", now);
+        // console.log("Is early bird active:", isEarlyBird);
+        // console.log("========================");
 
         const input = {
           ...args.input,
@@ -1864,6 +1882,14 @@ const entryResolvers = {
           })
         }
 
+        const pricePerPlayer = isEarlyBird && event.earlyBirdPricePerPlayer
+          ? event.earlyBirdPricePerPlayer
+          : event.pricePerPlayer
+
+        const pendingAmount = event.type === "DOUBLES"
+          ? 2 * pricePerPlayer
+          : pricePerPlayer
+
         const entry = await Entry.create({
           ...input,
           isEarlyBird,
@@ -1878,22 +1904,39 @@ const entryResolvers = {
             {
               transactionId: null,
               transactionType: TransactionType.INITIAL_FEE,
-              pendingAmount:
-                event.type === "DOUBLES"
-                  ? 2 *
-                  (isEarlyBird
-                    ? event.earlyBirdPricePerPlayer
-                    : event.pricePerPlayer)
-                  : isEarlyBird
-                    ? event.earlyBirdPricePerPlayer
-                    : event.pricePerPlayer,
+              pendingAmount: pendingAmount,
               amountChanged: 0,
               transactionDate: new Date(),
             },
           ],
         })
 
-        // Notify via subscription
+        if (!entry) {
+          throw new GraphQLError("Failed to create entry", {
+            extensions: { code: "INTERNAL_SERVER_ERROR" },
+          })
+        }
+
+        try {
+          await transporter.sendMail({
+            from: `"${event.tournament.name}" <${process.env.SMTP_USER}>`,
+            to: [entry.player1Entry.email, entry.player2Entry?.email]
+              .filter(Boolean)
+              .join(", "),
+            cc: [process.env.SMTP_USER, "development@c-one.ph"].join(", "),
+            subject: `${event.tournament.name} | Registration Under Review`,
+            html: await render(
+              createElement(RegistrationConfirmationEmail, {
+                entry,
+                event,
+                tournament: event.tournament,
+              }),
+            ),
+          })
+        } catch (emailError) {
+          console.error("Failed to send registration email:", emailError)
+        }
+
         pubsub.publish(SUB_TRIGGER, {
           entryChanged: {
             type: "CREATE",
@@ -1916,20 +1959,30 @@ const entryResolvers = {
               eventName: event.name,
               tournamentName: event.tournament.name,
               club: entry.club,
-              isInSoftware: entry.isInSoftware,
+              isInSoftware: entry.isInSoftware || false,
               isEarlyBird: entry.isEarlyBird,
               currentStatus:
                 entry?.statuses[entry?.statuses?.length - 1]?.status ||
                 "PENDING",
+              pendingAmount: pendingAmount,
+              hasOverpayment: false,
+              totalExcess: 0,
+              totalPaid: 0,
+              totalRefundAmount: 0,
+              hasRefunds: false,
+              latestPaymentAmount: 0,
             },
           },
         })
 
         return {
           ok: true,
-          message: "Entry registered successfully",
+          message: isEarlyBird
+            ? "Entry registered successfully with early bird discount!"
+            : "Entry registered successfully",
         }
       } catch (error) {
+        console.error("Register entry error:", error)
         throw error
       }
     }),
@@ -2293,8 +2346,6 @@ const entryResolvers = {
       validateInput(CreateEntrySchema),
     )(async (_: any, args: { input: IEntryInput }, ctx: IContext) => {
       try {
-        console.log('=== CREATE ENTRY DEBUG ===');
-        console.log('1. Received isEarlyBird from frontend:', args.input.isEarlyBird);
 
         const event = await Event.findById(args.input.event)
         if (!event) {
@@ -2479,9 +2530,6 @@ const entryResolvers = {
           ? 2 * pricePerPlayer
           : pricePerPlayer;
 
-        console.log('2. isEarlyBird value before creating entryData:', args.input.isEarlyBird);
-
-        // Prepare entry data
         const entryData: any = {
           ...args.input,
           connectedPlayer1: connectedPlayer1Id,
@@ -2534,12 +2582,8 @@ const entryResolvers = {
         delete entryData.isPlayer1New
         delete entryData.isPlayer2New
 
-        console.log('3. entryData.isEarlyBird before create:', entryData.isEarlyBird);
-
         const entry = await Entry.create(entryData)
 
-        console.log('4. Entry created with ID:', entry._id);
-        console.log('5. isEarlyBird in created entry:', entry.isEarlyBird);
 
         if (!entry) {
           throw new GraphQLError("Failed to create entry", {
@@ -3693,20 +3737,20 @@ const entryResolvers = {
             extensions: { code: "NOT_FOUND" },
           });
 
-        // Calculate the pending amount based on event type and early bird status
         const event = existingEntry.event as any;
         const pendingAmount = event.type === "DOUBLES"
           ? 2 * (existingEntry.isEarlyBird ? event.earlyBirdPricePerPlayer : event.pricePerPlayer)
           : (existingEntry.isEarlyBird ? event.earlyBirdPricePerPlayer : event.pricePerPlayer);
 
-        // Calculate early bird expiry date (10 MINUTES from approval date)
+        // 3days
         const levelApprovedDate = new Date();
-        const earlyBirdExpiryDate = new Date(levelApprovedDate.getTime() + 10 * 60 * 1000); // Add 10 minutes in milliseconds
+        // End of day 11:59
+        const earlyBirdExpiryDate = new Date(levelApprovedDate);
 
-        // Format the expiry date for display
+        earlyBirdExpiryDate.setDate(earlyBirdExpiryDate.getDate() + 3);
+        earlyBirdExpiryDate.setHours(23, 59, 59, 999);
         const formattedExpiryDate = format(earlyBirdExpiryDate, 'MMM dd, yyyy h:mm a');
 
-        // First, update the statuses only
         const updatedEntry = await Entry.findByIdAndUpdate(
           args._id,
           {
@@ -3729,7 +3773,6 @@ const entryResolvers = {
                 ],
               },
             },
-            // Store expiry date in the entry (add this field to schema)
             earlyBirdExpiryDate: existingEntry.isEarlyBird ? earlyBirdExpiryDate : null,
           },
           {
@@ -3746,7 +3789,6 @@ const entryResolvers = {
             extensions: { code: "NOT_FOUND" },
           });
 
-        // Then, update the transaction separately
         await Entry.updateOne(
           {
             _id: args._id,
@@ -3759,7 +3801,6 @@ const entryResolvers = {
           }
         );
 
-        // Fetch the fully updated entry with all changes
         const finalEntry = await Entry.findById(args._id)
           .populate({
             path: "event",
@@ -3768,7 +3809,6 @@ const entryResolvers = {
 
         if (!finalEntry) throw new GraphQLError("Entry not found");
 
-        // Log the approval
         try {
           const Log = logsModel;
           const player1Name = `${existingEntry.player1Entry.firstName} ${existingEntry.player1Entry.lastName}`;
@@ -3813,7 +3853,6 @@ const entryResolvers = {
           console.error("Failed to create log entry:", logError);
         }
 
-        // Prepare the entry data for subscription
         const subscriptionEntry = {
           _id: finalEntry._id,
           dateUpdated: new Date(),
@@ -3838,7 +3877,7 @@ const entryResolvers = {
           hasOverpayment: false,
           totalExcess: 0,
           latestPaymentAmount: 0,
-          earlyBirdExpiryDate: existingEntry.isEarlyBird ? earlyBirdExpiryDate : null, // Add this for real-time updates
+          earlyBirdExpiryDate: existingEntry.isEarlyBird ? earlyBirdExpiryDate : null,
         };
 
         pubsub.publish(SUB_TRIGGER, {
@@ -3848,7 +3887,6 @@ const entryResolvers = {
           },
         });
 
-        // Send email with expiry information
         await transporter.sendMail({
           from: `"${finalEntry?.event?.tournament?.name}" <${process.env.SMTP_USER}>`,
           to: [
@@ -3942,7 +3980,6 @@ const entryResolvers = {
               extensions: { code: "NOT_FOUND" },
             })
 
-          // Log the rejection
           try {
             const Log = logsModel
 
@@ -4399,7 +4436,6 @@ const entryResolvers = {
           ])
           await entry?.save()
 
-          // Log the cancellation
           try {
             const Log = logsModel
 
@@ -4436,9 +4472,6 @@ const entryResolvers = {
               },
             })
 
-            console.log(
-              `✓ Log created for cancelled entry ${entry.entryNumber} by ${ctx.user.email}`,
-            )
           } catch (logError) {
             console.error(
               "Failed to create log entry for cancellation:",
@@ -4446,23 +4479,19 @@ const entryResolvers = {
             )
           }
 
-          // Calculate ALL financial fields for the subscription
           const latestTransaction = entry.transactions?.[entry.transactions.length - 1];
           const pendingAmount = latestTransaction?.pendingAmount ?? 0;
           const hasOverpayment = pendingAmount < 0;
           const totalExcess = hasOverpayment ? Math.abs(pendingAmount) : 0;
 
-          // Calculate total paid from all BALANCE_PAYMENT transactions
           const totalPaid = entry.transactions
             ?.filter((t: any) => t.transactionType === "BALANCE_PAYMENT" && t.amountChanged > 0)
             .reduce((sum: number, t: any) => sum + (t.amountChanged || 0), 0) || 0;
 
-          // Calculate total refund amount from REFUND_PAYMENT transactions
           const totalRefundAmount = entry.transactions
             ?.filter((t: any) => t.transactionType === "REFUND_PAYMENT")
             .reduce((sum: number, t: any) => sum + Math.abs(t.amountChanged), 0) || 0;
 
-          // Check if there are any refunds
           const hasRefunds = totalRefundAmount > 0;
 
           pubsub.publish(SUB_TRIGGER, {
@@ -4496,7 +4525,6 @@ const entryResolvers = {
             },
           })
 
-          // Find ALL jerseys for this entry (for both players in doubles)
           const playerIds = [
             entry.connectedPlayer1,
             entry.connectedPlayer2

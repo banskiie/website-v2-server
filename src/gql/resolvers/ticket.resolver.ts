@@ -727,7 +727,7 @@ export default {
       subscribe: withFilter(
         () => pubsub.asyncIterableIterator(MESSAGE_TRIGGER),
         (payload, variables) => {
-          console.log(payload, variables)
+          // console.log(payload, variables)
           return payload.newMessage.ticketId.toString() === variables._id
         },
       ),

@@ -19,33 +19,56 @@ import type { IEntry } from "../src/types/entry.interface.js"
 import type { ITournament } from "../src/types/tournament.interface.js"
 
 interface EarlyBirdReminderEmailProps {
-    entry: IEntry  // Required
-    tournament: ITournament  // Required
-    minutesLeft: number  // Required
-    allEntries?: IEntry[]  // Optional with default
+    entry: IEntry
+    tournament: ITournament
+    minutesLeft: number
+    hoursLeft?: number
+    daysLeft?: number
+    allEntries?: IEntry[]
+    expiryTime?: string
+    expiryDate?: string
+    isFinalHour?: boolean
 }
 
 const EarlyBirdReminderEmail = ({
     entry,
     tournament,
     minutesLeft = 5,
+    hoursLeft,
+    daysLeft,
     allEntries = [],
+    expiryTime = "11:59 PM",
+    expiryDate,
+    isFinalHour = false,
 }: EarlyBirdReminderEmailProps) => {
     const hasPlayer2 = entry?.player2Entry && entry?.event?.type === "DOUBLES"
 
-    // Format the expiry date
-    const formattedExpiry = entry?.earlyBirdExpiryDate
+    const displayHours = hoursLeft ?? Math.floor(minutesLeft / 60);
+    const displayDays = daysLeft ?? Math.floor(displayHours / 24);
+
+    const formattedExpiry = expiryDate || (entry?.earlyBirdExpiryDate
         ? new Date(entry.earlyBirdExpiryDate).toLocaleDateString('en-US', {
             year: 'numeric',
             month: 'long',
             day: 'numeric',
-            hour: '2-digit',
-            minute: '2-digit',
         })
-        : 'End of Day Today'
+        : 'End of Day Today')
 
-    // Get count of pending early bird entries for this tournament
+    const getTimeRemainingText = () => {
+        if (isFinalHour) {
+            return `⚠️ FINAL HOUR - Expires today at ${expiryTime}!`;
+        }
+        if (displayDays > 0) {
+            return `${displayDays} day${displayDays !== 1 ? 's' : ''} (until ${expiryTime})`;
+        }
+        if (displayHours > 0) {
+            return `${displayHours} hour${displayHours !== 1 ? 's' : ''} (until ${expiryTime} today)`;
+        }
+        return `${minutesLeft} minute${minutesLeft !== 1 ? 's' : ''}`;
+    };
+
     const pendingCount = allEntries.length || 1
+    const timeRemainingText = getTimeRemainingText();
 
     return (
         <Tailwind
@@ -89,42 +112,50 @@ const EarlyBirdReminderEmail = ({
                         <Section className="p-5 gap-4 flex flex-col">
                             <Section className="text-center">
                                 <Row>
-                                    <span className="text-2xl font-bold mb-2 text-urgent">
-                                        ⚠️ {minutesLeft} MINUTE WARNING!
+                                    <span className={`text-2xl font-bold mb-2 ${isFinalHour ? 'text-urgent' : 'text-warning'}`}>
+                                        {isFinalHour ? '⚠️ FINAL HOUR WARNING! ⚠️' : `⏰ ${displayDays > 0 ? displayDays : displayHours} ${displayDays > 0 ? 'DAY' : 'HOUR'} WARNING!`}
                                     </span>
                                 </Row>
                                 <Row>
                                     <span className="text-sm">
-                                        Your early bird rate expires in {minutesLeft} minute{minutesLeft !== 1 ? 's' : ''}!
+                                        Your early bird rate {isFinalHour ? 'expires TODAY' : `expires in ${timeRemainingText}`}!
                                     </span>
                                 </Row>
                             </Section>
 
-                            <Section className="bg-urgent/10 p-4 rounded border border-urgent/30 text-center">
+                            <Section className={`p-4 rounded border text-center ${isFinalHour
+                                ? 'bg-urgent/20 border-urgent'
+                                : 'bg-warning/10 border-warning/30'
+                                }`}>
                                 <Text className="font-bold text-lg m-0">
-                                    ⏰ Time Left: {minutesLeft} minute{minutesLeft !== 1 ? 's' : ''}
+                                    Time Left: {timeRemainingText}
                                 </Text>
                                 <Text className="text-sm m-0 mt-1">
-                                    Deadline: {formattedExpiry}
+                                    Expires: {formattedExpiry} at {expiryTime}
                                 </Text>
-                                <Text className="text-sm m-0 mt-2 font-bold text-urgent">
+                                <Text className={`text-sm m-0 mt-2 font-bold ${isFinalHour ? 'text-urgent' : 'text-warning'
+                                    }`}>
                                     {pendingCount} {pendingCount === 1 ? 'entry' : 'entries'} pending payment
                                 </Text>
                             </Section>
 
                             <Text>Dear Player,</Text>
                             <Text>
-                                This is an <span className="font-bold text-urgent">URGENT reminder</span> that your early bird payment for{" "}
+                                This is an <span className={`font-bold ${isFinalHour ? 'text-urgent' : 'text-warning'}`}>
+                                    {isFinalHour ? 'URGENT FINAL' : 'IMPORTANT'} reminder
+                                </span> that your early bird payment for{" "}
                                 <span className="font-bold">
                                     {tournament?.name || "Placeholder"}
                                 </span>{" "}
-                                will expire in <span className="font-bold">{minutesLeft} minute{minutesLeft !== 1 ? 's' : ''}</span>.
+                                will expire in <span className="font-bold">{timeRemainingText}</span>.
                                 Complete your payment now to secure your early bird rate!
                             </Text>
 
-                            <Section className="bg-white p-4 border-2 border-urgent border-dashed rounded">
+                            <Section className="bg-white p-4 border-2 border-dashed rounded ${
+                                isFinalHour ? 'border-urgent' : 'border-warning'
+                            }">
                                 <Heading as="h3" className="text-lg font-bold mb-3">
-                                    ⚡ Your Entry - Action Required Now!
+                                    Your Entry - {isFinalHour ? 'Immediate Action Required!' : 'Action Required Now!'}
                                 </Heading>
 
                                 <Section className="bg-urgent/5 p-3 rounded">
@@ -155,9 +186,9 @@ const EarlyBirdReminderEmail = ({
                                     </Row>
 
                                     <Row className="mt-2">
-                                        <span className="text-sm font-bold">Expires in:</span>{" "}
-                                        <span className="text-sm font-bold text-urgent">
-                                            {minutesLeft} minute{minutesLeft !== 1 ? 's' : ''}
+                                        <span className="text-sm font-bold">Expires:</span>{" "}
+                                        <span className={`text-sm font-bold ${isFinalHour ? 'text-urgent' : 'text-warning'}`}>
+                                            {formattedExpiry} at {expiryTime} ({timeRemainingText})
                                         </span>
                                     </Row>
 
@@ -198,9 +229,11 @@ const EarlyBirdReminderEmail = ({
                                 </Section>
                             </Section>
 
-                            <Section className="bg-white p-4 border border-dashed border-urgent rounded">
-                                <Heading as="h3" className="text-sm font-bold mb-2 text-urgent">
-                                    ⚡ Immediate Action Required:
+                            <Section className={`bg-white p-4 border border-dashed rounded ${isFinalHour ? 'border-urgent' : 'border-warning'
+                                }`}>
+                                <Heading as="h3" className={`text-sm font-bold mb-2 ${isFinalHour ? 'text-urgent' : 'text-warning'
+                                    }`}>
+                                    {isFinalHour ? '⚠️ IMMEDIATE ACTION REQUIRED - FINAL HOUR ⚠️' : 'Immediate Action Required:'}
                                 </Heading>
                                 <ol className="list-decimal text-sm pl-5 m-0">
                                     <li className="mb-1">Click this link to pay now:{" "}
@@ -218,15 +251,23 @@ const EarlyBirdReminderEmail = ({
                             </Section>
 
                             <Section>
-                                <Text className="font-bold text-urgent text-center text-lg">
-                                    ⚠️ AFTER {minutesLeft} MINUTE{minutesLeft !== 1 ? 'S' : ''}, YOUR RATE WILL INCREASE TO REGULAR PRICE!
+                                <Text className={`font-bold text-center text-lg ${isFinalHour ? 'text-urgent' : 'text-warning'
+                                    }`}>
+                                    ⚠️ AFTER {isFinalHour ? 'THIS HOUR' : timeRemainingText.toUpperCase()}, YOUR RATE WILL REVERT TO REGULAR PRICE!
                                 </Text>
+                                {isFinalHour && (
+                                    <Text className="font-bold text-center text-urgent text-base">
+                                        THIS IS YOUR FINAL OPPORTUNITY TO SECURE THE EARLY BIRD RATE!
+                                    </Text>
+                                )}
                             </Section>
 
                             <Section>
                                 <Text>
-                                    Need immediate assistance? Contact our support team right away.
-                                    Don't lose your early bird savings!
+                                    {isFinalHour
+                                        ? 'Need immediate assistance? Contact our support team RIGHT NOW. DO NOT LOSE YOUR EARLY BIRD SAVINGS!'
+                                        : 'Need immediate assistance? Contact our support team right away. Don\'t lose your early bird savings!'
+                                    }
                                 </Text>
                             </Section>
 
@@ -257,7 +298,7 @@ const EarlyBirdReminderEmail = ({
                                         Cagayan de Oro City, Misamis Oriental
                                     </span>
                                     <span className="text-[0.65rem] text-slate-500 text-center block">
-                                        This is an automated urgent reminder. Please complete your payment immediately.
+                                        This is an automated {isFinalHour ? 'FINAL' : ''} urgent reminder. Please complete your payment immediately.
                                     </span>
                                 </Section>
                             </Section>

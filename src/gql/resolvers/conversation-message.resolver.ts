@@ -102,7 +102,6 @@ export default {
               },
             },
           ])
-          console.log(result)
 
           return result[0] || null
         } catch (error) {
@@ -351,7 +350,6 @@ export default {
               (otp) => otp.expiresAt > new Date(),
             )
             if (pendingOtp.length >= 1) {
-              console.log(pendingOtp)
               await transporter.sendMail({
                 from: `"One-Time Password for Help Chat Access" <${process.env.SMTP_USER}>`,
                 to: args.email,
@@ -579,7 +577,6 @@ export default {
       subscribe: withFilter(
         () => pubsub.asyncIterableIterator(MESSAGE_TRIGGER),
         (payload, variables) => {
-          console.log(payload.newMessage.convoId.toString(), variables._id)
           return payload.newMessage.convoId.toString() === variables._id
         },
       ),
