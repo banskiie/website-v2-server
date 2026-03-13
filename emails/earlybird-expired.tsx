@@ -19,15 +19,15 @@ import type { IEntry } from "../src/types/entry.interface.js"
 import type { ITournament } from "../src/types/tournament.interface.js"
 import type { IEvent } from "../src/types/event.interface.js"
 
-// Make all props required with default values in the component
 interface EarlyBirdExpiredEmailProps {
-    entry: IEntry  // Required
-    event: IEvent   // Required  
-    tournament: ITournament  // Required
-    previousAmount: number  // Required
-    newAmount: number  // Required
-    approvedDate: Date | null  // Can be null
-    expiryDate: Date  // Required
+    entry: IEntry
+    event: IEvent
+    tournament: ITournament
+    previousAmount: number
+    newAmount: number
+    approvedDate: Date | null
+    expiryDate: Date
+    expiryTime?: string
 }
 
 const EarlyBirdExpiredEmail = ({
@@ -37,11 +37,11 @@ const EarlyBirdExpiredEmail = ({
     previousAmount = 0,
     newAmount = 0,
     approvedDate = null,
-    expiryDate = new Date()
+    expiryDate = new Date(),
+    expiryTime = "11:59 PM"
 }: EarlyBirdExpiredEmailProps) => {
     const hasPlayer2 = entry?.player2Entry && entry?.event?.type === "DOUBLES"
 
-    // Format dates with safe handling
     const formattedApprovedDate = approvedDate
         ? new Date(approvedDate).toLocaleDateString('en-US', {
             year: 'numeric',
@@ -61,6 +61,14 @@ const EarlyBirdExpiredEmail = ({
             minute: '2-digit',
         })
         : 'N/A'
+
+    const formattedExpiryWithTime = expiryDate
+        ? new Date(expiryDate).toLocaleDateString('en-US', {
+            year: 'numeric',
+            month: 'long',
+            day: 'numeric',
+        }) + ` at ${expiryTime}`
+        : `N/A at ${expiryTime}`
 
     const amountDifference = newAmount - previousAmount
 
@@ -112,7 +120,7 @@ const EarlyBirdExpiredEmail = ({
                                 </Row>
                                 <Row>
                                     <span className="text-sm">
-                                        Your early bird rate has expired and your entry has been updated.
+                                        Your early bird rate expired on {formattedExpiryWithTime} and your entry has been updated.
                                     </span>
                                 </Row>
                             </Section>
@@ -124,6 +132,9 @@ const EarlyBirdExpiredEmail = ({
                                 <Text className="text-sm m-0 mt-1">
                                     {amountDifference > 0 ? `Additional ₱${amountDifference.toLocaleString()} due` : ''}
                                 </Text>
+                                <Text className="text-sm m-0 mt-2 text-expired">
+                                    Expired at: {expiryTime} on {formattedExpiryDate.split(' at ')[0]}
+                                </Text>
                             </Section>
 
                             <Text>Dear Player,</Text>
@@ -132,7 +143,7 @@ const EarlyBirdExpiredEmail = ({
                                 <span className="font-bold">
                                     {tournament?.name || "Placeholder"}
                                 </span>{" "}
-                                has expired as of {formattedExpiryDate}. Your entry has been automatically
+                                expired on <span className="font-bold">{formattedExpiryWithTime}</span>. Your entry has been automatically
                                 updated to the regular rate.
                             </Text>
 
@@ -175,7 +186,7 @@ const EarlyBirdExpiredEmail = ({
                                         </Column>
                                         <Column className="w-1/2">
                                             <span className="text-sm font-bold">Expired:</span>{" "}
-                                            <span className="text-sm text-expired">{formattedExpiryDate}</span>
+                                            <span className="text-sm text-expired">{formattedExpiryWithTime}</span>
                                         </Column>
                                     </Row>
 
@@ -231,7 +242,7 @@ const EarlyBirdExpiredEmail = ({
                                 <ul className="list-disc text-sm pl-5 m-0">
                                     <li>Your entry has been updated to the regular rate of <strong>₱{newAmount.toLocaleString()}</strong></li>
                                     <li>You can still complete your payment at the regular rate</li>
-                                    <li>The early bird rate is no longer available for this entry</li>
+                                    <li>The early bird rate expired at <strong>{expiryTime}</strong> and is no longer available</li>
                                     <li>Please proceed with payment to secure your slot</li>
                                 </ul>
                             </Section>
@@ -258,7 +269,7 @@ const EarlyBirdExpiredEmail = ({
 
                             <Section>
                                 <Text className="font-bold text-expired">
-                                    ⚠️ Note: The early bird rate is no longer valid for this entry.
+                                    ⚠️ Note: The early bird rate expired at {expiryTime} and is no longer valid for this entry.
                                     Please pay the regular rate of ₱{newAmount.toLocaleString()} to complete your registration.
                                 </Text>
                             </Section>

@@ -1,34 +1,24 @@
-// jobs/scheduler.ts
 import cron from 'node-cron';
 import { checkEarlyBirdExpiry } from './checkEarlyBirdExpiry.js';
 
-// Run every 10 minutes to check for expired early bird entries
-cron.schedule('*/2 * * * *', async () => {
-    // console.log('Running early bird expiry check (every 10 minutes)...');
+cron.schedule('0 * * * *', async () => {
     const result = await checkEarlyBirdExpiry();
 
     if (result && typeof result === 'object' && 'updatedCount' in result) {
         const updatedCount = result.updatedCount as number;
         if (updatedCount > 0) {
-            // console.log(`Early bird expiry check result: ${updatedCount} entries updated);
         }
-    } else {
-        // console.log('Early bird expiry check completed with no updates');
     }
 });
 
-// Run every 5 minutes for reminders
-cron.schedule('*/5 * * * *', async () => {
-    // console.log('Running early bird reminder check (every 5 minutes)...');
-    const result = await checkEarlyBirdExpiry(true); // Pass true for reminder mode
+cron.schedule('*/30 * * * *', async () => {
+    const result = await checkEarlyBirdExpiry(true);
 
-    // Type-safe check for updatedCount
     if (result && typeof result === 'object' && 'updatedCount' in result) {
         const updatedCount = result.updatedCount as number;
         if (updatedCount > 0) {
-            // console.log(`Early bird reminder check result: ${updatedCount} entries updated`);
         }
     }
 });
 
-// console.log('⏰ Early bird expiry scheduler initialized (checking every 10 minutes for 10-minute expiry)');
+// console.log('Early bird expiry scheduler initialized (checking every hour for 3-day expiry at 11:59 PM)');
