@@ -15,8 +15,8 @@ export const {
   PAYMONGO_TEST_API_KEY,
 } = process.env
 
-console.log(
-  `${
-    process.env.NODE_ENV === "development" ? "💻 Development" : "⚒️ Production"
-  } environment loaded...`
-)
+// console.log(
+//   `${
+//     process.env.NODE_ENV === "development" ? "💻 Development" : "⚒️ Production"
+//   } environment loaded...`
+// )

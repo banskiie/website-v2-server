@@ -96,7 +96,7 @@ export default {
             lastLogin: new Date(),
           }
 
-          console.log(device.ip)
+          // console.log(device.ip)
 
           // Store refresh token in database
           const existingDevice = user.devices.find(
@@ -163,7 +163,7 @@ export default {
             ),
           })
 
-          console.log("here")
+          // console.log("here")
 
           return {
             ok: true,
