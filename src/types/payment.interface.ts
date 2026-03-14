@@ -15,6 +15,7 @@ export enum PaymentStatus {
   VERIFIED = "VERIFIED",
   DUPLICATE = "DUPLICATE",
   REJECTED = "REJECTED",
+  REFUNDED = "REFUNDED"
 }
 
 export enum TransferEntryStatus {

@@ -2630,6 +2630,192 @@ const refundResolvers = {
           remainingAmount = Number((remainingAmount - entryRefundAmount).toFixed(2))
         }
 
+        // ============= NEW: UPDATE PAYMENT RECORDS AFTER REFUND =============
+        // March 14, 2026
+        // try {
+        //   // Get all unique payment IDs affected by this refund
+        //   const affectedPaymentIds = new Set<string>();
+
+        //   for (const entry of entries) {
+        //     // Find all BALANCE_PAYMENT transactions for this entry
+        //     const paymentTx = entry.transactions?.filter(t =>
+        //       t.transactionType === TransactionType.BALANCE_PAYMENT
+        //     ) || [];
+
+        //     paymentTx.forEach(tx => {
+        //       if (tx.transactionId) {
+        //         affectedPaymentIds.add(tx.transactionId);
+        //       }
+        //     });
+        //   }
+
+        //   console.log(`Found ${affectedPaymentIds.size} payments to update after refund`);
+
+        //   // Update each payment
+        //   for (const paymentId of affectedPaymentIds) {
+        //     const payment = await paymentModel.findById(paymentId);
+        //     if (!payment) continue;
+
+        //     // Calculate total refunded from this payment across all entries
+        //     let totalRefunded = 0;
+        //     for (const entry of entries) {
+        //       const entryRefunds = entry.transactions?.filter(t =>
+        //         t.transactionId === paymentId &&
+        //         t.transactionType === TransactionType.REFUND_PAYMENT
+        //       ) || [];
+
+        //       totalRefunded += entryRefunds.reduce((sum, t) => sum + Math.abs(t.amountChanged), 0);
+        //     }
+
+        //     console.log(`Payment ${payment.referenceNumber}: amount=${payment.amount}, totalRefunded=${totalRefunded}`);
+
+        //     // If full refund, mark payment as REFUNDED
+        //     if (totalRefunded >= payment.amount) {
+        //       payment.statuses.push({
+        //         status: PaymentStatus.REFUNDED, // You'll need to add this to your PaymentStatus enum
+        //         date: new Date(),
+        //         by: ctx.user,
+        //         reason: `Full refund processed via refund ${refund.referenceNumber}`
+        //       });
+        //       await payment.save();
+
+        //       // Publish payment update to trigger real-time dashboard updates
+        //       pubsub.publish("PAYMENT_CHANGED", {
+        //         paymentChanged: {
+        //           type: "UPDATE",
+        //           payment: {
+        //             _id: payment._id,
+        //             payerName: payment.payerName,
+        //             referenceNumber: payment.referenceNumber,
+        //             amount: payment.amount,
+        //             method: payment.method,
+        //             paymentDate: payment.paymentDate,
+        //             currentStatus: PaymentStatus.REFUNDED,
+        //             entries: entries.map(e => e.entryNumber).join(", "),
+        //           },
+        //         },
+        //       });
+
+        //       console.log(`✓ Payment ${payment.referenceNumber} marked as REFUNDED`);
+        //     }
+        //     // If partial refund, add a remark
+        //     else if (totalRefunded > 0) {
+        //       payment.remarks = payment.remarks || [];
+        //       payment.remarks.push({
+        //         remark: `Partial refund of ₱${totalRefunded.toLocaleString()} processed via refund ${refund.referenceNumber}`,
+        //         date: new Date(),
+        //         by: ctx.user
+        //       });
+        //       await payment.save();
+
+        //       console.log(`✓ Remark added to payment ${payment.referenceNumber} for partial refund of ₱${totalRefunded}`);
+        //     }
+        //   }
+        // } catch (paymentUpdateError) {
+        //   console.error("Failed to update payment records after refund:", paymentUpdateError);
+        //   // Don't throw - we don't want to fail the refund if payment update fails
+        // }
+        try {
+          // Get all unique payment IDs affected by this refund
+          const affectedPaymentIds = new Set<string>();
+
+          for (const entry of entries) {
+            const paymentTx = entry.transactions?.filter(t =>
+              t.transactionType === TransactionType.BALANCE_PAYMENT
+            ) || [];
+
+            paymentTx.forEach(tx => {
+              if (tx.transactionId) {
+                affectedPaymentIds.add(tx.transactionId);
+              }
+            });
+          }
+
+          console.log(`Found ${affectedPaymentIds.size} payments to update after refund`);
+
+          // Update each payment and publish events
+          for (const paymentId of affectedPaymentIds) {
+            const payment = await paymentModel.findById(paymentId);
+            if (!payment) continue;
+
+            // Calculate total refunded from this payment across all entries
+            let totalRefunded = 0;
+            for (const entry of entries) {
+              const entryRefunds = entry.transactions?.filter(t =>
+                t.transactionId === paymentId &&
+                t.transactionType === TransactionType.REFUND_PAYMENT
+              ) || [];
+
+              totalRefunded += entryRefunds.reduce((sum, t) => sum + Math.abs(t.amountChanged), 0);
+            }
+
+            console.log(`Payment ${payment.referenceNumber}: amount=${payment.amount}, totalRefunded=${totalRefunded}`);
+
+            // If full refund, mark payment as REFUNDED
+            if (totalRefunded >= payment.amount) {
+              payment.statuses.push({
+                status: PaymentStatus.REFUNDED,
+                date: new Date(),
+                by: ctx.user,
+                reason: `Full refund processed via refund ${refund.referenceNumber}`
+              });
+              await payment.save();
+
+              // ✅ PUBLISH PAYMENT CHANGED FOR REFUNDED PAYMENT
+              pubsub.publish("PAYMENT_CHANGED", {
+                paymentChanged: {
+                  type: "UPDATE",
+                  payment: {
+                    _id: payment._id,
+                    payerName: payment.payerName,
+                    referenceNumber: payment.referenceNumber,
+                    amount: payment.amount,
+                    method: payment.method,
+                    paymentDate: payment.paymentDate,
+                    currentStatus: PaymentStatus.REFUNDED,
+                    entries: entries.map(e => e.entryNumber).join(", "),
+                  },
+                },
+              });
+
+              console.log(`✓ Payment ${payment.referenceNumber} marked as REFUNDED and published`);
+            }
+            // If partial refund, add a remark
+            else if (totalRefunded > 0) {
+              payment.remarks = payment.remarks || [];
+              payment.remarks.push({
+                remark: `Partial refund of ₱${totalRefunded.toLocaleString()} processed via refund ${refund.referenceNumber}`,
+                date: new Date(),
+                by: ctx.user
+              });
+              await payment.save();
+
+              // ✅ PUBLISH PAYMENT CHANGED FOR PARTIAL REFUND (status unchanged but we publish to refresh)
+              pubsub.publish("PAYMENT_CHANGED", {
+                paymentChanged: {
+                  type: "UPDATE",
+                  payment: {
+                    _id: payment._id,
+                    payerName: payment.payerName,
+                    referenceNumber: payment.referenceNumber,
+                    amount: payment.amount,
+                    method: payment.method,
+                    paymentDate: payment.paymentDate,
+                    currentStatus: payment.statuses[payment.statuses.length - 1]?.status || PaymentStatus.VERIFIED,
+                    entries: entries.map(e => e.entryNumber).join(", "),
+                  },
+                },
+              });
+
+              console.log(`✓ Remark added to payment ${payment.referenceNumber} and published`);
+            }
+          }
+        } catch (paymentUpdateError) {
+          console.error("Failed to update payment records after refund:", paymentUpdateError);
+          // Don't throw - we don't want to fail the refund if payment update fails
+        }
+        // ================================================================
+
         try {
           const entryNumbers = entries.map(e => e.entryNumber).join(', ')
           await logsModel.create({

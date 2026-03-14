@@ -1103,6 +1103,7 @@ const entryResolvers = {
                 totalRefundAmount: 1,
                 hasRefunds: 1,
                 totalPaid: 1,
+                transactions: 1,
               },
             },
           ]
