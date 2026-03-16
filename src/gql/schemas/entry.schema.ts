@@ -121,6 +121,7 @@ export default gql`
   totalRefundAmount: Float
   hasRefunds: Boolean
   totalPaid: Float
+  transactions: [Transaction!]
 }
 
   type EntryEdge {

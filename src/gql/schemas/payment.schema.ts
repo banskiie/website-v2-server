@@ -6,6 +6,7 @@ export default gql`
     VERIFIED
     DUPLICATE
     REJECTED
+    REFUNDED
   }
 
   enum TransferEntryStatus  {
