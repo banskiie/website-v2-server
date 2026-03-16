@@ -1,7 +1,4 @@
 import express from "express"
-import fs from "fs"
-import path from "path"
-import https from "https"
 import http from "http" // <-- Add this
 
 import cors from "cors"
@@ -31,7 +28,7 @@ async function startServer() {
   app.use(
     "/",
      cors({
-      origin: [CLIENT_URL!, "www.c-one.ph"],
+      origin: [CLIENT_URL!, "https://www.c-one.ph"],
       credentials: true,
     }),
     express.json(),
