@@ -113,27 +113,27 @@ const ApprovedEmail = ({
                 <Row className="flex gap-2">
                   <span className="block">
                     Payment Amount:{" "}
-                    <span className="underline">
+                    <strong className="underline">
                       {" "}
                       {(entryEventAmountDetails?.amount || 9999).toLocaleString(
                         "en-US",
                         {
                           style: "currency",
                           currency: event?.currency || "PHP",
-                        }
+                        },
                       )}
-                    </span>
+                    </strong>
                   </span>
                   <span className="block">
                     Payment Deadline:{" "}
-                    <span className="underline">
+                    <strong className="underline">
                       {format(
                         endOfDay(
-                          entryEventAmountDetails?.deadline || new Date()
+                          entryEventAmountDetails?.deadline || new Date(),
                         ),
-                        "PPPppp"
+                        "PPPppp",
                       )}
-                    </span>
+                    </strong>
                   </span>
                   <span className="block">
                     Type:{" "}
@@ -174,7 +174,7 @@ const ApprovedEmail = ({
                         below. Look for the "Upload Proof of Payment" button.
                       </span>{" "}
                       <Link
-                        href="https://c-one.ph/sportscenter"
+                        href="https://c-one.ph/sports-center"
                         className="text-link hover:underline"
                       >
                         Link here! [C-ONE Sports Center]
@@ -268,7 +268,7 @@ const ApprovedEmail = ({
                   <li>
                     Visit our official page:{" "}
                     <Link
-                      href="https://c-one.ph/sportscenter"
+                      href="https://c-one.ph/sports-center"
                       className="text-link hover:underline"
                     >
                       C-ONE Sports Center
