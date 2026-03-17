@@ -108,10 +108,10 @@ const CancelledEmail = ({
               <Section className="bg-white p-3 border border-dashed mb-4 bg-white border-gray-500 rounded text-sm">
                 <span className="block">
                   Reason for Cancellation:{" "}
-                  <span className="underline">
+                  <strong className="underline">
                     {entry?.statuses?.find((s) => s.status === "CANCELLED")
                       ?.reason || "Not disclosed."}
-                  </span>
+                  </strong>
                 </span>
               </Section>
               <Text>
@@ -199,7 +199,7 @@ const CancelledEmail = ({
                   <li>
                     Visit our official page:{" "}
                     <Link
-                      href="https://c-one.ph/sportscenter"
+                      href="https://c-one.ph/sports-center"
                       className="text-link hover:underline"
                     >
                       C-ONE Sports Center
