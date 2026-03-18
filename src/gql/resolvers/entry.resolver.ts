@@ -1873,12 +1873,12 @@ const entryResolvers = {
           ...args.input,
           player1Entry: {
             ...args.input.player1Entry,
-            phoneNumber: `0${args.input.player1Entry.phoneNumber}`
+            phoneNumber: args.input.player1Entry.phoneNumber
           },
           ...(args.input.player2Entry && {
             player2Entry: {
               ...args.input.player2Entry,
-              phoneNumber: `0${args.input.player2Entry.phoneNumber}`
+              phoneNumber: args.input.player2Entry.phoneNumber
             }
           })
         }
@@ -3308,7 +3308,7 @@ const entryResolvers = {
                 gender: player1Entry.gender,
                 birthDate: player1Entry.birthDate,
                 email: player1Entry.email,
-                phoneNumber: `0${player1Entry.phoneNumber}`,
+                phoneNumber: player1Entry.phoneNumber,
                 jerseySize: player1Entry.jerseySize,
                 validDocuments: player1Documents,
               })
@@ -3391,7 +3391,7 @@ const entryResolvers = {
                 gender: player2Entry.gender,
                 birthDate: player2Entry.birthDate,
                 email: player2Entry.email,
-                phoneNumber: `0${player2Entry.phoneNumber}`,
+                phoneNumber: player2Entry.phoneNumber,
                 jerseySize: player2Entry.jerseySize,
                 validDocuments: player2Documents,
               })

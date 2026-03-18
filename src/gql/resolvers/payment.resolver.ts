@@ -5125,10 +5125,8 @@ const paymentResolvers = {
               console.error(`Failed to create log entry for entry ${entry.entryNumber}:`, entryLogError);
             }
 
-            // Save the entry after ALL status updates
             await entry.save();
 
-            // Send email notification
             await transporter.sendMail({
               from: `"${entry?.event?.tournament?.name}" <${process.env.SMTP_USER}>`,
               to: [
@@ -5172,7 +5170,6 @@ const paymentResolvers = {
 
             const hasRefunds = totalRefundAmount > 0;
 
-            // Publish entry changed event with transactions
             pubsub.publish("ENTRY_CHANGED", {
               entryChanged: {
                 type: finalEntryStatus === EntryStatus.VERIFIED ? "VERIFIED" : "PARTIALLY_PAID",
@@ -5205,7 +5202,7 @@ const paymentResolvers = {
                   totalRefundAmount: totalRefundAmount,
                   hasRefunds: hasRefunds,
                   totalPaid: totalPaid,
-                  transactions: entry.transactions, // Include transactions for real-time updates
+                  transactions: entry.transactions,
                   paymentDetails: {
                     hasMultiplePayments: verifiedPaymentCount > 1,
                     verifiedPaymentCount: verifiedPaymentCount,
@@ -5246,7 +5243,6 @@ const paymentResolvers = {
         allowedRoles: [Role.ACCOUNTING, Role.ADMIN],
       })
     )(async (_: any, args: { input: ITransferPaymentInput }, ctx: IContext) => {
-      // Declare variables in the outer scope so they're accessible in catch block and nested functions
       let originalEntriesDisplay = "";
       let newEntryNumbers: string[] = [];
       let newEntriesDisplay = "";
@@ -5350,7 +5346,6 @@ const paymentResolvers = {
 
         newEntriesDisplay = newEntryNumbers.join(", ")
 
-        // Log start of payment transfer
         try {
           const Log = logsModel;
 
@@ -5416,7 +5411,6 @@ const paymentResolvers = {
           )
         }
 
-        // Track removed amounts for better logging
         const removedAmountsByEntry: Record<string, number> = {};
 
         const transferRemarksText = args.input.remarks && args.input.remarks.length > 0
@@ -5455,7 +5449,6 @@ const paymentResolvers = {
 
               const previousStatus = entry.statuses[entry.statuses.length - 1]?.status;
 
-              // First status - Entry status change (the actual status update)
               entry.statuses.push({
                 status: oldEntriesNewStatus,
                 date: new Date(),
@@ -5472,7 +5465,6 @@ const paymentResolvers = {
 
               await entry.save()
 
-              // Log removal of payment from old entry
               try {
                 const Log = logsModel;
 
@@ -5529,8 +5521,23 @@ const paymentResolvers = {
                     isInSoftware: entry.isInSoftware,
                     isEarlyBird: entry.isEarlyBird,
                     currentStatus: oldEntriesNewStatus,
+
                     hasOverpayment: false,
                     totalExcess: 0,
+
+                    pendingAmount: restoredPendingAmount,
+
+                    totalRefundAmount: entry.transactions
+                      ?.filter(t => t.transactionType === TransactionType.REFUND_PAYMENT)
+                      .reduce((sum, t) => sum + Math.abs(t.amountChanged), 0) || 0,
+
+                    hasRefunds: entry.transactions?.some(t => t.transactionType === TransactionType.REFUND_PAYMENT) || false,
+
+                    totalPaid: entry.transactions
+                      ?.filter(t => t.transactionType === TransactionType.BALANCE_PAYMENT && t.amountChanged > 0)
+                      .reduce((sum, t) => sum + (t.amountChanged || 0), 0) || 0,
+
+                    latestPaymentAmount: 0,
                   },
                 },
               })
