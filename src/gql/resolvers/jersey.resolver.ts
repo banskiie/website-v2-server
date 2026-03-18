@@ -343,11 +343,11 @@ export default {
                   ?.pendingAmount || 0,
               playerEntry: playerEntry
                 ? {
-                  firstName: playerEntry.firstName,
-                  middleName: playerEntry.middleName || "",
-                  lastName: playerEntry.lastName,
-                  fullName: `${playerEntry.firstName} ${playerEntry.middleName ? playerEntry.middleName + " " : ""}${playerEntry.lastName}`,
-                }
+                    firstName: playerEntry.firstName,
+                    middleName: playerEntry.middleName || "",
+                    lastName: playerEntry.lastName,
+                    fullName: `${playerEntry.firstName} ${playerEntry.middleName ? playerEntry.middleName + " " : ""}${playerEntry.lastName}`,
+                  }
                 : null,
             } as any
           }),
@@ -429,7 +429,7 @@ export default {
         await transporter.sendMail({
           from: `"${tournament?.name || "Tournament"}" <${process.env.SMTP_USER}>`,
           to: player.email,
-          cc: [process.env.SMTP_USER, "development@c-one.ph"].join(", "),
+          cc: process.env.SMTP_USER,
           subject: `${tournament?.name} | Jersey Order Created - Pending Payment`,
           html: await render(
             createElement(JerseyEmail, {
@@ -509,7 +509,7 @@ export default {
           currentStatus:
             populatedJersey.statuses?.length > 0
               ? populatedJersey.statuses[populatedJersey.statuses.length - 1]
-                ?.status
+                  ?.status
               : "UNKNOWN",
         }
 

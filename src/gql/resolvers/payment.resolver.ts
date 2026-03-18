@@ -666,7 +666,7 @@ const paymentResolvers = {
         await transporter.sendMail({
           from: `"${tournament?.name}" <${process.env.SMTP_USER}>`,
           to: allPlayersEmails.filter(Boolean).join(", "),
-          cc: [process.env.SMTP_USER, "development@c-one.ph"].join(", "),
+          cc: process.env.SMTP_USER,
           subject: `${tournament?.name} | Payment Sent Under Review`,
           html: await render(
             createElement(PaymentSentEmail, {
@@ -1066,7 +1066,7 @@ const paymentResolvers = {
     //     await transporter.sendMail({
     //       from: `"${tournament?.name}" <${process.env.SMTP_USER}>`,
     //       to: allPlayersEmails.filter(Boolean).join(", "),
-    //       cc: [process.env.SMTP_USER, "development@c-one.ph"].join(", "),
+    //       cc: process.env.SMTP_USER,
     //       subject: `${tournament?.name} | Payment Sent Under Review`,
     //       html: await render(
     //         createElement(PaymentSentEmail, {
@@ -1481,7 +1481,7 @@ const paymentResolvers = {
     //         await transporter.sendMail({
     //           from: `"${tournament?.name}" <${process.env.SMTP_USER}>`,
     //           to: allPlayersEmails.join(", "),
-    //           cc: [process.env.SMTP_USER, "development@c-one.ph"].join(", "),
+    //           cc: process.env.SMTP_USER,
     //           subject: `${tournament?.name} | Payment Sent Under Review`,
     //           html: await render(
     //             createElement(PaymentSentEmail, {
@@ -1946,7 +1946,7 @@ const paymentResolvers = {
             await transporter.sendMail({
               from: `"${tournament?.name}" <${process.env.SMTP_USER}>`,
               to: allPlayersEmails.join(", "),
-              cc: [process.env.SMTP_USER, "development@c-one.ph"].join(", "),
+              cc: process.env.SMTP_USER,
               subject: `${tournament?.name} | Payment Sent Under Review`,
               html: await render(
                 createElement(PaymentSentEmail, {
@@ -2499,7 +2499,7 @@ const paymentResolvers = {
     //           ]
     //             .filter(Boolean)
     //             .join(", "),
-    //           cc: [process.env.SMTP_USER, "development@c-one.ph"].join(", "),
+    //           cc: process.env.SMTP_USER,
     //           subject: `Entry ${isEntryFullyPaid ? 'Verified 🥳' : 'Payment Verified'} | ${entry?.event?.tournament?.name}`,
     //           html: await render(
     //             createElement(VerifiedEmail, {
@@ -3059,7 +3059,7 @@ const paymentResolvers = {
     //           ]
     //             .filter(Boolean)
     //             .join(", "),
-    //           cc: [process.env.SMTP_USER, "development@c-one.ph"].join(", "),
+    //           cc: process.env.SMTP_USER,
     //           subject: `Entry ${isEntryFullyPaid ? 'Verified 🥳' : 'Payment Verified'} | ${entry?.event?.tournament?.name}`,
     //           html: await render(
     //             createElement(VerifiedEmail, {
@@ -3638,7 +3638,7 @@ const paymentResolvers = {
     //           ]
     //             .filter(Boolean)
     //             .join(", "),
-    //           cc: [process.env.SMTP_USER, "development@c-one.ph"].join(", "),
+    //           cc: process.env.SMTP_USER,
     //           subject: `Entry ${isEntryFullyPaid ? 'Verified 🥳' : 'Payment Verified'} | ${entry?.event?.tournament?.name}`,
     //           html: await render(
     //             createElement(VerifiedEmail, {
@@ -4146,7 +4146,7 @@ const paymentResolvers = {
     //           ]
     //             .filter(Boolean)
     //             .join(", "),
-    //           cc: [process.env.SMTP_USER, "development@c-one.ph"].join(", "),
+    //           cc: process.env.SMTP_USER,
     //           subject: `Entry ${isEntryFullyPaid ? 'Verified 🥳' : 'Payment Verified'} | ${entry?.event?.tournament?.name}`,
     //           html: await render(
     //             createElement(VerifiedEmail, {
@@ -4639,7 +4639,7 @@ const paymentResolvers = {
     //           ]
     //             .filter(Boolean)
     //             .join(", "),
-    //           cc: [process.env.SMTP_USER, "development@c-one.ph"].join(", "),
+    //           cc: process.env.SMTP_USER,
     //           subject: isEntryFullyPaid
     //             ? `Entry Verified 🥳 | ${entry?.event?.tournament?.name}`
     //             : `Payment Verified (Balance: ₱${remainingBalance.toFixed(2)}) | ${entry?.event?.tournament?.name}`,
@@ -5137,7 +5137,7 @@ const paymentResolvers = {
               ]
                 .filter(Boolean)
                 .join(", "),
-              cc: [process.env.SMTP_USER, "development@c-one.ph"].join(", "),
+              cc: process.env.SMTP_USER,
               subject: isEntryFullyPaid
                 ? `Entry Verified 🥳 | ${entry?.event?.tournament?.name}`
                 : `Payment Verified (Balance: ₱${remainingBalance.toFixed(2)}) | ${entry?.event?.tournament?.name}`,
@@ -6059,7 +6059,7 @@ const paymentResolvers = {
     //     await transporter.sendMail({
     //       from: `"${tournament?.name}" <${process.env.SMTP_USER}>`,
     //       to: allPlayersEmails.filter(Boolean).join(", "),
-    //       cc: [process.env.SMTP_USER, "development@c-one.ph"].join(", "),
+    //       cc: process.env.SMTP_USER,
     //       subject: `${tournament?.name} | Payment Rejected`,
     //       html: await render(
     //         createElement(PaymentRejectedEmail, {

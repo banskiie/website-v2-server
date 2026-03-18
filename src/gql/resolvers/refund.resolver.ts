@@ -613,7 +613,7 @@ const refundResolvers = {
     //         await transporter.sendMail({
     //           from: `"${tournament.name}" <${process.env.SMTP_USER}>`,
     //           to: uniqueEmails.join(", "),
-    //           cc: [process.env.SMTP_USER, "development@c-one.ph"].join(", "),
+    //           cc: process.env.SMTP_USER,
     //           subject: `${tournament.name} | Refund Processed`,
     //           html: await render(
     //             createElement(RefundEmail, {
@@ -1133,7 +1133,7 @@ const refundResolvers = {
     //         await transporter.sendMail({
     //           from: `"${tournament.name}" <${process.env.SMTP_USER}>`,
     //           to: uniqueEmails.join(", "),
-    //           cc: [process.env.SMTP_USER, "development@c-one.ph"].join(", "),
+    //           cc: process.env.SMTP_USER,
     //           subject: `${tournament.name} | Refund Processed`,
     //           html: await render(
     //             createElement(RefundEmail, {
@@ -1654,7 +1654,7 @@ const refundResolvers = {
     //         await transporter.sendMail({
     //           from: `"${tournament.name}" <${process.env.SMTP_USER}>`,
     //           to: uniqueEmails.join(", "),
-    //           cc: [process.env.SMTP_USER, "development@c-one.ph"].join(", "),
+    //           cc: process.env.SMTP_USER,
     //           subject: `${tournament.name} | Refund Processed`,
     //           html: await render(
     //             createElement(RefundEmail, {
@@ -2239,7 +2239,7 @@ const refundResolvers = {
     //         await transporter.sendMail({
     //           from: `"${tournament.name}" <${process.env.SMTP_USER}>`,
     //           to: uniqueEmails.join(", "),
-    //           cc: [process.env.SMTP_USER, "development@c-one.ph"].join(", "),
+    //           cc: process.env.SMTP_USER,
     //           subject: `${tournament.name} | Refund Processed`,
     //           html: await render(
     //             createElement(RefundEmail, {
@@ -2932,7 +2932,7 @@ const refundResolvers = {
             await transporter.sendMail({
               from: `"${tournament.name}" <${process.env.SMTP_USER}>`,
               to: uniqueEmails.join(", "),
-              cc: [process.env.SMTP_USER, "development@c-one.ph"].join(", "),
+              cc: process.env.SMTP_USER,
               subject: `${tournament.name} | Refund Processed`,
               html: await render(
                 createElement(RefundEmail, {
