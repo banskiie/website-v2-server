@@ -938,8 +938,8 @@ const entryResolvers = {
                 pendingAmount: {
                   $ifNull: [
                     { $arrayElemAt: ["$transactions.pendingAmount", -1] },
-                    0
-                  ]
+                    0,
+                  ],
                 },
                 // Get the latest BALANCE_PAYMENT amount
                 latestPaymentAmount: {
@@ -952,10 +952,10 @@ const entryResolvers = {
                               input: { $ifNull: ["$transactions", []] },
                               as: "t",
                               cond: {
-                                $eq: ["$$t.transactionType", "BALANCE_PAYMENT"]
-                              }
-                            }
-                          }
+                                $eq: ["$$t.transactionType", "BALANCE_PAYMENT"],
+                              },
+                            },
+                          },
                         },
                         in: {
                           $arrayElemAt: [
@@ -964,20 +964,20 @@ const entryResolvers = {
                                 input: {
                                   $sortArray: {
                                     input: "$$balancePayments",
-                                    sortBy: { transactionDate: -1 }
-                                  }
+                                    sortBy: { transactionDate: -1 },
+                                  },
                                 },
                                 as: "t",
-                                in: "$$t.amountChanged"
-                              }
+                                in: "$$t.amountChanged",
+                              },
                             },
-                            0
-                          ]
-                        }
-                      }
+                            0,
+                          ],
+                        },
+                      },
                     },
-                    0
-                  ]
+                    0,
+                  ],
                 },
                 // Calculate total refund amount from REFUND_PAYMENT transactions
                 totalRefundAmount: {
@@ -988,14 +988,14 @@ const entryResolvers = {
                           input: { $ifNull: ["$transactions", []] },
                           as: "t",
                           cond: {
-                            $eq: ["$$t.transactionType", "REFUND_PAYMENT"]
-                          }
-                        }
+                            $eq: ["$$t.transactionType", "REFUND_PAYMENT"],
+                          },
+                        },
                       },
                       as: "t",
-                      in: { $abs: "$$t.amountChanged" }
-                    }
-                  }
+                      in: { $abs: "$$t.amountChanged" },
+                    },
+                  },
                 },
                 totalPaid: {
                   $sum: {
@@ -1006,16 +1006,18 @@ const entryResolvers = {
                           as: "t",
                           cond: {
                             $and: [
-                              { $eq: ["$$t.transactionType", "BALANCE_PAYMENT"] },
-                              { $gt: ["$$t.amountChanged", 0] }
-                            ]
-                          }
-                        }
+                              {
+                                $eq: ["$$t.transactionType", "BALANCE_PAYMENT"],
+                              },
+                              { $gt: ["$$t.amountChanged", 0] },
+                            ],
+                          },
+                        },
                       },
                       as: "t",
-                      in: "$$t.amountChanged"
-                    }
-                  }
+                      in: "$$t.amountChanged",
+                    },
+                  },
                 },
                 // Check if there are any refunds
                 hasRefunds: {
@@ -1026,13 +1028,13 @@ const entryResolvers = {
                           input: { $ifNull: ["$transactions", []] },
                           as: "t",
                           cond: {
-                            $eq: ["$$t.transactionType", "REFUND_PAYMENT"]
-                          }
-                        }
-                      }
+                            $eq: ["$$t.transactionType", "REFUND_PAYMENT"],
+                          },
+                        },
+                      },
                     },
-                    0
-                  ]
+                    0,
+                  ],
                 },
                 hasOverpayment: {
                   $gt: [
@@ -1043,15 +1045,20 @@ const entryResolvers = {
                           as: "transaction",
                           cond: {
                             $and: [
-                              { $eq: ["$$transaction.transactionType", "BALANCE_PAYMENT"] },
-                              { $lt: ["$$transaction.pendingAmount", 0] }
-                            ]
-                          }
-                        }
-                      }
+                              {
+                                $eq: [
+                                  "$$transaction.transactionType",
+                                  "BALANCE_PAYMENT",
+                                ],
+                              },
+                              { $lt: ["$$transaction.pendingAmount", 0] },
+                            ],
+                          },
+                        },
+                      },
                     },
-                    0
-                  ]
+                    0,
+                  ],
                 },
                 totalExcess: {
                   $sum: {
@@ -1062,18 +1069,23 @@ const entryResolvers = {
                           as: "transaction",
                           cond: {
                             $and: [
-                              { $eq: ["$$transaction.transactionType", "BALANCE_PAYMENT"] },
-                              { $lt: ["$$transaction.pendingAmount", 0] }
-                            ]
-                          }
-                        }
+                              {
+                                $eq: [
+                                  "$$transaction.transactionType",
+                                  "BALANCE_PAYMENT",
+                                ],
+                              },
+                              { $lt: ["$$transaction.pendingAmount", 0] },
+                            ],
+                          },
+                        },
                       },
                       as: "t",
-                      in: { $abs: "$$t.pendingAmount" }
-                    }
-                  }
-                }
-              }
+                      in: { $abs: "$$t.pendingAmount" },
+                    },
+                  },
+                },
+              },
             },
             { $match: matchStage },
             {
@@ -1271,16 +1283,16 @@ const entryResolvers = {
 
         const paymentStatuses = payments.length
           ? payments.reduce((acc: any[], p: IPayment) => {
-            p.statuses.forEach(({ status, date, by }) => {
-              acc.push({
-                status: status == "SENT" ? "PAYMENT_SENT" : status,
-                date: date,
-                by: by || null,
-                reason: `Payment of ₱${p.amount} for [${p.entryList.map((e) => e.entry.entryNumber).join(", ")}] (Ref: ${p.referenceNumber})`,
+              p.statuses.forEach(({ status, date, by }) => {
+                acc.push({
+                  status: status == "SENT" ? "PAYMENT_SENT" : status,
+                  date: date,
+                  by: by || null,
+                  reason: `Payment of ₱${p.amount} for [${p.entryList.map((e) => e.entry.entryNumber).join(", ")}] (Ref: ${p.referenceNumber})`,
+                })
               })
-            })
-            return acc
-          }, [])
+              return acc
+            }, [])
           : []
 
         const mergedStatuses = [...entry.statuses, ...paymentStatuses].sort(
@@ -1292,7 +1304,8 @@ const entryResolvers = {
           to: [entry.player1Entry.email, entry.player2Entry?.email]
             .filter(Boolean)
             .join(", "),
-          cc: [process.env.SMTP_USER, "development@c-one.ph"].join(", "),
+          replyTo: process.env.REPLY_TO,
+          cc: process.env.CC,
           subject: `Check Entry Status | ${entry.event.tournament.name}`,
           html: await render(
             createElement(CheckStatusEmail, {
@@ -1321,7 +1334,12 @@ const entryResolvers = {
           $expr: {
             $in: [
               { $arrayElemAt: ["$statuses.status", -1] },
-              ["PAYMENT_PENDING", "PAYMENT_PARTIALLY_PAID", "PAYMENT_PAID", "PAYMENT_VERIFIED"],
+              [
+                "PAYMENT_PENDING",
+                "PAYMENT_PARTIALLY_PAID",
+                "PAYMENT_PAID",
+                "PAYMENT_VERIFIED",
+              ],
             ],
           },
         })
@@ -1347,11 +1365,11 @@ const entryResolvers = {
             },
             ...(entry.player2Entry
               ? [
-                {
-                  firstName: entry.player2Entry.firstName,
-                  lastName: entry.player2Entry.lastName,
-                },
-              ]
+                  {
+                    firstName: entry.player2Entry.firstName,
+                    lastName: entry.player2Entry.lastName,
+                  },
+                ]
               : []),
           ],
           currentStatus: entry.statuses[entry.statuses.length - 1]?.status,
@@ -1520,13 +1538,13 @@ const entryResolvers = {
               },
             },
             {
-              "transactions": {
+              transactions: {
                 $elemMatch: {
-                  "amountChanged": { $ne: 0 }
-                }
-              }
-            }
-          ]
+                  amountChanged: { $ne: 0 },
+                },
+              },
+            },
+          ],
         })
           .populate({
             path: "event",
@@ -1539,53 +1557,59 @@ const entryResolvers = {
 
         // Filter entries with active tournaments
         const filteredEntries = activeEntries.filter(
-          (entry) => !!entry.event?.tournament?.isActive
+          (entry) => !!entry.event?.tournament?.isActive,
         )
 
         const entriesWithPaymentInfo = await Promise.all(
           filteredEntries.map(async (entry) => {
             // Get all non-zero transactions for logging/information
-            const nonZeroTransactions = entry.transactions?.filter(
-              t => t.amountChanged !== 0
-            ) || []
+            const nonZeroTransactions =
+              entry.transactions?.filter((t) => t.amountChanged !== 0) || []
 
-            const latestTransaction = entry.transactions?.[entry.transactions.length - 1]
+            const latestTransaction =
+              entry.transactions?.[entry.transactions.length - 1]
 
             const payments = await paymentModel.find({
               "entryList.entry": entry._id,
               statuses: {
                 $elemMatch: {
-                  status: { $in: ["VERIFIED", "SENT"] }
-                }
-              }
+                  status: { $in: ["VERIFIED", "SENT"] },
+                },
+              },
             })
 
             const totalPaid = payments.reduce((sum, p) => sum + p.amount, 0)
             const currentPendingAmount = latestTransaction?.pendingAmount || 0
             // ang currentPedningAmount kay negative ni siya like (-200) or something
-            // const refundableAmount = totalPaid - currentPendingAmount 
+            // const refundableAmount = totalPaid - currentPendingAmount
             // Ang MAth.abs kayu gina positive niya ang currentPending
             const refundableAmount = totalPaid
 
             // Calculate if there's an overpayment (amount paid exceeds what should be paid)
-            const eventPrice = entry.event.type === "DOUBLES"
-              ? (entry.isEarlyBird
-                ? (entry.event.earlyBirdPricePerPlayer || 0) * 2
-                : (entry.event.pricePerPlayer || 0) * 2)
-              : (entry.isEarlyBird
-                ? (entry.event.earlyBirdPricePerPlayer || 0)
-                : (entry.event.pricePerPlayer || 0))
+            const eventPrice =
+              entry.event.type === "DOUBLES"
+                ? entry.isEarlyBird
+                  ? (entry.event.earlyBirdPricePerPlayer || 0) * 2
+                  : (entry.event.pricePerPlayer || 0) * 2
+                : entry.isEarlyBird
+                  ? entry.event.earlyBirdPricePerPlayer || 0
+                  : entry.event.pricePerPlayer || 0
 
-            const overpaymentAmount = totalPaid > eventPrice ? totalPaid - eventPrice : 0
+            const overpaymentAmount =
+              totalPaid > eventPrice ? totalPaid - eventPrice : 0
             const hasOverpayment = overpaymentAmount > 0
 
-            const latestPayment = payments.length > 0
-              ? payments.sort((a, b) =>
-                new Date(b.paymentDate).getTime() - new Date(a.paymentDate).getTime()
-              )[0]
-              : null
+            const latestPayment =
+              payments.length > 0
+                ? payments.sort(
+                    (a, b) =>
+                      new Date(b.paymentDate).getTime() -
+                      new Date(a.paymentDate).getTime(),
+                  )[0]
+                : null
 
-            const currentStatus = entry.statuses?.[entry.statuses.length - 1]?.status || null
+            const currentStatus =
+              entry.statuses?.[entry.statuses.length - 1]?.status || null
 
             return {
               entryNumber: entry.entryNumber,
@@ -1597,17 +1621,20 @@ const entryResolvers = {
                 },
                 ...(entry.player2Entry
                   ? [
-                    {
-                      firstName: entry.player2Entry.firstName,
-                      lastName: entry.player2Entry.lastName,
-                    },
-                  ]
+                      {
+                        firstName: entry.player2Entry.firstName,
+                        lastName: entry.player2Entry.lastName,
+                      },
+                    ]
                   : []),
               ],
               currentStatus: currentStatus,
               remainingFee: currentPendingAmount,
               // Add createdAt field - using the entry's createdAt or the first status date
-              createdAt: entry._id.getTimestamp() || entry.statuses?.[0]?.date || new Date(),
+              createdAt:
+                entry._id.getTimestamp() ||
+                entry.statuses?.[0]?.date ||
+                new Date(),
               // Add transaction info for debugging/display if needed
               transactionCount: nonZeroTransactions.length,
               hasNonZeroTransactions: nonZeroTransactions.length > 0,
@@ -1618,16 +1645,21 @@ const entryResolvers = {
                 overpayment: {
                   hasOverpayment,
                   amount: overpaymentAmount,
-                  percentage: eventPrice > 0 ? ((overpaymentAmount / eventPrice) * 100).toFixed(1) : 0
+                  percentage:
+                    eventPrice > 0
+                      ? ((overpaymentAmount / eventPrice) * 100).toFixed(1)
+                      : 0,
                 },
                 eventPrice,
-                latestPayment: latestPayment ? {
-                  amount: latestPayment.amount,
-                  referenceNumber: latestPayment.referenceNumber,
-                  method: latestPayment.method,
-                  date: latestPayment.paymentDate,
-                } : null,
-                payments: payments.map(p => ({
+                latestPayment: latestPayment
+                  ? {
+                      amount: latestPayment.amount,
+                      referenceNumber: latestPayment.referenceNumber,
+                      method: latestPayment.method,
+                      date: latestPayment.paymentDate,
+                    }
+                  : null,
+                payments: payments.map((p) => ({
                   amount: p.amount,
                   referenceNumber: p.referenceNumber,
                   method: p.method,
@@ -1635,7 +1667,7 @@ const entryResolvers = {
                 })),
               },
             }
-          })
+          }),
         )
 
         // Optional: Filter out entries where refundableAmount is 0
@@ -1857,9 +1889,10 @@ const entryResolvers = {
         const { earlyBirdRegistrationEnd } = event.tournament.dates
 
         const now = new Date()
-        const isEarlyBird = hasEarlyBird && earlyBirdRegistrationEnd
-          ? now <= new Date(earlyBirdRegistrationEnd)
-          : false
+        const isEarlyBird =
+          hasEarlyBird && earlyBirdRegistrationEnd
+            ? now <= new Date(earlyBirdRegistrationEnd)
+            : false
 
         // console.log("=== EARLY BIRD DEBUG ===");
         // console.log("Tournament:", event.tournament.name);
@@ -1873,23 +1906,23 @@ const entryResolvers = {
           ...args.input,
           player1Entry: {
             ...args.input.player1Entry,
-            phoneNumber: `0${args.input.player1Entry.phoneNumber}`
+            phoneNumber: `0${args.input.player1Entry.phoneNumber}`,
           },
           ...(args.input.player2Entry && {
             player2Entry: {
               ...args.input.player2Entry,
-              phoneNumber: `0${args.input.player2Entry.phoneNumber}`
-            }
-          })
+              phoneNumber: `0${args.input.player2Entry.phoneNumber}`,
+            },
+          }),
         }
 
-        const pricePerPlayer = isEarlyBird && event.earlyBirdPricePerPlayer
-          ? event.earlyBirdPricePerPlayer
-          : event.pricePerPlayer
+        const pricePerPlayer =
+          isEarlyBird && event.earlyBirdPricePerPlayer
+            ? event.earlyBirdPricePerPlayer
+            : event.pricePerPlayer
 
-        const pendingAmount = event.type === "DOUBLES"
-          ? 2 * pricePerPlayer
-          : pricePerPlayer
+        const pendingAmount =
+          event.type === "DOUBLES" ? 2 * pricePerPlayer : pricePerPlayer
 
         const entry = await Entry.create({
           ...input,
@@ -1924,7 +1957,7 @@ const entryResolvers = {
             to: [entry.player1Entry.email, entry.player2Entry?.email]
               .filter(Boolean)
               .join(", "),
-            cc: [process.env.SMTP_USER, "development@c-one.ph"].join(", "),
+            cc: process.env.SMTP_USER,
             subject: `${event.tournament.name} | Registration Under Review`,
             html: await render(
               createElement(RegistrationConfirmationEmail, {
@@ -1953,8 +1986,8 @@ const entryResolvers = {
                   entry.player1Entry.lastName,
                 player2Name: entry.player2Entry
                   ? entry.player2Entry.firstName +
-                  " " +
-                  entry.player2Entry.lastName
+                    " " +
+                    entry.player2Entry.lastName
                   : null,
               },
               eventName: event.name,
@@ -2276,7 +2309,7 @@ const entryResolvers = {
     //         to: [entry.player1Entry.email, entry.player2Entry?.email]
     //           .filter(Boolean)
     //           .join(", "),
-    //         cc: [process.env.SMTP_USER, "development@c-one.ph"].join(", "),
+    //         cc: process.env.SMTP_USER,
     //         subject: `${tournament.name} | Registration Under Review`,
     //         html: await render(
     //           createElement(RegistrationConfirmationEmail, {
@@ -2574,7 +2607,6 @@ const entryResolvers = {
 
     //     const entry = await Entry.create(entryData)
 
-
     //     if (!entry) {
     //       throw new GraphQLError("Failed to create entry", {
     //         extensions: { code: "INTERNAL_SERVER_ERROR" },
@@ -2621,7 +2653,7 @@ const entryResolvers = {
     //         to: [entry.player1Entry.email, entry.player2Entry?.email]
     //           .filter(Boolean)
     //           .join(", "),
-    //         cc: [process.env.SMTP_USER, "development@c-one.ph"].join(", "),
+    //         cc: process.env.SMTP_USER,
     //         subject: `${tournament.name} | Registration Under Review`,
     //         html: await render(
     //           createElement(RegistrationConfirmationEmail, {
@@ -2712,39 +2744,39 @@ const entryResolvers = {
           player1Entry: {
             ...args.input.player1Entry,
             phoneNumber: args.input.player1Entry.phoneNumber
-              ? (args.input.player1Entry.phoneNumber.startsWith('0')
+              ? args.input.player1Entry.phoneNumber.startsWith("0")
                 ? args.input.player1Entry.phoneNumber
-                : `0${args.input.player1Entry.phoneNumber}`)
+                : `0${args.input.player1Entry.phoneNumber}`
               : args.input.player1Entry.phoneNumber,
           },
           ...(args.input.player2Entry && {
             player2Entry: {
               ...args.input.player2Entry,
               phoneNumber: args.input.player2Entry.phoneNumber
-                ? (args.input.player2Entry.phoneNumber.startsWith('0')
+                ? args.input.player2Entry.phoneNumber.startsWith("0")
                   ? args.input.player2Entry.phoneNumber
-                  : `0${args.input.player2Entry.phoneNumber}`)
+                  : `0${args.input.player2Entry.phoneNumber}`
                 : args.input.player2Entry.phoneNumber,
-            }
-          })
+            },
+          }),
         }
 
         const player1Documents: IValidDocument[] = formattedInput.player1Entry
           .validDocuments
           ? formattedInput.player1Entry.validDocuments.map((doc) => ({
-            documentURL: doc.documentURL,
-            documentType: doc.documentType,
-            dateUploaded: doc.dateUploaded || new Date(),
-          }))
+              documentURL: doc.documentURL,
+              documentType: doc.documentType,
+              dateUploaded: doc.dateUploaded || new Date(),
+            }))
           : []
 
         const player2Documents: IValidDocument[] = formattedInput.player2Entry
           ?.validDocuments
           ? formattedInput.player2Entry.validDocuments.map((doc) => ({
-            documentURL: doc.documentURL,
-            documentType: doc.documentType,
-            dateUploaded: doc.dateUploaded || new Date(),
-          }))
+              documentURL: doc.documentURL,
+              documentType: doc.documentType,
+              dateUploaded: doc.dateUploaded || new Date(),
+            }))
           : []
 
         let connectedPlayer1Id = formattedInput.connectedPlayer1
@@ -2778,7 +2810,7 @@ const entryResolvers = {
                 if (value && key in formattedInput.player1Entry) {
                   updateData[key] =
                     formattedInput.player1Entry[
-                    key as keyof typeof formattedInput.player1Entry
+                      key as keyof typeof formattedInput.player1Entry
                     ]
                 }
               },
@@ -2789,7 +2821,9 @@ const entryResolvers = {
               player1Documents.length > 0 &&
               formattedInput.migratePlayer1Data.validDocuments
             ) {
-              const player1 = await Player.findById(formattedInput.connectedPlayer1)
+              const player1 = await Player.findById(
+                formattedInput.connectedPlayer1,
+              )
               if (player1) {
                 const existingDocumentURLs = new Set(
                   player1.validDocuments.map((doc) => doc.documentURL),
@@ -2847,7 +2881,7 @@ const entryResolvers = {
                   ) {
                     updateData[key] =
                       formattedInput.player2Entry[
-                      key as keyof typeof formattedInput.player2Entry
+                        key as keyof typeof formattedInput.player2Entry
                       ]
                   }
                 },
@@ -2889,13 +2923,13 @@ const entryResolvers = {
         }
 
         // FIX: Calculate the correct pending amount based on isEarlyBird
-        const pricePerPlayer = formattedInput.isEarlyBird && event.earlyBirdPricePerPlayer
-          ? event.earlyBirdPricePerPlayer
-          : event.pricePerPlayer;
+        const pricePerPlayer =
+          formattedInput.isEarlyBird && event.earlyBirdPricePerPlayer
+            ? event.earlyBirdPricePerPlayer
+            : event.pricePerPlayer
 
-        const pendingAmount = event.type === "DOUBLES"
-          ? 2 * pricePerPlayer
-          : pricePerPlayer;
+        const pendingAmount =
+          event.type === "DOUBLES" ? 2 * pricePerPlayer : pricePerPlayer
 
         const entryData: any = {
           ...formattedInput, // Use formattedInput here instead of args.input
@@ -2920,17 +2954,17 @@ const entryResolvers = {
             },
             ...(shouldHaveAssignedStatus
               ? [
-                {
-                  status: "ASSIGNED",
-                  date: new Date(),
-                  by: ctx.user,
-                },
-                {
-                  status: "LEVEL_PENDING",
-                  date: new Date(),
-                  by: ctx.user,
-                },
-              ]
+                  {
+                    status: "ASSIGNED",
+                    date: new Date(),
+                    by: ctx.user,
+                  },
+                  {
+                    status: "LEVEL_PENDING",
+                    date: new Date(),
+                    by: ctx.user,
+                  },
+                ]
               : []),
           ],
           transactions: [
@@ -2997,7 +3031,7 @@ const entryResolvers = {
             to: [entry.player1Entry.email, entry.player2Entry?.email]
               .filter(Boolean)
               .join(", "),
-            cc: [process.env.SMTP_USER, "development@c-one.ph"].join(", "),
+            cc: process.env.SMTP_USER,
             subject: `${tournament.name} | Registration Under Review`,
             html: await render(
               createElement(RegistrationConfirmationEmail, {
@@ -3037,8 +3071,8 @@ const entryResolvers = {
                   entry.player1Entry.lastName,
                 player2Name: entry.player2Entry
                   ? entry.player2Entry.firstName +
-                  " " +
-                  entry.player2Entry.lastName
+                    " " +
+                    entry.player2Entry.lastName
                   : null,
               },
               eventName: event.name,
@@ -3089,9 +3123,9 @@ const entryResolvers = {
             ...args.input.player1Entry,
             // Add zero back to phone number if it exists and doesn't already start with 0
             phoneNumber: args.input.player1Entry.phoneNumber
-              ? (args.input.player1Entry.phoneNumber.startsWith('0')
+              ? args.input.player1Entry.phoneNumber.startsWith("0")
                 ? args.input.player1Entry.phoneNumber
-                : `0${args.input.player1Entry.phoneNumber}`)
+                : `0${args.input.player1Entry.phoneNumber}`
               : args.input.player1Entry.phoneNumber,
           },
           ...(args.input.player2Entry && {
@@ -3099,12 +3133,12 @@ const entryResolvers = {
               ...args.input.player2Entry,
               // Add zero back to phone number if it exists and doesn't already start with 0
               phoneNumber: args.input.player2Entry.phoneNumber
-                ? (args.input.player2Entry.phoneNumber.startsWith('0')
+                ? args.input.player2Entry.phoneNumber.startsWith("0")
                   ? args.input.player2Entry.phoneNumber
-                  : `0${args.input.player2Entry.phoneNumber}`)
+                  : `0${args.input.player2Entry.phoneNumber}`
                 : args.input.player2Entry.phoneNumber,
-            }
-          })
+            },
+          }),
         }
 
         const entry = await Entry.findByIdAndUpdate(
@@ -3214,8 +3248,8 @@ const entryResolvers = {
                   entry.player1Entry.lastName,
                 player2Name: entry.player2Entry
                   ? entry.player2Entry.firstName +
-                  " " +
-                  entry.player2Entry.lastName
+                    " " +
+                    entry.player2Entry.lastName
                   : null,
               },
               eventName: (entry.event as any).name,
@@ -3294,163 +3328,163 @@ const entryResolvers = {
           ...existingEntry,
           ...(args.input.isPlayer1New
             ? await (async () => {
-              if (!existingEntry.player1Entry) {
-                throw new GraphQLError("Player 1 entry data not found", {
-                  extensions: { code: "BAD_USER_INPUT" },
-                })
-              }
-              const { player1Entry } = existingEntry
-              const newPlayer1 = await Player.create({
-                firstName: player1Entry.firstName,
-                middleName: player1Entry.middleName || "",
-                lastName: player1Entry.lastName,
-                suffix: player1Entry.suffix || "",
-                gender: player1Entry.gender,
-                birthDate: player1Entry.birthDate,
-                email: player1Entry.email,
-                phoneNumber: `0${player1Entry.phoneNumber}`,
-                jerseySize: player1Entry.jerseySize,
-                validDocuments: player1Documents,
-              })
-              newlyCreatedPlayer1Id = newPlayer1._id
-              return { connectedPlayer1: newPlayer1._id }
-            })()
-            : await (async () => {
-              if (!existingEntry.player1Entry) {
-                throw new GraphQLError("Player 1 entry data not found", {
-                  extensions: { code: "BAD_USER_INPUT" },
-                })
-              }
-              const { connectedPlayer1, migratePlayer1Data } = args.input
-              if (connectedPlayer1) {
-                const player1 = await Player.findById(connectedPlayer1)
-                if (!player1)
-                  throw new GraphQLError("Player 1 not found", {
-                    extensions: { code: "NOT_FOUND" },
+                if (!existingEntry.player1Entry) {
+                  throw new GraphQLError("Player 1 entry data not found", {
+                    extensions: { code: "BAD_USER_INPUT" },
                   })
+                }
+                const { player1Entry } = existingEntry
+                const newPlayer1 = await Player.create({
+                  firstName: player1Entry.firstName,
+                  middleName: player1Entry.middleName || "",
+                  lastName: player1Entry.lastName,
+                  suffix: player1Entry.suffix || "",
+                  gender: player1Entry.gender,
+                  birthDate: player1Entry.birthDate,
+                  email: player1Entry.email,
+                  phoneNumber: `0${player1Entry.phoneNumber}`,
+                  jerseySize: player1Entry.jerseySize,
+                  validDocuments: player1Documents,
+                })
+                newlyCreatedPlayer1Id = newPlayer1._id
+                return { connectedPlayer1: newPlayer1._id }
+              })()
+            : await (async () => {
+                if (!existingEntry.player1Entry) {
+                  throw new GraphQLError("Player 1 entry data not found", {
+                    extensions: { code: "BAD_USER_INPUT" },
+                  })
+                }
+                const { connectedPlayer1, migratePlayer1Data } = args.input
+                if (connectedPlayer1) {
+                  const player1 = await Player.findById(connectedPlayer1)
+                  if (!player1)
+                    throw new GraphQLError("Player 1 not found", {
+                      extensions: { code: "NOT_FOUND" },
+                    })
 
-                const migrationPlayer1Data: any = {}
-                if (migratePlayer1Data) {
-                  Object.entries(migratePlayer1Data).forEach(
-                    ([key, value]) => {
-                      if (value) {
-                        migrationPlayer1Data[key] =
-                          existingEntry.player1Entry[
-                          key as keyof typeof existingEntry.player1Entry
-                          ]
-                      }
-                    },
-                  )
-
-                  if (
-                    migratePlayer1Data.validDocuments &&
-                    player1Documents.length > 0
-                  ) {
-                    migrationPlayer1Data.validDocuments = player1Documents
-                  } else if (player1Documents.length > 0) {
-                    const existingDocumentURLs = new Set(
-                      player1.validDocuments.map((doc) => doc.documentURL),
+                  const migrationPlayer1Data: any = {}
+                  if (migratePlayer1Data) {
+                    Object.entries(migratePlayer1Data).forEach(
+                      ([key, value]) => {
+                        if (value) {
+                          migrationPlayer1Data[key] =
+                            existingEntry.player1Entry[
+                              key as keyof typeof existingEntry.player1Entry
+                            ]
+                        }
+                      },
                     )
-                    const newDocuments = player1Documents.filter(
-                      (doc) => !existingDocumentURLs.has(doc.documentURL),
-                    )
 
-                    if (newDocuments.length > 0) {
-                      migrationPlayer1Data.$push = {
-                        validDocuments: { $each: newDocuments },
+                    if (
+                      migratePlayer1Data.validDocuments &&
+                      player1Documents.length > 0
+                    ) {
+                      migrationPlayer1Data.validDocuments = player1Documents
+                    } else if (player1Documents.length > 0) {
+                      const existingDocumentURLs = new Set(
+                        player1.validDocuments.map((doc) => doc.documentURL),
+                      )
+                      const newDocuments = player1Documents.filter(
+                        (doc) => !existingDocumentURLs.has(doc.documentURL),
+                      )
+
+                      if (newDocuments.length > 0) {
+                        migrationPlayer1Data.$push = {
+                          validDocuments: { $each: newDocuments },
+                        }
                       }
                     }
                   }
-                }
 
-                await Player.findByIdAndUpdate(
-                  player1._id,
-                  migrationPlayer1Data,
-                  { new: true },
-                )
+                  await Player.findByIdAndUpdate(
+                    player1._id,
+                    migrationPlayer1Data,
+                    { new: true },
+                  )
 
-                return {
-                  connectedPlayer1: player1._id,
+                  return {
+                    connectedPlayer1: player1._id,
+                  }
                 }
-              }
-              return {}
-            })()),
+                return {}
+              })()),
           ...(args.input.isPlayer2New
             ? await (async () => {
-              if (!existingEntry.player2Entry) {
-                throw new GraphQLError("Player 2 entry data not found", {
-                  extensions: { code: "BAD_USER_INPUT" },
-                })
-              }
-              const { player2Entry } = existingEntry
-              const newPlayer2 = await Player.create({
-                firstName: player2Entry.firstName,
-                middleName: player2Entry.middleName || "",
-                lastName: player2Entry.lastName,
-                suffix: player2Entry.suffix || "",
-                gender: player2Entry.gender,
-                birthDate: player2Entry.birthDate,
-                email: player2Entry.email,
-                phoneNumber: `0${player2Entry.phoneNumber}`,
-                jerseySize: player2Entry.jerseySize,
-                validDocuments: player2Documents,
-              })
-              newlyCreatedPlayer2Id = newPlayer2._id
-              return { connectedPlayer2: newPlayer2._id }
-            })()
-            : await (async () => {
-              const { connectedPlayer2, migratePlayer2Data } = args.input
-              if (connectedPlayer2 && existingEntry?.player2Entry) {
-                const player2 = await Player.findById(connectedPlayer2)
-                if (!player2)
-                  throw new GraphQLError("Player 2 not found", {
-                    extensions: { code: "NOT_FOUND" },
+                if (!existingEntry.player2Entry) {
+                  throw new GraphQLError("Player 2 entry data not found", {
+                    extensions: { code: "BAD_USER_INPUT" },
                   })
+                }
+                const { player2Entry } = existingEntry
+                const newPlayer2 = await Player.create({
+                  firstName: player2Entry.firstName,
+                  middleName: player2Entry.middleName || "",
+                  lastName: player2Entry.lastName,
+                  suffix: player2Entry.suffix || "",
+                  gender: player2Entry.gender,
+                  birthDate: player2Entry.birthDate,
+                  email: player2Entry.email,
+                  phoneNumber: `0${player2Entry.phoneNumber}`,
+                  jerseySize: player2Entry.jerseySize,
+                  validDocuments: player2Documents,
+                })
+                newlyCreatedPlayer2Id = newPlayer2._id
+                return { connectedPlayer2: newPlayer2._id }
+              })()
+            : await (async () => {
+                const { connectedPlayer2, migratePlayer2Data } = args.input
+                if (connectedPlayer2 && existingEntry?.player2Entry) {
+                  const player2 = await Player.findById(connectedPlayer2)
+                  if (!player2)
+                    throw new GraphQLError("Player 2 not found", {
+                      extensions: { code: "NOT_FOUND" },
+                    })
 
-                const migrationPlayer2Data: any = {}
-                if (migratePlayer2Data) {
-                  Object.entries(migratePlayer2Data).forEach(
-                    ([key, value]) => {
-                      if (value && existingEntry.player2Entry) {
-                        migrationPlayer2Data[key] =
-                          existingEntry.player2Entry[
-                          key as keyof typeof existingEntry.player2Entry
-                          ]
-                      }
-                    },
-                  )
-
-                  if (
-                    migratePlayer2Data.validDocuments &&
-                    player2Documents.length > 0
-                  ) {
-                    migrationPlayer2Data.validDocuments = player2Documents
-                  } else if (player2Documents.length > 0) {
-                    const existingDocumentURLs = new Set(
-                      player2.validDocuments.map((doc) => doc.documentURL),
+                  const migrationPlayer2Data: any = {}
+                  if (migratePlayer2Data) {
+                    Object.entries(migratePlayer2Data).forEach(
+                      ([key, value]) => {
+                        if (value && existingEntry.player2Entry) {
+                          migrationPlayer2Data[key] =
+                            existingEntry.player2Entry[
+                              key as keyof typeof existingEntry.player2Entry
+                            ]
+                        }
+                      },
                     )
-                    const newDocuments = player2Documents.filter(
-                      (doc) => !existingDocumentURLs.has(doc.documentURL),
-                    )
 
-                    if (newDocuments.length > 0) {
-                      migrationPlayer2Data.$push = {
-                        validDocuments: { $each: newDocuments },
+                    if (
+                      migratePlayer2Data.validDocuments &&
+                      player2Documents.length > 0
+                    ) {
+                      migrationPlayer2Data.validDocuments = player2Documents
+                    } else if (player2Documents.length > 0) {
+                      const existingDocumentURLs = new Set(
+                        player2.validDocuments.map((doc) => doc.documentURL),
+                      )
+                      const newDocuments = player2Documents.filter(
+                        (doc) => !existingDocumentURLs.has(doc.documentURL),
+                      )
+
+                      if (newDocuments.length > 0) {
+                        migrationPlayer2Data.$push = {
+                          validDocuments: { $each: newDocuments },
+                        }
                       }
                     }
                   }
-                }
 
-                await Player.findByIdAndUpdate(
-                  player2._id,
-                  migrationPlayer2Data,
-                )
-                return {
-                  connectedPlayer2: player2._id,
+                  await Player.findByIdAndUpdate(
+                    player2._id,
+                    migrationPlayer2Data,
+                  )
+                  return {
+                    connectedPlayer2: player2._id,
+                  }
                 }
-              }
-              return {}
-            })()),
+                return {}
+              })()),
           statuses: [
             ...(existingEntry?.statuses || []),
             ...(() => {
@@ -3631,13 +3665,13 @@ const entryResolvers = {
               if (
                 newlyCreatedPlayer1Id &&
                 playerIdStr ===
-                (newlyCreatedPlayer1Id as Types.ObjectId).toString()
+                  (newlyCreatedPlayer1Id as Types.ObjectId).toString()
               ) {
                 playerEntryData = existingEntry.player1Entry
               } else if (
                 newlyCreatedPlayer2Id &&
                 playerIdStr ===
-                (newlyCreatedPlayer2Id as Types.ObjectId).toString()
+                  (newlyCreatedPlayer2Id as Types.ObjectId).toString()
               ) {
                 playerEntryData = existingEntry.player2Entry
               }
@@ -3645,7 +3679,7 @@ const entryResolvers = {
               await transporter.sendMail({
                 from: `"${tournament?.name || "Tournament"}" <${process.env.SMTP_USER}>`,
                 to: player.email,
-                cc: [process.env.SMTP_USER, "development@c-one.ph"].join(", "),
+                cc: process.env.SMTP_USER,
                 subject: `${tournament?.name} | Jersey Order Created`,
                 html: await render(
                   createElement(JerseyEmail, {
@@ -3714,8 +3748,8 @@ const entryResolvers = {
                   updatedEntry?.player1Entry.lastName,
                 player2Name: updatedEntry?.player2Entry
                   ? updatedEntry?.player2Entry.firstName +
-                  " " +
-                  updatedEntry?.player2Entry.lastName
+                    " " +
+                    updatedEntry?.player2Entry.lastName
                   : null,
               },
               eventName: updatedEntry?.event?.name,
@@ -3890,7 +3924,7 @@ const entryResolvers = {
     //       ]
     //         .filter(Boolean)
     //         .join(", "),
-    //       cc: [process.env.SMTP_USER, "development@c-one.ph"].join(", "),
+    //       cc: process.env.SMTP_USER,
     //       subject: `Entry Approved and Ready for Payment | ${updatedEntry?.event?.tournament?.name}`,
     //       html: await render(
     //         createElement(ApprovedEmail, {
@@ -4084,7 +4118,7 @@ const entryResolvers = {
     //       ]
     //         .filter(Boolean)
     //         .join(", "),
-    //       cc: [process.env.SMTP_USER, "development@c-one.ph"].join(", "),
+    //       cc: process.env.SMTP_USER,
     //       subject: `Entry Approved and Ready for Payment | ${finalEntry?.event?.tournament?.name}`,
     //       html: await render(
     //         createElement(ApprovedEmail, {
@@ -4123,26 +4157,35 @@ const entryResolvers = {
             path: "event",
             populate: { path: "tournament" },
           })
-          .lean();
+          .lean()
 
         if (!existingEntry)
           throw new GraphQLError("Entry not found", {
             extensions: { code: "NOT_FOUND" },
-          });
+          })
 
-        const event = existingEntry.event as any;
-        const pendingAmount = event.type === "DOUBLES"
-          ? 2 * (existingEntry.isEarlyBird ? event.earlyBirdPricePerPlayer : event.pricePerPlayer)
-          : (existingEntry.isEarlyBird ? event.earlyBirdPricePerPlayer : event.pricePerPlayer);
+        const event = existingEntry.event as any
+        const pendingAmount =
+          event.type === "DOUBLES"
+            ? 2 *
+              (existingEntry.isEarlyBird
+                ? event.earlyBirdPricePerPlayer
+                : event.pricePerPlayer)
+            : existingEntry.isEarlyBird
+              ? event.earlyBirdPricePerPlayer
+              : event.pricePerPlayer
 
         // 3days
-        const levelApprovedDate = new Date();
+        const levelApprovedDate = new Date()
         // End of day 11:59
-        const earlyBirdExpiryDate = new Date(levelApprovedDate);
+        const earlyBirdExpiryDate = new Date(levelApprovedDate)
 
-        earlyBirdExpiryDate.setDate(earlyBirdExpiryDate.getDate() + 3);
-        earlyBirdExpiryDate.setHours(23, 59, 59, 999);
-        const formattedExpiryDate = format(earlyBirdExpiryDate, 'MMM dd, yyyy h:mm a');
+        earlyBirdExpiryDate.setDate(earlyBirdExpiryDate.getDate() + 3)
+        earlyBirdExpiryDate.setHours(23, 59, 59, 999)
+        const formattedExpiryDate = format(
+          earlyBirdExpiryDate,
+          "MMM dd, yyyy h:mm a",
+        )
 
         const updatedEntry = await Entry.findByIdAndUpdate(
           args._id,
@@ -4166,7 +4209,9 @@ const entryResolvers = {
                 ],
               },
             },
-            earlyBirdExpiryDate: existingEntry.isEarlyBird ? earlyBirdExpiryDate : null,
+            earlyBirdExpiryDate: existingEntry.isEarlyBird
+              ? earlyBirdExpiryDate
+              : null,
           },
           {
             new: true,
@@ -4175,46 +4220,45 @@ const entryResolvers = {
               populate: { path: "tournament" },
             },
           },
-        );
+        )
 
         if (!updatedEntry)
           throw new GraphQLError("Entry not found", {
             extensions: { code: "NOT_FOUND" },
-          });
+          })
 
         await Entry.updateOne(
           {
             _id: args._id,
-            "transactions.transactionType": TransactionType.INITIAL_FEE
+            "transactions.transactionType": TransactionType.INITIAL_FEE,
           },
           {
             $set: {
-              "transactions.$.pendingAmount": pendingAmount
-            }
-          }
-        );
+              "transactions.$.pendingAmount": pendingAmount,
+            },
+          },
+        )
 
-        const finalEntry = await Entry.findById(args._id)
-          .populate({
-            path: "event",
-            populate: { path: "tournament" },
-          });
+        const finalEntry = await Entry.findById(args._id).populate({
+          path: "event",
+          populate: { path: "tournament" },
+        })
 
-        if (!finalEntry) throw new GraphQLError("Entry not found");
+        if (!finalEntry) throw new GraphQLError("Entry not found")
 
         try {
-          const Log = logsModel;
-          const player1Name = `${existingEntry.player1Entry.firstName} ${existingEntry.player1Entry.lastName}`;
+          const Log = logsModel
+          const player1Name = `${existingEntry.player1Entry.firstName} ${existingEntry.player1Entry.lastName}`
           const player2Name = existingEntry.player2Entry
             ? `${existingEntry.player2Entry.firstName} ${existingEntry.player2Entry.lastName}`
-            : null;
+            : null
           const eventTypeDisplay =
             (existingEntry.event as any).type === "SINGLES"
               ? "Singles"
-              : "Doubles";
+              : "Doubles"
           const players = player2Name
             ? `${player1Name} & ${player2Name}`
-            : player1Name;
+            : player1Name
 
           await Log.create({
             user: ctx.user._id,
@@ -4239,11 +4283,13 @@ const entryResolvers = {
               notes: existingEntry.isEarlyBird
                 ? `Entry approved with early bird rate. Must pay by ${formattedExpiryDate} (10 minutes)`
                 : "Entry approved with regular rate.",
-              earlyBirdExpiryDate: existingEntry.isEarlyBird ? earlyBirdExpiryDate : null,
+              earlyBirdExpiryDate: existingEntry.isEarlyBird
+                ? earlyBirdExpiryDate
+                : null,
             },
-          });
+          })
         } catch (logError) {
-          console.error("Failed to create log entry:", logError);
+          console.error("Failed to create log entry:", logError)
         }
 
         const subscriptionEntry = {
@@ -4262,7 +4308,9 @@ const entryResolvers = {
           club: finalEntry.club,
           isInSoftware: finalEntry.isInSoftware,
           isEarlyBird: finalEntry.isEarlyBird,
-          currentStatus: finalEntry.statuses[finalEntry.statuses.length - 1]?.status || "PENDING",
+          currentStatus:
+            finalEntry.statuses[finalEntry.statuses.length - 1]?.status ||
+            "PENDING",
           pendingAmount: pendingAmount,
           totalRefundAmount: 0,
           hasRefunds: false,
@@ -4270,25 +4318,24 @@ const entryResolvers = {
           hasOverpayment: false,
           totalExcess: 0,
           latestPaymentAmount: 0,
-          earlyBirdExpiryDate: existingEntry.isEarlyBird ? earlyBirdExpiryDate : null,
-        };
+          earlyBirdExpiryDate: existingEntry.isEarlyBird
+            ? earlyBirdExpiryDate
+            : null,
+        }
 
         pubsub.publish(SUB_TRIGGER, {
           entryChanged: {
             type: "APPROVE",
             entry: subscriptionEntry,
           },
-        });
+        })
 
         await transporter.sendMail({
           from: `"${finalEntry?.event?.tournament?.name}" <${process.env.SMTP_USER}>`,
-          to: [
-            finalEntry.player1Entry.email,
-            finalEntry.player2Entry?.email,
-          ]
+          to: [finalEntry.player1Entry.email, finalEntry.player2Entry?.email]
             .filter(Boolean)
             .join(", "),
-          cc: [process.env.SMTP_USER, "development@c-one.ph"].join(", "),
+          cc: process.env.SMTP_USER,
           subject: `Entry Approved and Ready for Payment | ${finalEntry?.event?.tournament?.name}`,
           html: await render(
             createElement(ApprovedEmail, {
@@ -4303,22 +4350,26 @@ const entryResolvers = {
                   },
                   ctx,
                 )),
-                earlyBirdExpiryDate: existingEntry.isEarlyBird ? earlyBirdExpiryDate : null,
-                formattedExpiryDate: existingEntry.isEarlyBird ? formattedExpiryDate : null,
+                earlyBirdExpiryDate: existingEntry.isEarlyBird
+                  ? earlyBirdExpiryDate
+                  : null,
+                formattedExpiryDate: existingEntry.isEarlyBird
+                  ? formattedExpiryDate
+                  : null,
                 expiryTimeMinutes: 10,
               },
             }),
           ),
-        });
+        })
 
         return {
           ok: true,
           message: existingEntry.isEarlyBird
             ? `Entry approved successfully with early bird rate. Payment must be completed by ${formattedExpiryDate}.`
             : "Entry approved successfully.",
-        };
+        }
       } catch (error) {
-        throw error;
+        throw error
       }
     }),
 
@@ -4422,8 +4473,8 @@ const entryResolvers = {
               .trim()
           const player2FullName = updatedEntry.player2Entry
             ? `${updatedEntry.player2Entry.firstName} ${updatedEntry.player2Entry.lastName}`
-              .toLowerCase()
-              .trim()
+                .toLowerCase()
+                .trim()
             : null
 
           const allJerseys = await jerseyModel
@@ -4522,8 +4573,8 @@ const entryResolvers = {
                     updatedEntry?.player1Entry.lastName,
                   player2Name: updatedEntry?.player2Entry
                     ? updatedEntry?.player2Entry.firstName +
-                    " " +
-                    updatedEntry?.player2Entry.lastName
+                      " " +
+                      updatedEntry?.player2Entry.lastName
                     : null,
                 },
                 eventName: updatedEntry?.event?.name,
@@ -4546,7 +4597,7 @@ const entryResolvers = {
             ]
               .filter(Boolean)
               .join(", "),
-            cc: [process.env.SMTP_USER, "development@c-one.ph"].join(", "),
+            cc: process.env.SMTP_USER,
             subject: `Entry Rejected | ${updatedEntry.event.tournament.name}`,
             html: await render(
               createElement(RejectedEmail, {
@@ -4762,7 +4813,7 @@ const entryResolvers = {
     //         to: [entry.player1Entry.email, entry.player2Entry?.email]
     //           .filter(Boolean)
     //           .join(", "),
-    //         cc: [process.env.SMTP_USER, "development@c-one.ph"].join(", "),
+    //         cc: process.env.SMTP_USER,
     //         subject: `Entry Cancelled | ${tournament.name}`,
     //         html: await render(
     //           createElement(CancelledEmail, {
@@ -4864,7 +4915,6 @@ const entryResolvers = {
                 notes: "Entry cancelled by user",
               },
             })
-
           } catch (logError) {
             console.error(
               "Failed to create log entry for cancellation:",
@@ -4872,20 +4922,33 @@ const entryResolvers = {
             )
           }
 
-          const latestTransaction = entry.transactions?.[entry.transactions.length - 1];
-          const pendingAmount = latestTransaction?.pendingAmount ?? 0;
-          const hasOverpayment = pendingAmount < 0;
-          const totalExcess = hasOverpayment ? Math.abs(pendingAmount) : 0;
+          const latestTransaction =
+            entry.transactions?.[entry.transactions.length - 1]
+          const pendingAmount = latestTransaction?.pendingAmount ?? 0
+          const hasOverpayment = pendingAmount < 0
+          const totalExcess = hasOverpayment ? Math.abs(pendingAmount) : 0
 
-          const totalPaid = entry.transactions
-            ?.filter((t: any) => t.transactionType === "BALANCE_PAYMENT" && t.amountChanged > 0)
-            .reduce((sum: number, t: any) => sum + (t.amountChanged || 0), 0) || 0;
+          const totalPaid =
+            entry.transactions
+              ?.filter(
+                (t: any) =>
+                  t.transactionType === "BALANCE_PAYMENT" &&
+                  t.amountChanged > 0,
+              )
+              .reduce(
+                (sum: number, t: any) => sum + (t.amountChanged || 0),
+                0,
+              ) || 0
 
-          const totalRefundAmount = entry.transactions
-            ?.filter((t: any) => t.transactionType === "REFUND_PAYMENT")
-            .reduce((sum: number, t: any) => sum + Math.abs(t.amountChanged), 0) || 0;
+          const totalRefundAmount =
+            entry.transactions
+              ?.filter((t: any) => t.transactionType === "REFUND_PAYMENT")
+              .reduce(
+                (sum: number, t: any) => sum + Math.abs(t.amountChanged),
+                0,
+              ) || 0
 
-          const hasRefunds = totalRefundAmount > 0;
+          const hasRefunds = totalRefundAmount > 0
 
           pubsub.publish(SUB_TRIGGER, {
             entryChanged: {
@@ -4896,9 +4959,14 @@ const entryResolvers = {
                 entryNumber: entry.entryNumber,
                 entryKey: entry.entryKey,
                 playerList: {
-                  player1Name: entry.player1Entry.firstName + " " + entry.player1Entry.lastName,
+                  player1Name:
+                    entry.player1Entry.firstName +
+                    " " +
+                    entry.player1Entry.lastName,
                   player2Name: entry.player2Entry
-                    ? entry.player2Entry.firstName + " " + entry.player2Entry.lastName
+                    ? entry.player2Entry.firstName +
+                      " " +
+                      entry.player2Entry.lastName
                     : null,
                 },
                 eventName: event.name,
@@ -4920,14 +4988,15 @@ const entryResolvers = {
 
           const playerIds = [
             entry.connectedPlayer1,
-            entry.connectedPlayer2
+            entry.connectedPlayer2,
           ].filter(Boolean)
 
           if (playerIds.length > 0) {
-            const jerseys = await jerseyModel.find({
-              player: { $in: playerIds },
-              tournament: entry.event.tournament._id,
-            })
+            const jerseys = await jerseyModel
+              .find({
+                player: { $in: playerIds },
+                tournament: entry.event.tournament._id,
+              })
               .populate("player")
               .populate("tournament")
 
@@ -4998,7 +5067,7 @@ const entryResolvers = {
             to: [entry.player1Entry.email, entry.player2Entry?.email]
               .filter(Boolean)
               .join(", "),
-            cc: [process.env.SMTP_USER, "development@c-one.ph"].join(", "),
+            cc: process.env.SMTP_USER,
             subject: `Entry Cancelled | ${tournament.name}`,
             html: await render(
               createElement(CancelledEmail, {
@@ -5018,7 +5087,6 @@ const entryResolvers = {
         }
       },
     ),
-
   },
   Subscription: {
     entryChanged: {
