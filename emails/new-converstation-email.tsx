@@ -83,7 +83,7 @@ const NewConversationEmail = ({
                   <li>
                     Visit our official page:{" "}
                     <Link
-                      href="https://c-one.ph/sportscenter"
+                      href="https://c-one.ph/sports-center"
                       className="text-link hover:underline"
                     >
                       C-ONE Sports Center

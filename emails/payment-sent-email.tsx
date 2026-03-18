@@ -93,30 +93,30 @@ const PaymentSentEmail = ({
               <Section className="bg-white p-3 border border-dashed mb-4  border-gray-500 rounded text-sm">
                 <span className="block">
                   Amount:{" "}
-                  <span className="underline">
+                  <strong className="underline">
                     {" "}
                     {(payment?.amount || 9999).toLocaleString("en-US", {
                       style: "currency",
                       currency: "PHP",
                     })}
-                  </span>
+                  </strong>
                 </span>
                 <span className="block">
                   Method:{" "}
-                  <span className="underline capitalize">
+                  <strong className="underline capitalize">
                     {" "}
                     {payment?.method.replaceAll("_", " ").toLocaleLowerCase() ||
                       "Placeholder"}
-                  </span>
+                  </strong>
                 </span>
                 <span className="block">
                   Entries Involved ({entries?.length || 0}):{" "}
                   <ul className="list-disc text-sm pl-5 m-0 mt-1">
                     {entries?.map((e) => (
                       <li key={e._id.toString()}>
-                        <span className="font-bold">
+                        <strong className="font-bold">
                           {e.event.name} ({e.event.type}) - ({e.entryNumber})
-                        </span>{" "}
+                        </strong>{" "}
                         {payment?.entryList?.some(
                           (entry) =>
                             entry.entry.toString() === e._id.toString() &&
@@ -230,7 +230,7 @@ const PaymentSentEmail = ({
                   <li>
                     Visit our official page:{" "}
                     <Link
-                      href="https://c-one.ph/sportscenter"
+                      href="https://c-one.ph/sports-center"
                       className="text-link hover:underline"
                     >
                       C-ONE Sports Center

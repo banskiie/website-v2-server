@@ -87,20 +87,20 @@ const RefundEmail = ({
               <Section className="bg-white p-3 border border-dashed mb-4  border-gray-500 rounded text-sm">
                 <span className="block">
                   Amount:{" "}
-                  <span className="underline">
+                  <strong className="underline">
                     {" "}
                     {(refund?.amount || 9999).toLocaleString("en-US", {
                       style: "currency",
                       currency: "PHP",
                     })}
-                  </span>
+                  </strong>
                 </span>
                 <span className="block">
                   Method:{" "}
-                  <span className="underline">
+                  <strong className="underline">
                     {" "}
                     {refund?.method || "Placeholder"}
-                  </span>
+                  </strong>
                 </span>
                 <span className="block">
                   Entries Involved ({entries?.length || 0}):{" "}
@@ -216,7 +216,7 @@ const RefundEmail = ({
                   <li>
                     Visit our official page:{" "}
                     <Link
-                      href="https://c-one.ph/sportscenter"
+                      href="https://c-one.ph/sports-center"
                       className="text-link hover:underline"
                     >
                       C-ONE Sports Center

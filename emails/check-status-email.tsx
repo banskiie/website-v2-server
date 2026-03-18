@@ -113,7 +113,7 @@ const CheckStatusEmail = ({
                         className={`block capitalize ${i > 0 ? "text-slate-500" : "font-bold"}`}
                       >
                         {s.status.split("_").join(" ").toLocaleLowerCase()}{" "}
-                        <span>{i == 0 ? "(Current Status)" : ""}</span>
+                        <strong>{i == 0 ? "(Current Status)" : ""}</strong>
                       </span>
                       {s.reason && (
                         <span className="block text-slate-400 text-xs italic">
@@ -212,7 +212,7 @@ const CheckStatusEmail = ({
                   <li>
                     Visit our official page:{" "}
                     <Link
-                      href="https://c-one.ph/sportscenter"
+                      href="https://c-one.ph/sports-center"
                       className="text-link hover:underline"
                     >
                       C-ONE Sports Center

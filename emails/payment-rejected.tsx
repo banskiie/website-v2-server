@@ -89,9 +89,9 @@ const PaymentRejectedEmail = ({
               <Section className="bg-white p-3 border border-dashed mb-4  border-gray-500 rounded text-sm">
                 <span className="block text-destructive font-medium">
                   Reason:{" "}
-                  <span className="underline">
+                  <strong className="underline">
                     {payment?.statuses?.[payment?.statuses?.length - 1]?.reason}
-                  </span>
+                  </strong>
                 </span>
                 <span className="block">
                   Amount:{" "}
@@ -229,7 +229,7 @@ const PaymentRejectedEmail = ({
                   <li>
                     Visit our official page:{" "}
                     <Link
-                      href="https://c-one.ph/sportscenter"
+                      href="https://c-one.ph/sports-center"
                       className="text-link hover:underline"
                     >
                       C-ONE Sports Center
