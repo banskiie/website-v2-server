@@ -51,6 +51,15 @@ export interface IPayment extends Document {
   entryList: IEntryList[]
 }
 
+export interface IEnrichedPayment extends IPayment {
+  appliedAmount?: number
+  hasExcess?: boolean
+  excessAmount?: number
+  refundAmountForThisPayment?: number
+  hasRefundsForThisPayment?: boolean
+  netAmountForThisPayment?: number
+}
+
 export interface IPaymentStatusLogInput {
   status: PaymentStatus
   date: Date

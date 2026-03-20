@@ -28,6 +28,8 @@ export default gql`
     _id: ID!
     entryNumber: String!
     entryKey: String!
+    transactions: [Transaction!]
+    currentStatus: EntryStatus
   }
 
   type EntryList {
@@ -69,16 +71,23 @@ export default gql`
     isFullyPaid: Boolean
   }
 
-  type PaymentNode {
-    _id: ID!
-    payerName: String!
-    referenceNumber: String
-    amount: Int!
-    method: PaymentMethod
-    paymentDate: DateTime!
-    currentStatus: PaymentStatus!
-    entries: String
-  }
+type PaymentNode {
+  _id: ID!
+  payerName: String!
+  referenceNumber: String
+  amount: Int!
+  method: PaymentMethod
+  paymentDate: DateTime!
+  currentStatus: PaymentStatus!
+  entries: String
+  entryList: [EntryList]
+  appliedAmount: Float
+  hasExcess: Boolean
+  excessAmount: Float
+  refundAmountForThisPayment: Float
+  hasRefundsForThisPayment: Boolean 
+  netAmountForThisPayment: Float
+}
 
   type PaymentEdge {
     node: PaymentNode!
