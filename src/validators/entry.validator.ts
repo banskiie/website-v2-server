@@ -247,7 +247,7 @@ export const NewPlayerEntrySchema = z.object({
     .regex(
       /^9\d{9}$/,
       "Phone number must start with '9' and contain 10 digits"
-    ).transform(val => `0${val}`),
+    ),
   email: z.email("Invalid email address"),
   jerseySize: z.enum(Object.values(JerseySize)).optional().nullable(),
 })
