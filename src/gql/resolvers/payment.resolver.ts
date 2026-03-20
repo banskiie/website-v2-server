@@ -4101,7 +4101,6 @@ const paymentResolvers = {
               }
             }
 
-            // Only add PAYMENT_VERIFIED if it doesn't exist for this payment
             if (isThisPaymentVerified && !hasPaymentVerifiedForThisPayment) {
               entry.statuses.push({
                 status: EntryStatus.PAYMENT_VERIFIED,
@@ -4111,7 +4110,6 @@ const paymentResolvers = {
               });
             }
 
-            // Handle VERIFIED status if applicable
             if (allRelevantPaymentsVerified && isEntryFullyPaid) {
               const hasVerified = entry.statuses.some(s => s.status === EntryStatus.VERIFIED);
 
@@ -4124,6 +4122,67 @@ const paymentResolvers = {
                   by: ctx.user,
                   reason: reasonMessage,
                 });
+
+                const playerIds = [
+                  entry.connectedPlayer1,
+                  entry.connectedPlayer2
+                ].filter(Boolean)
+
+                if (playerIds.length > 0) {
+                  const jerseys = await jerseyModel.find({
+                    player: { $in: playerIds },
+                    tournament: entry.event.tournament._id
+                  }).populate("player")
+
+                  for (const jersey of jerseys) {
+                    jersey.statuses.push({
+                      status: JerseyStatus.PAID,
+                      dateUpdated: new Date(),
+                    })
+                    await jersey.save()
+
+                    try {
+                      const Log = logsModel;
+                      await Log.create({
+                        user: ctx.user._id,
+                        action: `Updated jersey status to PAID for player ${jersey.player?.firstName || ''} ${jersey.player?.lastName || ''} in entry ${entry.entryNumber}`,
+                        metadata: {
+                          entryNumber: entry.entryNumber,
+                          jerseyId: jersey._id,
+                          playerId: jersey.player?._id,
+                          playerName: `${jersey.player?.firstName || ''} ${jersey.player?.lastName || ''}`.trim(),
+                          jerseySize: jersey.size,
+                          previousJerseyStatus: jersey.statuses[jersey.statuses.length - 2]?.status || "PENDING",
+                          newJerseyStatus: JerseyStatus.PAID,
+                          updatedBy: {
+                            userId: ctx.user._id,
+                            email: ctx.user.email,
+                            name: ctx.user.name,
+                          },
+                          reason: `All payments verified for entry ${entry.entryNumber}`,
+                          paymentReference: payment.referenceNumber,
+                          isDoublesEntry: playerIds.length > 1
+                        }
+                      });
+                    } catch (jerseyLogError) {
+                      console.error("Failed to create jersey status log:", jerseyLogError);
+                    }
+
+                    const populatedJersey = await jerseyModel.findById(jersey._id)
+                      .populate("player")
+                      .populate("tournament")
+                      .populate("statuses")
+
+                    if (populatedJersey) {
+                      pubsub.publish("JERSEY_CHANGED", {
+                        jerseyChanged: {
+                          type: "UPDATE",
+                          jersey: populatedJersey
+                        }
+                      })
+                    }
+                  }
+                }
               }
             } else {
               if (!allRelevantPaymentsVerified) {

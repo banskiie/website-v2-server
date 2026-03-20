@@ -27,7 +27,7 @@ async function startServer() {
 
   app.use(
     "/",
-     cors({
+    cors({
       origin: [CLIENT_URL!, "https://www.c-one.ph", "https://192.168.6.56:3000"],
       credentials: true,
     }),
