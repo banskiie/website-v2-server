@@ -13,6 +13,7 @@ export interface IVideo extends Document {
   title: string
   youtubeId: string
   youtubeUrl: string
+  description?: string
   players?: IPlayer[]
   dateUploaded: Date
   uploadedBy?: IUser
@@ -24,6 +25,7 @@ export interface IVideoInput extends Request {
   youtubeId: string
   youtubeUrl: string
   players?: Types.ObjectId[]
+  description?: string
   dateUploaded: Date
   uploadedBy?: Types.ObjectId
 }

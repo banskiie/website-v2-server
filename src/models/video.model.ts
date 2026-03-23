@@ -8,7 +8,7 @@ const Comment = new Schema<IComment>(
   },
   {
     _id: false,
-  }
+  },
 )
 
 const Video = new Schema<IVideo>(
@@ -24,9 +24,13 @@ const Video = new Schema<IVideo>(
       type: Date,
       required: true,
     },
+    description: {
+      type: String,
+      required: false,
+    },
     uploadedBy: { type: Schema.Types.ObjectId, ref: "User", required: false },
   },
-  { timestamps: true }
+  { timestamps: true },
 )
 
 export default model<IVideo>("Video", Video)

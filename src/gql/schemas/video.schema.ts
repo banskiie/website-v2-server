@@ -12,6 +12,7 @@ export default gql`
     players: [Player!]
     youtubeUrl: String!
     youtubeId: String!
+    description: String
     dateUploaded: DateTime!
     uploadedBy: User
     createdAt: DateTime!
@@ -46,6 +47,7 @@ export default gql`
   input UploadVideoInput {
     title: String!
     players: [ID]
+    description: String
     youtubeUrl: String!
     youtubeId: String!
   }
