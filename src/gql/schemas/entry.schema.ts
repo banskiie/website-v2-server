@@ -219,6 +219,21 @@ export default gql`
     migratePlayer2Data: migratePlayerDataInput
   }
 
+  input UpdateDocumentUrlInput {
+  documentType: String!
+  oldUrl: String!
+  newUrl: String!
+  playerType: String!
+}
+
+input UpdateDocumentUrlsInput {
+  entryId: ID!
+  player1Id: ID
+  player2Id: ID
+  updates: [UpdateDocumentUrlInput!]!
+}
+
+
   type EventAmountDetails {
     amount: Float!
     deadline: DateTime!
@@ -329,6 +344,7 @@ export default gql`
     approveEntry(_id: ID!): Response!
     rejectEntry(input: CancelEntryInput!): Response!
     cancelEntry(input: CancelEntryInput!): Response!
+    updateEntryDocumentUrls(input: UpdateDocumentUrlsInput!): Response!
   }
 
   enum EntryEventType {
