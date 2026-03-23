@@ -1,11 +1,6 @@
 import { gql } from "graphql-tag"
 
 export default gql`
-  type Comment {
-    content: String!
-    by: User!
-  }
-
   type Video {
     _id: ID!
     title: String!
@@ -37,11 +32,6 @@ export default gql`
   type VideoEdge {
     node: VideoNode!
     cursor: String!
-  }
-
-  input CommentInput {
-    content: String!
-    by: ID!
   }
 
   input UploadVideoInput {

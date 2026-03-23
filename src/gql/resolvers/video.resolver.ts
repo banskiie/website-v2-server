@@ -17,11 +17,11 @@ export default {
     video: compose(
       validateAuth({
         allowedRoles: [Role.ADMIN, Role.ORGANIZER, Role.SUPPORT],
-      })
+      }),
     )(async (_: any, args: { _id: string }) => {
       try {
         const video = await Video.findById(args._id).populate(
-          "uploadedBy players"
+          "uploadedBy players",
         )
 
         if (!video)
@@ -36,11 +36,11 @@ export default {
     videos: compose(
       validateAuth({
         allowedRoles: [Role.ADMIN, Role.ORGANIZER, Role.SUPPORT],
-      })
+      }),
     )(
       async (
         _: any,
-        { first, after, search, filter, sort }: IDataTableInput
+        { first, after, search, filter, sort }: IDataTableInput,
       ) => {
         try {
           const matchStage: Record<string, any> = {}
@@ -184,7 +184,7 @@ export default {
         } catch (error) {
           throw error
         }
-      }
+      },
     ),
   },
   Mutation: {
@@ -192,7 +192,7 @@ export default {
       validateAuth({
         allowedRoles: [Role.ADMIN],
       }),
-      validateInput(UploadVideoSchema)
+      validateInput(UploadVideoSchema),
     )(async (_: any, args: { input: IVideoInput }, ctx: IContext) => {
       try {
         const video = await Video.create({
