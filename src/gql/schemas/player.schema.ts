@@ -125,6 +125,7 @@ export default gql`
   }
 
   input UpdateLevelInput {
+    _id: ID
     level: PlayerLevel
     dateLevelled: String
   }
@@ -170,6 +171,7 @@ export default gql`
   type Mutation {
     createPlayer(input: CreatePlayerInput!): Response!
     updatePlayer(input: UpdatePlayerInput!): Response!
+    updateLevel(input: UpdateLevelInput): Response!
     changePlayerStatus(_id: ID!): Response!
     batchChangePlayerStatus(input: BatchChangePlayerStatusInput!): Response!
     deletePlayer(_id: ID!): Response!

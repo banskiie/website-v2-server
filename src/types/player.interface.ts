@@ -57,6 +57,12 @@ export interface IPlayer extends Document {
   isActive: boolean
 }
 
+export interface IUpdateLevelInput {
+  _id: Types.ObjectId | string
+  level: PlayerLevel
+  dateLevelled: Date
+}
+
 export interface IPlayerInput extends Request {
   _id: Types.ObjectId
   firstName: string

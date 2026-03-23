@@ -11,7 +11,10 @@ import {
   CreatePlayerSchema,
   UpdatePlayerSchema,
 } from "../../validators/player.validator.js"
-import type { IPlayerInput } from "../../types/player.interface.js"
+import type {
+  IPlayerInput,
+  IUpdateLevelInput,
+} from "../../types/player.interface.js"
 import Video from "../../models/video.model.js"
 import { calculateSimilarity } from "../../lib/player-similarity.js"
 
@@ -22,7 +25,7 @@ export default {
     player: compose(
       validateAuth({
         allowedRoles: [Role.ADMIN, Role.ORGANIZER, Role.SUPPORT],
-      })
+      }),
     )(async (_: any, args: { _id: string }) => {
       try {
         const player = await Player.findById(args._id)
@@ -46,11 +49,11 @@ export default {
     players: compose(
       validateAuth({
         allowedRoles: [Role.ADMIN, Role.ORGANIZER, Role.SUPPORT],
-      })
+      }),
     )(
       async (
         _: any,
-        { first, after, search, filter, sort }: IDataTableInput
+        { first, after, search, filter, sort }: IDataTableInput,
       ) => {
         try {
           const matchStage: Record<string, any> = {}
@@ -183,7 +186,7 @@ export default {
         } catch (error) {
           throw error
         }
-      }
+      },
     ),
     playerOptions: compose(validateAuth())(async () => {
       try {
@@ -482,290 +485,337 @@ export default {
     suggestPlayers: compose(
       validateAuth({
         allowedRoles: [Role.ADMIN, Role.ORGANIZER, Role.SUPPORT],
-      })
-    )(async (_: any, args: {
-      input: {
-        firstName: string;
-        lastName: string;
-        birthDate: Date;
-      }
-    }) => {
-      try {
-        const { firstName, lastName, birthDate } = args.input;
+      }),
+    )(
+      async (
+        _: any,
+        args: {
+          input: {
+            firstName: string
+            lastName: string
+            birthDate: Date
+          }
+        },
+      ) => {
+        try {
+          const { firstName, lastName, birthDate } = args.input
 
-        const birthDateObj = new Date(birthDate);
-        const startOfBirthDate = startOfDay(birthDateObj);
-        const endOfBirthDate = endOfDay(birthDateObj);
+          const birthDateObj = new Date(birthDate)
+          const startOfBirthDate = startOfDay(birthDateObj)
+          const endOfBirthDate = endOfDay(birthDateObj)
 
-        const searchConditions: any[] = [];
+          const searchConditions: any[] = []
 
-        searchConditions.push({
-          $and: [
-            { firstName: { $regex: `^${firstName}$`, $options: 'i' } },
-            { lastName: { $regex: `^${lastName}$`, $options: 'i' } }
-          ]
-        });
+          searchConditions.push({
+            $and: [
+              { firstName: { $regex: `^${firstName}$`, $options: "i" } },
+              { lastName: { $regex: `^${lastName}$`, $options: "i" } },
+            ],
+          })
 
-        searchConditions.push({
-          $and: [
-            { firstName: { $regex: `^${lastName}$`, $options: 'i' } },
-            { lastName: { $regex: `^${firstName}$`, $options: 'i' } }
-          ]
-        });
+          searchConditions.push({
+            $and: [
+              { firstName: { $regex: `^${lastName}$`, $options: "i" } },
+              { lastName: { $regex: `^${firstName}$`, $options: "i" } },
+            ],
+          })
 
-        searchConditions.push({
-          $and: [
-            { firstName: { $regex: firstName, $options: 'i' } },
-            { lastName: { $regex: lastName, $options: 'i' } }
-          ]
-        });
+          searchConditions.push({
+            $and: [
+              { firstName: { $regex: firstName, $options: "i" } },
+              { lastName: { $regex: lastName, $options: "i" } },
+            ],
+          })
 
-        searchConditions.push({
-          $and: [
-            { firstName: { $regex: lastName, $options: 'i' } },
-            { lastName: { $regex: firstName, $options: 'i' } }
-          ]
-        });
+          searchConditions.push({
+            $and: [
+              { firstName: { $regex: lastName, $options: "i" } },
+              { lastName: { $regex: firstName, $options: "i" } },
+            ],
+          })
 
-        searchConditions.push({
-          lastName: { $regex: `^${lastName}$`, $options: 'i' }
-        });
+          searchConditions.push({
+            lastName: { $regex: `^${lastName}$`, $options: "i" },
+          })
 
-        searchConditions.push({
-          lastName: { $regex: lastName, $options: 'i' }
-        });
+          searchConditions.push({
+            lastName: { $regex: lastName, $options: "i" },
+          })
 
-        const potentialDuplicates = await Player.find({
-          $or: searchConditions,
-          isActive: true
-        })
-          .limit(20)
-          .sort({ createdAt: -1 });
+          const potentialDuplicates = await Player.find({
+            $or: searchConditions,
+            isActive: true,
+          })
+            .limit(20)
+            .sort({ createdAt: -1 })
 
-        const calculateSimilarity = (str1: string, str2: string): number => {
-          if (!str1 || !str2) return 0;
+          const calculateSimilarity = (str1: string, str2: string): number => {
+            if (!str1 || !str2) return 0
 
-          const s1 = str1.toLowerCase().trim();
-          const s2 = str2.toLowerCase().trim();
+            const s1 = str1.toLowerCase().trim()
+            const s2 = str2.toLowerCase().trim()
 
-          if (s1 === s2) return 100;
+            if (s1 === s2) return 100
 
-          const longer = s1.length > s2.length ? s1 : s2;
-          const shorter = s1.length > s2.length ? s2 : s1;
+            const longer = s1.length > s2.length ? s1 : s2
+            const shorter = s1.length > s2.length ? s2 : s1
 
-          const matchingWindow = Math.floor(longer.length / 2) - 1;
-          let matches = 0;
-          let transpositions = 0;
-          const matched1 = new Array(s1.length).fill(false);
-          const matched2 = new Array(s2.length).fill(false);
+            const matchingWindow = Math.floor(longer.length / 2) - 1
+            let matches = 0
+            let transpositions = 0
+            const matched1 = new Array(s1.length).fill(false)
+            const matched2 = new Array(s2.length).fill(false)
 
-          for (let i = 0; i < s1.length; i++) {
-            const start = Math.max(0, i - matchingWindow);
-            const end = Math.min(i + matchingWindow + 1, s2.length);
+            for (let i = 0; i < s1.length; i++) {
+              const start = Math.max(0, i - matchingWindow)
+              const end = Math.min(i + matchingWindow + 1, s2.length)
 
-            for (let j = start; j < end; j++) {
-              if (!matched2[j] && s1[i] === s2[j]) {
-                matched1[i] = true;
-                matched2[j] = true;
-                matches++;
-                break;
+              for (let j = start; j < end; j++) {
+                if (!matched2[j] && s1[i] === s2[j]) {
+                  matched1[i] = true
+                  matched2[j] = true
+                  matches++
+                  break
+                }
               }
             }
-          }
 
-          if (matches === 0) return 0;
+            if (matches === 0) return 0
 
-          let k = 0;
-          for (let i = 0; i < s1.length; i++) {
-            if (matched1[i]) {
-              while (!matched2[k]) k++;
-              if (s1[i] !== s2[k]) transpositions++;
-              k++;
-            }
-          }
-
-          transpositions /= 2;
-
-          const jaro = (
-            (matches / s1.length) +
-            (matches / s2.length) +
-            ((matches - transpositions) / matches)
-          ) / 3;
-
-          let prefix = 0;
-          for (let i = 0; i < Math.min(4, s1.length, s2.length); i++) {
-            if (s1[i] === s2[i]) prefix++;
-            else break;
-          }
-
-          const winkler = jaro + (prefix * 0.1 * (1 - jaro));
-          return Math.round(winkler * 100);
-        };
-
-        const areDatesEqual = (date1: Date, date2: Date): boolean => {
-          return date1.getFullYear() === date2.getFullYear() &&
-            date1.getMonth() === date2.getMonth() &&
-            date1.getDate() === date2.getDate();
-        };
-
-        const suggestions = await Promise.all(potentialDuplicates.map(async (player) => {
-          let score = 0;
-          const matchReasons: string[] = [];
-
-          const firstNameSimilarity = calculateSimilarity(player.firstName, firstName);
-          const lastNameSimilarity = calculateSimilarity(player.lastName, lastName);
-
-          const firstNameAsLastName = calculateSimilarity(player.firstName, lastName);
-          const lastNameAsFirstName = calculateSimilarity(player.lastName, firstName);
-
-          const playerBirthDate = new Date(player.birthDate);
-          const exactBirthdayMatch = areDatesEqual(playerBirthDate, birthDateObj);
-
-          let hasLastNameMatch = false;
-          let hasFirstNameMatch = false;
-          let hasFullNameMatch = false;
-
-          if (firstNameSimilarity === 100 && lastNameSimilarity === 100) {
-            score += 60;
-            matchReasons.push("Exact name match");
-            hasFullNameMatch = true;
-            hasFirstNameMatch = true;
-            hasLastNameMatch = true;
-          } else if (firstNameAsLastName === 100 && lastNameAsFirstName === 100) {
-            score += 60;
-            matchReasons.push("Exact name match (swapped)");
-            hasFullNameMatch = true;
-            hasFirstNameMatch = true;
-            hasLastNameMatch = true;
-          } else if (firstNameSimilarity >= 80 && lastNameSimilarity >= 80) {
-            score += 45;
-            matchReasons.push("Strong name match");
-            hasFullNameMatch = true;
-            hasFirstNameMatch = true;
-            hasLastNameMatch = true;
-          } else if (firstNameAsLastName >= 80 && lastNameAsFirstName >= 80) {
-            score += 45;
-            matchReasons.push("Strong name match (swapped)");
-            hasFullNameMatch = true;
-            hasFirstNameMatch = true;
-            hasLastNameMatch = true;
-          } else {
-            if (lastNameSimilarity >= 70) {
-              score += 25;
-              matchReasons.push("Last name match");
-              hasLastNameMatch = true;
+            let k = 0
+            for (let i = 0; i < s1.length; i++) {
+              if (matched1[i]) {
+                while (!matched2[k]) k++
+                if (s1[i] !== s2[k]) transpositions++
+                k++
+              }
             }
 
-            if (firstNameSimilarity >= 70 && lastNameSimilarity >= 50) {
-              score += 25;
-              matchReasons.push("First name match");
-              hasFirstNameMatch = true;
+            transpositions /= 2
+
+            const jaro =
+              (matches / s1.length +
+                matches / s2.length +
+                (matches - transpositions) / matches) /
+              3
+
+            let prefix = 0
+            for (let i = 0; i < Math.min(4, s1.length, s2.length); i++) {
+              if (s1[i] === s2[i]) prefix++
+              else break
             }
+
+            const winkler = jaro + prefix * 0.1 * (1 - jaro)
+            return Math.round(winkler * 100)
           }
 
-          if (exactBirthdayMatch) {
-            const canAddBirthdayPoints = hasLastNameMatch || hasFullNameMatch
+          const areDatesEqual = (date1: Date, date2: Date): boolean => {
+            return (
+              date1.getFullYear() === date2.getFullYear() &&
+              date1.getMonth() === date2.getMonth() &&
+              date1.getDate() === date2.getDate()
+            )
+          }
 
-            if (canAddBirthdayPoints) {
-              score += 35;
-              matchReasons.push("Exact birthday match");
+          const suggestions = await Promise.all(
+            potentialDuplicates.map(async (player) => {
+              let score = 0
+              const matchReasons: string[] = []
+
+              const firstNameSimilarity = calculateSimilarity(
+                player.firstName,
+                firstName,
+              )
+              const lastNameSimilarity = calculateSimilarity(
+                player.lastName,
+                lastName,
+              )
+
+              const firstNameAsLastName = calculateSimilarity(
+                player.firstName,
+                lastName,
+              )
+              const lastNameAsFirstName = calculateSimilarity(
+                player.lastName,
+                firstName,
+              )
+
+              const playerBirthDate = new Date(player.birthDate)
+              const exactBirthdayMatch = areDatesEqual(
+                playerBirthDate,
+                birthDateObj,
+              )
+
+              let hasLastNameMatch = false
+              let hasFirstNameMatch = false
+              let hasFullNameMatch = false
+
+              if (firstNameSimilarity === 100 && lastNameSimilarity === 100) {
+                score += 60
+                matchReasons.push("Exact name match")
+                hasFullNameMatch = true
+                hasFirstNameMatch = true
+                hasLastNameMatch = true
+              } else if (
+                firstNameAsLastName === 100 &&
+                lastNameAsFirstName === 100
+              ) {
+                score += 60
+                matchReasons.push("Exact name match (swapped)")
+                hasFullNameMatch = true
+                hasFirstNameMatch = true
+                hasLastNameMatch = true
+              } else if (
+                firstNameSimilarity >= 80 &&
+                lastNameSimilarity >= 80
+              ) {
+                score += 45
+                matchReasons.push("Strong name match")
+                hasFullNameMatch = true
+                hasFirstNameMatch = true
+                hasLastNameMatch = true
+              } else if (
+                firstNameAsLastName >= 80 &&
+                lastNameAsFirstName >= 80
+              ) {
+                score += 45
+                matchReasons.push("Strong name match (swapped)")
+                hasFullNameMatch = true
+                hasFirstNameMatch = true
+                hasLastNameMatch = true
+              } else {
+                if (lastNameSimilarity >= 70) {
+                  score += 25
+                  matchReasons.push("Last name match")
+                  hasLastNameMatch = true
+                }
+
+                if (firstNameSimilarity >= 70 && lastNameSimilarity >= 50) {
+                  score += 25
+                  matchReasons.push("First name match")
+                  hasFirstNameMatch = true
+                }
+              }
+
+              if (exactBirthdayMatch) {
+                const canAddBirthdayPoints =
+                  hasLastNameMatch || hasFullNameMatch
+
+                if (canAddBirthdayPoints) {
+                  score += 35
+                  matchReasons.push("Exact birthday match")
+                }
+              }
+
+              if (player.middleName && player.middleName.trim() && score > 0) {
+                score += 5
+              }
+
+              score = Math.min(score, 100)
+
+              const hasMeaningfulMatch = hasLastNameMatch || hasFullNameMatch
+
+              if (!hasMeaningfulMatch || score < 15) {
+                return null
+              }
+
+              if (matchReasons.length === 0 && score >= 15) {
+                matchReasons.push("Potential match")
+              }
+
+              const matchCategory =
+                firstNameSimilarity === 100 && lastNameSimilarity === 100
+                  ? "EXACT_NAME"
+                  : firstNameAsLastName === 100 && lastNameAsFirstName === 100
+                    ? "EXACT_SWAPPED"
+                    : firstNameSimilarity >= 80 && lastNameSimilarity >= 80
+                      ? "STRONG_NAME"
+                      : firstNameAsLastName >= 80 && lastNameAsFirstName >= 80
+                        ? "STRONG_SWAPPED"
+                        : exactBirthdayMatch && lastNameSimilarity >= 70
+                          ? "BIRTHDAY_LASTNAME" // New category
+                          : exactBirthdayMatch && hasFullNameMatch
+                            ? "BIRTHDAY_FULLNAME" // New category
+                            : "NAME_ONLY"
+
+              return {
+                _id: player._id,
+                fullName: `${player.firstName} ${player.lastName}`,
+                firstName: player.firstName,
+                middleName: player.middleName,
+                lastName: player.lastName,
+                suffix: player.suffix,
+                birthDate: player.birthDate,
+                email: player.email,
+                phoneNumber: player.phoneNumber,
+                similarityScore: score,
+                matchReasons,
+                matchCategory: matchCategory,
+              }
+            }),
+          )
+
+          const validSuggestions = suggestions.filter(
+            (suggestion) => suggestion !== null,
+          )
+
+          const uniqueSuggestions = validSuggestions.reduce(
+            (acc: any[], current) => {
+              const existing = acc.find((item) => item._id === current._id)
+              if (!existing) {
+                acc.push(current)
+              } else {
+                if (current.similarityScore > existing.similarityScore) {
+                  const index = acc.findIndex(
+                    (item) => item._id === current._id,
+                  )
+                  acc[index] = current
+                }
+              }
+              return acc
+            },
+            [],
+          )
+
+          const categoryPriority = {
+            EXACT_NAME: 1,
+            EXACT_SWAPPED: 2,
+            STRONG_NAME: 3,
+            STRONG_SWAPPED: 4,
+            BIRTHDAY_FULLNAME: 5,
+            BIRTHDAY_LASTNAME: 6,
+            NAME_ONLY: 7,
+          }
+
+          const sortedSuggestions = uniqueSuggestions.sort((a, b) => {
+            const categoryDiff =
+              categoryPriority[a.matchCategory] -
+              categoryPriority[b.matchCategory]
+            if (categoryDiff !== 0) return categoryDiff
+
+            if (b.similarityScore !== a.similarityScore) {
+              return b.similarityScore - a.similarityScore
             }
-          }
 
-          if (player.middleName && player.middleName.trim() && score > 0) {
-            score += 5;
-          }
+            return 0
+          })
 
-          score = Math.min(score, 100);
+          const topThreeSuggestions = sortedSuggestions.slice(0, 3)
 
-          const hasMeaningfulMatch = hasLastNameMatch || hasFullNameMatch;
-
-          if (!hasMeaningfulMatch || score < 15) {
-            return null
-          }
-
-          if (matchReasons.length === 0 && score >= 15) {
-            matchReasons.push("Potential match");
-          }
-
-          const matchCategory =
-            (firstNameSimilarity === 100 && lastNameSimilarity === 100) ? "EXACT_NAME" :
-              (firstNameAsLastName === 100 && lastNameAsFirstName === 100) ? "EXACT_SWAPPED" :
-                (firstNameSimilarity >= 80 && lastNameSimilarity >= 80) ? "STRONG_NAME" :
-                  (firstNameAsLastName >= 80 && lastNameAsFirstName >= 80) ? "STRONG_SWAPPED" :
-                    (exactBirthdayMatch && lastNameSimilarity >= 70) ? "BIRTHDAY_LASTNAME" : // New category
-                      (exactBirthdayMatch && hasFullNameMatch) ? "BIRTHDAY_FULLNAME" : // New category
-                        "NAME_ONLY";
-
-          return {
-            _id: player._id,
-            fullName: `${player.firstName} ${player.lastName}`,
-            firstName: player.firstName,
-            middleName: player.middleName,
-            lastName: player.lastName,
-            suffix: player.suffix,
-            birthDate: player.birthDate,
-            email: player.email,
-            phoneNumber: player.phoneNumber,
-            similarityScore: score,
-            matchReasons,
-            matchCategory: matchCategory
-          };
-        }));
-
-        const validSuggestions = suggestions.filter(suggestion => suggestion !== null);
-
-        const uniqueSuggestions = validSuggestions.reduce((acc: any[], current) => {
-          const existing = acc.find(item => item._id === current._id);
-          if (!existing) {
-            acc.push(current);
-          } else {
-            if (current.similarityScore > existing.similarityScore) {
-              const index = acc.findIndex(item => item._id === current._id);
-              acc[index] = current;
-            }
-          }
-          return acc;
-        }, []);
-
-        const categoryPriority = {
-          "EXACT_NAME": 1,
-          "EXACT_SWAPPED": 2,
-          "STRONG_NAME": 3,
-          "STRONG_SWAPPED": 4,
-          "BIRTHDAY_FULLNAME": 5,
-          "BIRTHDAY_LASTNAME": 6,
-          "NAME_ONLY": 7
-        };
-
-        const sortedSuggestions = uniqueSuggestions.sort((a, b) => {
-          const categoryDiff = categoryPriority[a.matchCategory] - categoryPriority[b.matchCategory];
-          if (categoryDiff !== 0) return categoryDiff;
-
-          if (b.similarityScore !== a.similarityScore) {
-            return b.similarityScore - a.similarityScore;
-          }
-
-          return 0;
-        });
-
-        const topThreeSuggestions = sortedSuggestions.slice(0, 3);
-
-        return topThreeSuggestions;
-
-      } catch (error) {
-        console.error("Error suggesting players:", error);
-        throw error;
-      }
-    }),
-
+          return topThreeSuggestions
+        } catch (error) {
+          console.error("Error suggesting players:", error)
+          throw error
+        }
+      },
+    ),
   },
   Mutation: {
     createPlayer: compose(
       validateAuth({
         allowedRoles: [Role.ADMIN],
       }),
-      validateInput(CreatePlayerSchema)
+      validateInput(CreatePlayerSchema),
     )(async (_: any, args: { input: IPlayerInput }) => {
       try {
         const player = await Player.create(args.input)
@@ -800,7 +850,7 @@ export default {
       validateAuth({
         allowedRoles: [Role.ADMIN],
       }),
-      validateInput(UpdatePlayerSchema)
+      validateInput(UpdatePlayerSchema),
     )(async (_: any, args: { input: IPlayerInput }) => {
       try {
         const player = await Player.findByIdAndUpdate(
@@ -808,7 +858,58 @@ export default {
           args.input,
           {
             new: true,
-          }
+          },
+        )
+        if (!player)
+          throw new GraphQLError("Player not found", {
+            extensions: { code: "NOT_FOUND" },
+          })
+        pubsub.publish(SUB_TRIGGER, {
+          playerChanged: {
+            type: "UPDATE",
+            player: {
+              _id: player._id,
+              name: `${player.firstName} ${player.lastName}`,
+              currentLevel: !!(
+                player?.levels &&
+                player.levels.length &&
+                player.levels[player.levels.length - 1]
+              )
+                ? player.levels[player.levels.length - 1]?.level
+                : null,
+              gender: player.gender,
+              birthDate: player.birthDate,
+              isActive: player.isActive,
+            },
+          },
+        })
+        return {
+          ok: true,
+          message: "Player updated successfully",
+        }
+      } catch (error) {
+        throw error
+      }
+    }),
+    updateLevel: compose(
+      validateAuth({
+        allowedRoles: [Role.ADMIN],
+      }),
+    )(async (_: any, args: { input: IUpdateLevelInput }) => {
+      try {
+        const player = await Player.findByIdAndUpdate(
+          args.input._id,
+          {
+            $push: {
+              levels: {
+                level: args.input.level,
+                dateLevelled: args.input.dateLevelled,
+              },
+            },
+          },
+          {
+            new: true,
+          },
         )
         if (!player)
           throw new GraphQLError("Player not found", {
@@ -844,7 +945,7 @@ export default {
     changePlayerStatus: compose(
       validateAuth({
         allowedRoles: [Role.ADMIN],
-      })
+      }),
     )(async (_: any, args: { _id: string }, ctx: IContext) => {
       try {
         const player = await Player.findById(args._id).then(async (player) => {
@@ -891,21 +992,21 @@ export default {
     batchChangePlayerStatus: compose(
       validateAuth({
         allowedRoles: [Role.ADMIN],
-      })
+      }),
     )(
       async (
         _: any,
         args: { input: { _ids: string[]; isActive: boolean } },
-        ctx: IContext
+        ctx: IContext,
       ) => {
         try {
           const filteredIds = args.input._ids.filter(
-            (id) => id !== ctx.user?._id.toString()
+            (id) => id !== ctx.user?._id.toString(),
           )
 
           await Player.updateMany(
             { _id: { $in: filteredIds } },
-            { $set: { isActive: args.input.isActive } }
+            { $set: { isActive: args.input.isActive } },
           )
 
           const players = await Player.find({ _id: { $in: filteredIds } })
@@ -937,12 +1038,12 @@ export default {
         } catch (error) {
           throw error
         }
-      }
+      },
     ),
     deletePlayer: compose(
       validateAuth({
         allowedRoles: [Role.ADMIN],
-      })
+      }),
     )(async (_: any, args: { _id: string }) => {
       try {
         const player = await Player.findByIdAndDelete(args._id)
