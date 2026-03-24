@@ -1,4 +1,4 @@
-import type { ObjectId } from "mongoose"
+import type { ObjectId, Types } from "mongoose"
 import { Document } from "mongoose"
 import type { ITournament } from "./tournament.interface.js"
 

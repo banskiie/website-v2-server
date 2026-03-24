@@ -327,6 +327,7 @@ input UpdateDocumentUrlsInput {
     paymentRemarksByEntryId(entryId: ID!): [PaymentRemark]
     verifiedEntriesByTournament(tournamentId: ID!): [VerifiedEntry]
     exportEntries(tournamentId: ID!): ExportEntriesResult
+    entryCountByEvent(eventId: ID!): Int!
   }
 
   enum PaymentTransactionType {
