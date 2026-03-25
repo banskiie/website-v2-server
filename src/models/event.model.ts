@@ -45,7 +45,7 @@ const Event = new Schema<IEvent>(
       ref: "Tournament",
       required: true,
     },
-    isDissolved: { type: Boolean, default: false },
+    isClosed: { type: Boolean, default: false },
     maxEntries: { type: Number, min: 0, required: true },
   },
   {

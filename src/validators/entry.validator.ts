@@ -1,3 +1,5 @@
+
+
 import { z } from "zod"
 import { Gender } from "../types/shared.interface.js"
 import { JerseySize } from "../types/jersey.interface.js"
@@ -7,6 +9,37 @@ import { EventGender, EventType } from "../types/event.interface.js"
 import Entry from "../models/entry.model.js"
 import { getYear } from "date-fns"
 import Tournament from "../models/tournament.model.js"
+
+// Helper function to check if event has reached max entries
+const checkEventMaxEntries = async (eventId: string, ctx: any, path: string = "event", excludeEntryId?: string) => {
+  const event = await Event.findById(eventId).select("maxEntries")
+  if (!event) return false
+
+  if (event.maxEntries && event.maxEntries > 0) {
+    // Build query to count existing entries
+    const query: any = {
+      event: eventId,
+      "statuses.status": { $ne: "CANCELLED" } // Exclude cancelled entries
+    }
+
+    // Exclude specific entry ID if provided (for updates)
+    if (excludeEntryId) {
+      query._id = { $ne: excludeEntryId }
+    }
+
+    const entryCount = await Entry.countDocuments(query)
+
+    if (entryCount >= event.maxEntries) {
+      ctx.addIssue({
+        code: "custom",
+        path: [path],
+        message: `Event has reached its maximum capacity of ${event.maxEntries} entries.`,
+      })
+      return true // Return true if limit reached
+    }
+  }
+  return false // Return false if limit not reached
+}
 
 const refine = async ({
   data,
@@ -20,9 +53,8 @@ const refine = async ({
   const isUpdate = type === "update"
 
   // Check if event exists
-
   const event = await Event.findById(data.event)
-    .select("type gender minAge maxAge tournament isDissolved")
+    .select("type gender minAge maxAge tournament isDissolved maxEntries")
     .lean()
   if (!event && data.event)
     ctx.addIssue({
@@ -42,13 +74,27 @@ const refine = async ({
       message: "Event does not exist",
     })
 
-  if (event?.isDissolved) {
+  if (event?.isClosed) {
     ctx.addIssue({
       code: "custom",
-      path: ["isDissolved"],
-      message: "Event is already dissolved",
+      path: ["isClosed"],
+      message: "Event is already closed",
     })
     return
+  }
+
+  // Check max entries for create and register operations
+  if (type === "create" || type === "register") {
+    await checkEventMaxEntries(data.event, ctx, "event")
+  }
+
+  // For update operations, check if event is being changed
+  if (type === "update" && data.event) {
+    // Get the existing entry to check if event is actually changing
+    const existingEntry = await Entry.findById(data._id).select("event")
+    if (existingEntry && existingEntry.event.toString() !== data.event) {
+      await checkEventMaxEntries(data.event, ctx, "event", data._id)
+    }
   }
 
   if (data.event) {
@@ -94,7 +140,7 @@ const refine = async ({
                 message: "Player 1 gender must match event gender",
               })
             }
-            if (data.player2Entry.gender !== event.gender) {
+            if (data.player2Entry && data.player2Entry.gender !== event.gender) {
               ctx.addIssue({
                 code: "custom",
                 path: ["player2Entry", "gender"],
@@ -110,7 +156,7 @@ const refine = async ({
                 message: "Player 1 gender must match event gender",
               })
             }
-            if (data.player2Entry.gender !== event.gender) {
+            if (data.player2Entry && data.player2Entry.gender !== event.gender) {
               ctx.addIssue({
                 code: "custom",
                 path: ["player2Entry", "gender"],
@@ -119,7 +165,7 @@ const refine = async ({
             }
             break
           case EventGender.MIXED:
-            if (data.player1Entry.gender === data.player2Entry.gender) {
+            if (data.player1Entry.gender === data.player2Entry?.gender) {
               ctx.addIssue({
                 code: "custom",
                 path: ["player1Entry", "gender"],

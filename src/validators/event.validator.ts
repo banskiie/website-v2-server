@@ -92,7 +92,7 @@ export const CreateEventSchema = z
       .optional()
       .nullable(),
     tournament: z.string().nonempty("Tournament ID is required"),
-    isDissolved: z.boolean().default(false),
+    isClosed: z.boolean().default(false),
     maxEntries: z
       .number()
       .min(0, "Max entries must not be less than 0.")
@@ -145,7 +145,7 @@ export const UpdateEventSchema = z
       .optional()
       .nullable(),
     tournament: z.string().optional().nullable(),
-    isDissolved: z.boolean().default(false).optional().nullable(),
+    isClosed: z.boolean().default(false).optional().nullable(),
     maxEntries: z
       .number()
       .min(0, "Max entries must not be less than 0.")

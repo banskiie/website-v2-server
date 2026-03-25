@@ -25,7 +25,7 @@ const generateEventNode = async (event: IEvent) => ({
   tournamentName: await Tournament.findById(event.tournament).then(
     (tournament) => tournament?.name
   ),
-  isDissolved: event.isDissolved,
+  isClosed: event.isClosed,
 })
 
 export default {
@@ -154,7 +154,7 @@ export default {
                 type: 1,
                 location: 1,
                 tournamentName: "$tournament.name",
-                isDissolved: 1,
+                isClosed: 1,
                 isActive: 1,
               },
             },
@@ -208,13 +208,12 @@ export default {
         throw error
       }
     }),
-    // UPDATED: Include price fields in the response
     eventOptionsByTournament: compose(validateAuth())(
       async (_: any, args: { tournamentId: string }) => {
         try {
           const events = await Event.find({
             tournament: args.tournamentId,
-          }).select("_id name type gender pricePerPlayer earlyBirdPricePerPlayer")
+          }).select("_id name type gender pricePerPlayer earlyBirdPricePerPlayer maxEntries")
 
           if (!events)
             throw new GraphQLError("Events not found", {
@@ -228,6 +227,7 @@ export default {
             gender: e.gender,
             pricePerPlayer: e.pricePerPlayer,
             earlyBirdPricePerPlayer: e.earlyBirdPricePerPlayer,
+            maxEntries: e.maxEntries,
           }))
         } catch (error) {
           throw error
@@ -326,7 +326,7 @@ export default {
             throw new GraphQLError("Event not found", {
               extensions: { code: "NOT_FOUND" },
             })
-          event.isDissolved = !event.isDissolved
+          event.isClosed = !event.isClosed
           event.save()
           return event
         })
@@ -338,7 +338,7 @@ export default {
         })
         return {
           ok: true,
-          message: `Events (${event.name}) ${event.isDissolved ? "activated" : "deactivated"} successfully.`,
+          message: `Events (${event.name}) ${event.isClosed ? "activated" : "deactivated"} successfully.`,
         }
       } catch (error) {
         throw error
@@ -351,13 +351,13 @@ export default {
     )(
       async (
         _: any,
-        args: { input: { _ids: string[]; isDissolved: boolean } }
+        args: { input: { _ids: string[]; isClosed: boolean } }
       ) => {
         try {
-          // Update many events' isDissolved status
+          // Update many events' isClosed status
           await Event.updateMany(
             { _id: { $in: args.input._ids } },
-            { $set: { isDissolved: args.input.isDissolved } }
+            { $set: { isClosed: args.input.isClosed } }
           )
 
           // Fetch updated events for pubsub and response
@@ -376,7 +376,7 @@ export default {
 
           return {
             ok: true,
-            message: `Events (${events.map((u) => u.name).join(", ")}) ${args.input.isDissolved ? "dissolved" : "resolved"} successfully.`,
+            message: `Events (${events.map((u) => u.name).join(", ")}) ${args.input.isClosed ? "closed" : "resolved"} successfully.`,
           }
         } catch (error) {
           throw error
