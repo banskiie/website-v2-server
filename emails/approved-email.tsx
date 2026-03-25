@@ -174,7 +174,7 @@ const ApprovedEmail = ({
                         below. Look for the "Upload Proof of Payment" button.
                       </span>{" "}
                       <Link
-                        href="https://c-one.ph/sports-center"
+                        href={`https://c-one.ph/sports-center/courts/categories?tournament=${tournament?._id}`}
                         className="text-link hover:underline"
                       >
                         Link here! [C-ONE Sports Center]
@@ -268,7 +268,7 @@ const ApprovedEmail = ({
                   <li>
                     Visit our official page:{" "}
                     <Link
-                      href="https://c-one.ph/sports-center"
+                      href="https://c-one.ph/sports-center/courts"
                       className="text-link hover:underline"
                     >
                       C-ONE Sports Center

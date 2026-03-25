@@ -283,7 +283,7 @@ const EarlyBirdExpiredEmail = ({
                   <li>
                     Visit our official page:{" "}
                     <Link
-                      href="https://c-one.ph/sports-center"
+                      href="https://c-one.ph/sports-center/courts"
                       className="text-link hover:underline"
                     >
                       C-ONE Sports Center

@@ -290,7 +290,7 @@ const EarlyBirdReminderEmail = ({
                   <li className="mb-1">
                     Click this link to pay now:{" "}
                     <Link
-                      href="https://c-one.ph/sports-center"
+                      href="https://c-one.ph/sports-center/courts"
                       className="text-link font-bold hover:underline"
                     >
                       Complete Payment
