@@ -1681,6 +1681,29 @@ const entryResolvers = {
       }
     }),
 
+    entryCountByEvent: compose(
+      validateAuth({
+        requireSignIn: false,
+      }),
+    )(async (_: any, args: { eventId: string }) => {
+      try {
+        const count = await Entry.countDocuments({
+          event: args.eventId,
+          statuses: {
+            $not: {
+              $elemMatch: {
+                status: { $in: ["CANCELLED", "REJECTED"] }
+              }
+            }
+          }
+        })
+        return count
+      } catch (error) {
+        console.error("Error counting entries for event:", error)
+        throw error
+      }
+    }),
+
     verifiedEntriesByTournament: compose(
       validateAuth({
         requireSignIn: false,

@@ -107,6 +107,7 @@ export default gql`
     gender: EventGender!
     pricePerPlayer: Float!
     earlyBirdPricePerPlayer: Float
+    maxEntries: Int
   }
 
   type Query {
