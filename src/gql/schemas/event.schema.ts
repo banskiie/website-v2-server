@@ -5,6 +5,7 @@ export default gql`
     MALE
     FEMALE
     MIXED
+    NO_GENDER
   }
 
   enum EventType {
@@ -37,7 +38,7 @@ export default gql`
     maxAge: Int
     minAge: Int
     tournament: Tournament!
-    isDissolved: Boolean!
+    isClosed: Boolean!
     createdAt: DateTime!
     updatedAt: DateTime!
   }
@@ -55,7 +56,7 @@ export default gql`
     gender: EventGender!
     type: EventType!
     tournamentName: String!
-    isDissolved: Boolean!
+    isClosed: Boolean!
   }
 
   type EventEdge {
@@ -75,7 +76,7 @@ export default gql`
     minAge: Int
     tournament: ID!
     maxEntries: Int!
-    isDissolved: Boolean
+    isClosed: Boolean
   }
 
   input UpdateEventInput {
@@ -91,12 +92,12 @@ export default gql`
     minAge: Int
     tournament: ID
     maxEntries: Int
-    isDissolved: Boolean
+    isClosed: Boolean
   }
 
   input BatchChangeEventDissolveStatusInput {
     _ids: [ID!]!
-    isDissolved: Boolean!
+    isClosed: Boolean!
   }
 
   type ExtendedEventOption {

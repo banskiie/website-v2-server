@@ -22,7 +22,7 @@ const refine = async ({
   // Check if event exists
 
   const event = await Event.findById(data.event)
-    .select("type gender minAge maxAge tournament isDissolved")
+    .select("type gender minAge maxAge tournament isClosed")
     .lean()
   if (!event && data.event)
     ctx.addIssue({
@@ -42,11 +42,11 @@ const refine = async ({
       message: "Event does not exist",
     })
 
-  if (event?.isDissolved) {
+  if (event?.isClosed) {
     ctx.addIssue({
       code: "custom",
-      path: ["isDissolved"],
-      message: "Event is already dissolved",
+      path: ["isClosed"],
+      message: "Event is already closed",
     })
     return
   }

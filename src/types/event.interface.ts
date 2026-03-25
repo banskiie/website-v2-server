@@ -1,4 +1,4 @@
-import type { ObjectId } from "mongoose"
+import type { ObjectId, Types } from "mongoose"
 import { Document } from "mongoose"
 import type { ITournament } from "./tournament.interface.js"
 
@@ -6,6 +6,7 @@ export enum EventGender {
   MALE = "MALE",
   FEMALE = "FEMALE",
   MIXED = "MIXED",
+  NO_GENDER = "NO_GENDER"
 }
 
 export enum EventType {
@@ -38,7 +39,7 @@ export interface IEvent extends Document {
   maxAge?: number
   minAge?: number
   tournament: ITournament
-  isDissolved: boolean
+  isClosed: boolean
 }
 
 export interface IEventInput extends Request {
@@ -53,6 +54,6 @@ export interface IEventInput extends Request {
   maxAge?: number
   minAge?: number
   tournament: Types.ObjectId
-  isDissolved: boolean
+  isClosed: boolean
   maxEntries: number
 }
