@@ -4,6 +4,7 @@ export default gql`
   type TournamentSettings {
     hasEarlyBird: Boolean!
     hasFreeJersey: Boolean!
+    hasGuidelines: Boolean!
     ticket: String!
     maxEntriesPerPlayer: Int!
   }
@@ -48,6 +49,7 @@ export default gql`
     name: String!
     hasEarlyBird: Boolean!
     hasFreeJersey: Boolean!
+    hasGuidelines: Boolean!
     tournamentStart: DateTime!
     tournamentEnd: DateTime!
     eventCount: Int!
@@ -62,6 +64,7 @@ export default gql`
   input CreateTournamentSettingsInput {
     hasEarlyBird: Boolean!
     hasFreeJersey: Boolean!
+    hasGuidelines: Boolean!
     ticket: String!
     maxEntriesPerPlayer: Int!
   }
@@ -92,6 +95,7 @@ export default gql`
   input UpdateTournamentSettingsInput {
     hasEarlyBird: Boolean
     hasFreeJersey: Boolean
+    hasGuidelines: Boolean!
     ticket: String
     maxEntriesPerPlayer: Int
   }
@@ -142,6 +146,7 @@ export default gql`
   value: ID!
   hasEarlyBird: Boolean
   hasFreeJersey: Boolean
+  hasGuidelines: Boolean
   ticket: String
   maxEntriesPerPlayer: Int
   earlyBirdRegistrationEnd: DateTime

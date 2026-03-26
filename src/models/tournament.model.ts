@@ -10,6 +10,7 @@ const TournamentSettings = new Schema<ITournamentSettings>(
   {
     hasEarlyBird: { type: Boolean, default: false },
     hasFreeJersey: { type: Boolean, default: false },
+    hasGuidelines: { type: Boolean, default: false },
     ticket: { type: String, required: true, unique: true },
     maxEntriesPerPlayer: { type: Number, required: true, default: 0 },
   },

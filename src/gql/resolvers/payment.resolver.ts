@@ -4076,11 +4076,9 @@ const paymentResolvers = {
                 s.reason?.includes(payment._id.toString())
               );
 
-            // Determine the appropriate reason message based on payment status
             let reasonMessage = "";
 
             if (finalEntryStatus === EntryStatus.VERIFIED) {
-              // Entry is fully paid and verified
               if (verifiedPaymentCount > 1) {
                 reasonMessage = `Entry fully paid after ${verifiedPaymentCount} verified payments. ` +
                   `This payment of ₱${amountPaid.toFixed(2)} (Ref: ${payment.referenceNumber}) ` +
@@ -4090,7 +4088,6 @@ const paymentResolvers = {
                   `Amount: ₱${amountPaid.toFixed(2)} (Ref: ${payment.referenceNumber})`;
               }
             } else {
-              // Entry is PAYMENT_VERIFIED (still has balance due)
               if (verifiedPaymentCount > 1) {
                 reasonMessage = `Payment of ₱${amountPaid.toFixed(2)} (Ref: ${payment.referenceNumber}) verified. ` +
                   `Entry still has remaining balance of ₱${remainingBalance.toFixed(2)}. ` +

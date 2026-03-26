@@ -4,6 +4,7 @@ import { Document } from "mongoose"
 export interface ITournamentSettings {
   hasEarlyBird: boolean
   hasFreeJersey: boolean
+  hasGuidelines: boolean
   ticket: string // Example: "V8"
   maxEntriesPerPlayer: number
 }

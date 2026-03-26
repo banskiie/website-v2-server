@@ -124,6 +124,7 @@ export const CreateTournamentSchema = z
     settings: z.object({
       hasEarlyBird: z.boolean().default(false),
       hasFreeJersey: z.boolean().default(false),
+      hasGuidelines: z.boolean().default(false),
       ticket: z
         .string()
         .min(2, "Name must be at least 2 character long")
@@ -183,6 +184,7 @@ export const UpdateTournamentSchema = z
       .object({
         hasEarlyBird: z.boolean().default(false),
         hasFreeJersey: z.boolean().default(false),
+        hasGuidelines: z.boolean().default(false),
         ticket: z
           .string()
           .min(2, "Name must be at least 2 character long")
