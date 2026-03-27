@@ -161,7 +161,7 @@ const ApprovedEmail = ({
                       ))}
                       <li>
                         <span className="block">
-                          <strong>GCASH</strong> - Please see provided image
+                          <strong>QRPH Payments</strong> - Please see provided image
                           attachment below.
                         </span>
                       </li>
