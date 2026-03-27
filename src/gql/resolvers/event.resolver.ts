@@ -32,7 +32,8 @@ export default {
   Query: {
     event: compose(
       validateAuth({
-        allowedRoles: [Role.ADMIN, Role.ORGANIZER, Role.SUPPORT],
+        // allowedRoles: [Role.ADMIN, Role.ORGANIZER, Role.SUPPORT],
+        requireSignIn: false,
       })
     )(async (_: any, args: { _id: string }) => {
       try {
