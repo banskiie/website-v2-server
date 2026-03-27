@@ -16,6 +16,7 @@ const PUBLIC_OPERATIONS = [
   "Ticket",
   "EntryEventAmountDetails",
   "CreatePayment",
+  "CheckEventEntries",
 ]
 
 const authorize = async (req: any, res: any, next: any) => {
