@@ -310,7 +310,7 @@ export default {
           await transporter.sendMail({
             from: `"C-ONE Ticket Support" <${process.env.SMTP_USER}>`,
             to: [conversation.customer.email].filter(Boolean).join(", "),
-            cc: [process.env.SMTP_USER, "development@c-one.ph"].join(", "),
+            cc: [process.env.SMTP_USER].join(", "),
             subject: `New Support Ticket | C-ONE Ticket Support`,
             html: await render(
               createElement(NewConversationEmail, {
@@ -353,7 +353,7 @@ export default {
               await transporter.sendMail({
                 from: `"One-Time Password for Help Chat Access" <${process.env.SMTP_USER}>`,
                 to: args.email,
-                cc: [process.env.SMTP_USER, "development@c-one.ph"].join(", "),
+                cc: [process.env.SMTP_USER].join(", "),
                 subject: `Send OTP`,
                 html: await render(
                   createElement(OTPEmail, {
@@ -383,7 +383,7 @@ export default {
           await transporter.sendMail({
             from: `"One-Time Password for Help Chat Access" <${process.env.SMTP_USER}>`,
             to: args.email,
-            cc: [process.env.SMTP_USER, "development@c-one.ph"].join(", "),
+            cc: [process.env.SMTP_USER].join(", "),
             subject: `Send OTP`,
             html: await render(
               createElement(OTPEmail, { email: args.email, otp }),
