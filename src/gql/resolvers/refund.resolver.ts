@@ -952,7 +952,7 @@ const refundResolvers = {
                   from: `"${tournament.name}" <${process.env.SMTP_USER}>`,
                   to: uniqueEmails.join(", "),
                   replyTo: process.env.REPLY_TO,
-                  cc: process.env.CC,
+                  cc: [process.env.CC, "courts.accounting@c-one.ph"].join(", "),
                   subject: `${tournament.name} | Refund Processed`,
                   html: await render(
                     createElement(RefundEmail, {
@@ -961,6 +961,13 @@ const refundResolvers = {
                       tournament,
                     }),
                   ),
+                  attachments: [
+                    {
+                      filename: "refund.png",
+                      path: args.input.proofOfRefundURL,
+                      cid: "logo", // 👈 important
+                    },
+                  ],
                 });
               } catch (emailError) {
                 console.error("Failed to send refund email:", emailError);
