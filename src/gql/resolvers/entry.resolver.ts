@@ -33,7 +33,7 @@ import RejectedEmail from "../../../emails/rejected-email.js";
 import CancelledEmail from "../../../emails/cancelled-email.js";
 import CheckStatusEmail from "../../../emails/check-status-email.js";
 import Payment from "../../models/payment.model.js";
-import type { IPayment } from "../../types/payment.interface.js";
+import { PaymentStatus, type IPayment } from "../../types/payment.interface.js";
 import { JerseyStatus } from "../../types/jersey.interface.js";
 import jerseyModel from "../../models/jersey.model.js";
 import type { IValidDocument } from "../../types/player.interface.js";
@@ -4750,261 +4750,295 @@ const entryResolvers = {
     //     }
     //   },
     // ),
-    cancelEntry: compose(
-      validateAuth({
-        allowedRoles: [Role.ADMIN, Role.ORGANIZER, Role.SUPPORT, Role.LEVELLER],
-      }),
-    )(
-      async (
-        _: any,
-        args: { input: { _id: string; reason: string } },
-        ctx: IContext,
-      ) => {
-        try {
-          const entry = await Entry.findById(args.input._id).populate({
-            path: "event",
-            populate: { path: "tournament" },
+   cancelEntry: compose(
+  validateAuth({
+    allowedRoles: [Role.ADMIN, Role.ORGANIZER, Role.SUPPORT, Role.LEVELLER],
+  }),
+)(
+  async (
+    _: any,
+    args: { input: { _id: string; reason: string } },
+    ctx: IContext,
+  ) => {
+    try {
+      const entry = await Entry.findById(args.input._id).populate({
+        path: "event",
+        populate: { path: "tournament" },
+      });
+
+      if (!entry)
+        throw new GraphQLError("Entry not found", {
+          extensions: { code: "NOT_FOUND" },
+        });
+
+      const event = await Event.findById(entry.event._id);
+      if (!event)
+        throw new GraphQLError("Event not found", {
+          extensions: { code: "NOT_FOUND" },
+        });
+
+      const tournament = await Tournament.findById(event.tournament);
+      if (!tournament)
+        throw new GraphQLError("Tournament not found", {
+          extensions: { code: "NOT_FOUND" },
+        });
+
+      const previousStatus =
+        entry.statuses[entry.statuses.length - 1]?.status || "PENDING";
+
+      const associatedPayments = await Payment.find({
+        "entryList.entry": entry._id,
+      });
+
+      for (const payment of associatedPayments) {
+        const currentPaymentStatus = payment.statuses[payment.statuses.length - 1]?.status;
+        
+        if (currentPaymentStatus !== PaymentStatus.CANCELLED) {
+          payment.statuses.push({
+            status: PaymentStatus.CANCELLED,
+            date: new Date(),
+            by: ctx.user,
+            reason: `Payment cancelled because entry ${entry.entryNumber} was cancelled. Reason: ${args.input.reason}`,
           });
+          await payment.save();
 
-          if (!entry)
-            throw new GraphQLError("Entry not found", {
-              extensions: { code: "NOT_FOUND" },
-            });
-
-          const event = await Event.findById(entry.event._id);
-          if (!event)
-            throw new GraphQLError("Event not found", {
-              extensions: { code: "NOT_FOUND" },
-            });
-
-          const tournament = await Tournament.findById(event.tournament);
-          if (!tournament)
-            throw new GraphQLError("Tournament not found", {
-              extensions: { code: "NOT_FOUND" },
-            });
-
-          const previousStatus =
-            entry.statuses[entry.statuses.length - 1]?.status || "PENDING";
-
-          entry?.set("statuses", [
-            ...entry.statuses,
-            {
-              status: "CANCELLED",
-              date: new Date(),
-              by: ctx.user ? ctx.user._id : null,
-              reason: args.input.reason,
+          pubsub.publish("PAYMENT_CHANGED", {
+            paymentChanged: {
+              type: "UPDATE",
+              payment: {
+                _id: payment._id,
+                payerName: payment.payerName,
+                referenceNumber: payment.referenceNumber,
+                amount: payment.amount,
+                method: payment.method,
+                paymentDate: payment.paymentDate,
+                currentStatus: PaymentStatus.CANCELLED,
+                entries: entry.entryNumber,
+              },
             },
-          ]);
-          await entry?.save();
+          });
+        }
+      }
+      entry?.set("statuses", [
+        ...entry.statuses,
+        {
+          status: "CANCELLED",
+          date: new Date(),
+          by: ctx.user ? ctx.user._id : null,
+          reason: args.input.reason,
+        },
+      ]);
+      await entry?.save();
+
+      try {
+        const Log = logsModel;
+
+        const player1Name = `${entry.player1Entry.firstName} ${entry.player1Entry.lastName}`;
+        const player2Name = entry.player2Entry
+          ? `${entry.player2Entry.firstName} ${entry.player2Entry.lastName}`
+          : null;
+
+        const eventTypeDisplay =
+          event.type === "SINGLES" ? "Singles" : "Doubles";
+        const players = player2Name
+          ? `${player1Name} & ${player2Name}`
+          : player1Name;
+
+        await Log.create({
+          user: ctx.user._id,
+          action: `Cancelled ${eventTypeDisplay} entry ${entry.entryNumber} (${players}) for ${tournament.name} - ${event.name}`,
+          metadata: {
+            entryNumber: entry.entryNumber,
+            tournamentName: tournament.name,
+            eventName: event.name,
+            eventType: event.type,
+            player1: player1Name,
+            player2: player2Name,
+            previousStatus: previousStatus,
+            newStatus: "CANCELLED",
+            cancelledBy: {
+              userId: ctx.user._id,
+              email: ctx.user.email,
+              name: ctx.user.name,
+            },
+            cancellationReason: args.input.reason,
+            notes: "Entry cancelled by user",
+            associatedPaymentsUpdated: associatedPayments.length,
+          },
+        });
+      } catch (logError) {
+        console.error(
+          "Failed to create log entry for cancellation:",
+          logError,
+        );
+      }
+
+      const latestTransaction =
+        entry.transactions?.[entry.transactions.length - 1];
+      const pendingAmount = latestTransaction?.pendingAmount ?? 0;
+      const hasOverpayment = pendingAmount < 0;
+      const totalExcess = hasOverpayment ? Math.abs(pendingAmount) : 0;
+
+      const totalPaid =
+        entry.transactions
+          ?.filter(
+            (t: any) =>
+              t.transactionType === "BALANCE_PAYMENT" &&
+              t.amountChanged > 0,
+          )
+          .reduce(
+            (sum: number, t: any) => sum + (t.amountChanged || 0),
+            0,
+          ) || 0;
+
+      const totalRefundAmount =
+        entry.transactions
+          ?.filter((t: any) => t.transactionType === "REFUND_PAYMENT")
+          .reduce(
+            (sum: number, t: any) => sum + Math.abs(t.amountChanged),
+            0,
+          ) || 0;
+
+      const hasRefunds = totalRefundAmount > 0;
+
+      pubsub.publish(SUB_TRIGGER, {
+        entryChanged: {
+          type: "CANCEL",
+          entry: {
+            _id: entry._id,
+            dateUpdated: new Date(),
+            entryNumber: entry.entryNumber,
+            entryKey: entry.entryKey,
+            playerList: {
+              player1Name:
+                entry.player1Entry.firstName +
+                " " +
+                entry.player1Entry.lastName,
+              player2Name: entry.player2Entry
+                ? entry.player2Entry.firstName +
+                  " " +
+                  entry.player2Entry.lastName
+                : null,
+            },
+            eventName: event.name,
+            tournamentName: tournament.name,
+            club: entry.club,
+            isInSoftware: entry.isInSoftware,
+            isEarlyBird: entry.isEarlyBird,
+            currentStatus: "CANCELLED",
+            hasOverpayment: hasOverpayment,
+            totalExcess: totalExcess,
+            pendingAmount: pendingAmount,
+            totalPaid: totalPaid,
+            totalRefundAmount: totalRefundAmount,
+            hasRefunds: hasRefunds,
+            latestPaymentAmount: 0,
+          },
+        },
+      });
+
+      const playerIds = [
+        entry.connectedPlayer1,
+        entry.connectedPlayer2,
+      ].filter(Boolean);
+
+      if (playerIds.length > 0) {
+        const jerseys = await jerseyModel
+          .find({
+            player: { $in: playerIds },
+            tournament: entry.event.tournament._id,
+          })
+          .populate("player")
+          .populate("tournament");
+
+        for (const jersey of jerseys) {
+          jersey.statuses.push({
+            status: JerseyStatus.CANCELLED,
+            dateUpdated: new Date(),
+          });
+          await jersey.save();
 
           try {
             const Log = logsModel;
-
-            const player1Name = `${entry.player1Entry.firstName} ${entry.player1Entry.lastName}`;
-            const player2Name = entry.player2Entry
-              ? `${entry.player2Entry.firstName} ${entry.player2Entry.lastName}`
-              : null;
-
-            const eventTypeDisplay =
-              event.type === "SINGLES" ? "Singles" : "Doubles";
-            const players = player2Name
-              ? `${player1Name} & ${player2Name}`
-              : player1Name;
-
             await Log.create({
               user: ctx.user._id,
-              action: `Cancelled ${eventTypeDisplay} entry ${entry.entryNumber} (${players}) for ${tournament.name} - ${event.name}`,
+              action: `Cancelled jersey for cancelled entry ${entry.entryNumber} (${jersey.player.firstName} ${jersey.player.lastName})`,
               metadata: {
                 entryNumber: entry.entryNumber,
-                tournamentName: tournament.name,
-                eventName: event.name,
-                eventType: event.type,
-                player1: player1Name,
-                player2: player2Name,
-                previousStatus: previousStatus,
-                newStatus: "CANCELLED",
+                jerseyId: jersey._id,
+                playerName: `${jersey.player.firstName} ${jersey.player.lastName}`,
+                jerseySize: jersey.size,
                 cancelledBy: {
                   userId: ctx.user._id,
                   email: ctx.user.email,
                   name: ctx.user.name,
                 },
-                cancellationReason: args.input.reason,
-                notes: "Entry cancelled by user",
+                cancellationReason: "Entry cancelled",
+                relatedEntry: entry.entryNumber,
               },
             });
-          } catch (logError) {
+          } catch (jerseyLogError) {
             console.error(
-              "Failed to create log entry for cancellation:",
-              logError,
+              "Failed to create jersey cancellation log:",
+              jerseyLogError,
             );
           }
 
-          const latestTransaction =
-            entry.transactions?.[entry.transactions.length - 1];
-          const pendingAmount = latestTransaction?.pendingAmount ?? 0;
-          const hasOverpayment = pendingAmount < 0;
-          const totalExcess = hasOverpayment ? Math.abs(pendingAmount) : 0;
+          const populatedJersey = await jerseyModel
+            .findById(jersey._id)
+            .populate("player")
+            .populate("tournament")
+            .lean();
 
-          const totalPaid =
-            entry.transactions
-              ?.filter(
-                (t: any) =>
-                  t.transactionType === "BALANCE_PAYMENT" &&
-                  t.amountChanged > 0,
-              )
-              .reduce(
-                (sum: number, t: any) => sum + (t.amountChanged || 0),
-                0,
-              ) || 0;
+          if (populatedJersey) {
+            const jerseyForSubscription = {
+              ...populatedJersey,
+              _id: populatedJersey._id.toString(),
+              playerName: populatedJersey.player
+                ? `${populatedJersey.player.firstName || ""} ${populatedJersey.player.lastName || ""}`.trim()
+                : "Unknown Player",
+              tournamentName:
+                populatedJersey.tournament?.name || "Unknown Tournament",
+              currentStatus: JerseyStatus.CANCELLED,
+              size: populatedJersey.size,
+            };
 
-          const totalRefundAmount =
-            entry.transactions
-              ?.filter((t: any) => t.transactionType === "REFUND_PAYMENT")
-              .reduce(
-                (sum: number, t: any) => sum + Math.abs(t.amountChanged),
-                0,
-              ) || 0;
-
-          const hasRefunds = totalRefundAmount > 0;
-
-          pubsub.publish(SUB_TRIGGER, {
-            entryChanged: {
-              type: "CANCEL",
-              entry: {
-                _id: entry._id,
-                dateUpdated: new Date(),
-                entryNumber: entry.entryNumber,
-                entryKey: entry.entryKey,
-                playerList: {
-                  player1Name:
-                    entry.player1Entry.firstName +
-                    " " +
-                    entry.player1Entry.lastName,
-                  player2Name: entry.player2Entry
-                    ? entry.player2Entry.firstName +
-                      " " +
-                      entry.player2Entry.lastName
-                    : null,
-                },
-                eventName: event.name,
-                tournamentName: tournament.name,
-                club: entry.club,
-                isInSoftware: entry.isInSoftware,
-                isEarlyBird: entry.isEarlyBird,
-                currentStatus: "CANCELLED",
-                hasOverpayment: hasOverpayment,
-                totalExcess: totalExcess,
-                pendingAmount: pendingAmount,
-                totalPaid: totalPaid,
-                totalRefundAmount: totalRefundAmount,
-                hasRefunds: hasRefunds,
-                latestPaymentAmount: 0,
+            pubsub.publish("JERSEY_CHANGED", {
+              jerseyChanged: {
+                type: "UPDATE",
+                jersey: jerseyForSubscription,
               },
-            },
-          });
-
-          const playerIds = [
-            entry.connectedPlayer1,
-            entry.connectedPlayer2,
-          ].filter(Boolean);
-
-          if (playerIds.length > 0) {
-            const jerseys = await jerseyModel
-              .find({
-                player: { $in: playerIds },
-                tournament: entry.event.tournament._id,
-              })
-              .populate("player")
-              .populate("tournament");
-
-            for (const jersey of jerseys) {
-              jersey.statuses.push({
-                status: JerseyStatus.CANCELLED,
-                dateUpdated: new Date(),
-              });
-              await jersey.save();
-
-              try {
-                const Log = logsModel;
-                await Log.create({
-                  user: ctx.user._id,
-                  action: `Cancelled jersey for cancelled entry ${entry.entryNumber} (${jersey.player.firstName} ${jersey.player.lastName})`,
-                  metadata: {
-                    entryNumber: entry.entryNumber,
-                    jerseyId: jersey._id,
-                    playerName: `${jersey.player.firstName} ${jersey.player.lastName}`,
-                    jerseySize: jersey.size,
-                    cancelledBy: {
-                      userId: ctx.user._id,
-                      email: ctx.user.email,
-                      name: ctx.user.name,
-                    },
-                    cancellationReason: "Entry cancelled",
-                    relatedEntry: entry.entryNumber,
-                  },
-                });
-              } catch (jerseyLogError) {
-                console.error(
-                  "Failed to create jersey cancellation log:",
-                  jerseyLogError,
-                );
-              }
-
-              const populatedJersey = await jerseyModel
-                .findById(jersey._id)
-                .populate("player")
-                .populate("tournament")
-                .lean();
-
-              if (populatedJersey) {
-                const jerseyForSubscription = {
-                  ...populatedJersey,
-                  _id: populatedJersey._id.toString(),
-                  playerName: populatedJersey.player
-                    ? `${populatedJersey.player.firstName || ""} ${populatedJersey.player.lastName || ""}`.trim()
-                    : "Unknown Player",
-                  tournamentName:
-                    populatedJersey.tournament?.name || "Unknown Tournament",
-                  currentStatus: JerseyStatus.CANCELLED,
-                  size: populatedJersey.size,
-                };
-
-                pubsub.publish("JERSEY_CHANGED", {
-                  jerseyChanged: {
-                    type: "UPDATE",
-                    jersey: jerseyForSubscription,
-                  },
-                });
-              }
-            }
+            });
           }
-
-          await transporter.sendMail({
-            from: `"${tournament.name}" <${process.env.SMTP_USER}>`,
-            to: [entry.player1Entry.email, entry.player2Entry?.email]
-              .filter(Boolean)
-              .join(", "),
-            replyTo: process.env.REPLY_TO,
-            cc: process.env.CC,
-            subject: `Entry Cancelled | ${tournament.name}`,
-            html: await render(
-              createElement(CancelledEmail, {
-                entry,
-                event,
-                tournament,
-              }),
-            ),
-          });
-
-          return {
-            ok: true,
-            message: "Entry cancelled successfully",
-          };
-        } catch (error) {
-          throw error;
         }
-      },
-    ),
+      }
+
+      await transporter.sendMail({
+        from: `"${tournament.name}" <${process.env.SMTP_USER}>`,
+        to: [entry.player1Entry.email, entry.player2Entry?.email]
+          .filter(Boolean)
+          .join(", "),
+        replyTo: process.env.REPLY_TO,
+        cc: process.env.CC,
+        subject: `Entry Cancelled | ${tournament.name}`,
+        html: await render(
+          createElement(CancelledEmail, {
+            entry,
+            event,
+            tournament,
+          }),
+        ),
+      });
+
+      return {
+        ok: true,
+        message: `Entry cancelled successfully. ${associatedPayments.length} payment(s) have been marked as CANCELLED.`,
+      };
+    } catch (error) {
+      throw error;
+    }
+  },
+),
   },
   Subscription: {
     entryChanged: {

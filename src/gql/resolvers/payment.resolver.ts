@@ -418,18 +418,24 @@ const paymentResolvers = {
                     in: {
                       isFullyPaid: "$$item.isFullyPaid",
                       entry: {
-                        $arrayElemAt: [
-                          {
-                            $filter: {
-                              input: "$populatedEntries",
-                              as: "entry",
-                              cond: {
-                                $eq: ["$$entry._id", "$$item.entry"],
+                        $cond: {
+                          if: { $ne: ["$$item.entry", null] },
+                          then: {
+                            $arrayElemAt: [
+                              {
+                                $filter: {
+                                  input: "$populatedEntries",
+                                  as: "entry",
+                                  cond: {
+                                    $eq: ["$$entry._id", "$$item.entry"],
+                                  },
+                                },
                               },
-                            },
+                              0,
+                            ],
                           },
-                          0,
-                        ],
+                          else: null,
+                        },
                       },
                     },
                   },
@@ -4718,338 +4724,352 @@ const paymentResolvers = {
       }
     }),
 
-    revertPayment: compose(
-      validateAuth({
-        allowedRoles: [
-          Role.ADMIN,
-          Role.ORGANIZER,
-          Role.SUPPORT,
-          Role.ACCOUNTING,
-        ],
-      }),
-    )(async (_: any, args: { _id: string }, ctx: IContext) => {
-      try {
-        if (!ctx.user) {
-          throw new GraphQLError("Unauthorized", {
-            extensions: { code: "UNAUTHORIZED" },
-          });
-        }
+  revertPayment: compose(
+  validateAuth({
+    allowedRoles: [
+      Role.ADMIN,
+      Role.ORGANIZER,
+      Role.SUPPORT,
+      Role.ACCOUNTING,
+    ],
+  }),
+)(async (_: any, args: { _id: string }, ctx: IContext) => {
+  try {
+    if (!ctx.user) {
+      throw new GraphQLError("Unauthorized", {
+        extensions: { code: "UNAUTHORIZED" },
+      });
+    }
 
-        // Find the payment with populated entries
-        const payment = await Payment.findById(args._id).populate(
-          "entryList.entry",
+    // Find the payment with populated entries
+    const payment = await Payment.findById(args._id).populate(
+      "entryList.entry",
+    );
+
+    if (!payment) {
+      throw new GraphQLError("Payment not found", {
+        extensions: { code: "NOT_FOUND" },
+      });
+    }
+
+    // Get the current status
+    const currentStatus = payment.statuses[payment.statuses.length - 1]?.status;
+    
+    // Find the previous status (before it was verified/rejected)
+    let previousStatus: PaymentStatus = PaymentStatus.SENT;
+    
+    // Look for the status before VERIFIED, REJECTED, or DUPLICATE
+    if (payment.statuses && payment.statuses.length > 0) {
+      for (let i = payment.statuses.length - 2; i >= 0; i--) {
+        const statusEntry = payment.statuses[i];
+        if (statusEntry && statusEntry.status) {
+          const status = statusEntry.status;
+          if (status !== PaymentStatus.VERIFIED && 
+              status !== PaymentStatus.REJECTED && 
+              status !== PaymentStatus.DUPLICATE) {
+            previousStatus = status;
+            break;
+          }
+        }
+      }
+    }
+
+    // Check if payment is already reverted
+    if (currentStatus === PaymentStatus.REFUNDED) {
+      throw new GraphQLError("Payment has already been refunded. Use refund function instead.", {
+        extensions: { code: "INVALID_OPERATION" },
+      });
+    }
+
+    const userId = ctx.user._id;
+
+    // Store payment details for logging
+    const entryNumbers = payment.entryList
+      .map((e: any) => e.entry?.entryNumber)
+      .filter(Boolean)
+      .join(", ");
+
+    // Process each entry to revert the payment transactions
+    await Promise.all(
+      payment.entryList.map(async (entryItem: any) => {
+        const entry = entryItem.entry;
+        if (!entry) return;
+
+        // Find the payment transaction index
+        const paymentTransactionIndex = entry.transactions?.findIndex(
+          (t: any) =>
+            t.transactionId === payment._id.toString() &&
+            t.transactionType === TransactionType.BALANCE_PAYMENT,
         );
 
-        if (!payment) {
-          throw new GraphQLError("Payment not found", {
-            extensions: { code: "NOT_FOUND" },
-          });
+        if (paymentTransactionIndex === undefined || paymentTransactionIndex === -1) {
+          console.log(`No payment transaction found for entry ${entry.entryNumber}`);
+          return;
         }
 
-        // Check if payment is already reverted
-        const latestStatus =
-          payment.statuses[payment.statuses.length - 1]?.status;
-        if (latestStatus === PaymentStatus.REFUNDED) {
-          throw new GraphQLError("Payment has already been reverted/refunded", {
-            extensions: { code: "INVALID_OPERATION" },
-          });
+        const paymentTransaction = entry.transactions?.[paymentTransactionIndex];
+        if (!paymentTransaction) return;
+
+        const amountPaid = paymentTransaction.amountChanged || 0;
+        const pendingAmountBeforeRevert = paymentTransaction.pendingAmount || 0;
+
+        // Calculate the restored pending amount
+        const restoredPendingAmount = pendingAmountBeforeRevert + amountPaid;
+
+        // Remove the BALANCE_PAYMENT transaction
+        if (entry.transactions) {
+          entry.transactions.splice(paymentTransactionIndex, 1);
+          entry.markModified("transactions");
         }
 
-        const userId = ctx.user._id;
-        const previousStatus = latestStatus || "PENDING";
-
-        // Store payment details for logging
-        const entryNumbers = payment.entryList
-          .map((e: any) => e.entry.entryNumber)
-          .join(", ");
-
-        // Process each entry to revert the payment transactions
-        await Promise.all(
-          payment.entryList.map(async (entryItem: any) => {
-            const entry = entryItem.entry;
-
-            if (!entry) return;
-
-            // Find the payment transaction index
-            const paymentTransactionIndex = entry.transactions?.findIndex(
-              (t: any) =>
-                t.transactionId === payment._id.toString() &&
-                t.transactionType === TransactionType.BALANCE_PAYMENT,
-            );
-
-            if (
-              paymentTransactionIndex === undefined ||
-              paymentTransactionIndex === -1
-            ) {
-              console.log(
-                `No payment transaction found for entry ${entry.entryNumber}`,
-              );
-              return;
-            }
-
-            const paymentTransaction =
-              entry.transactions?.[paymentTransactionIndex];
-            if (!paymentTransaction) return;
-
-            const amountPaid = paymentTransaction.amountChanged || 0;
-            const pendingAmountBeforeRevert =
-              paymentTransaction.pendingAmount || 0;
-
-            // Calculate the restored pending amount (remove this payment's contribution)
-            // The pending amount before this payment was: pendingAmountBeforeRevert + amountPaid
-            const restoredPendingAmount =
-              pendingAmountBeforeRevert + amountPaid;
-
-            // Remove the BALANCE_PAYMENT transaction
-            if (entry.transactions) {
-              entry.transactions.splice(paymentTransactionIndex, 1);
-              entry.markModified("transactions");
-            }
-
-            // Add REVERT_TRANSACTION to track this reversal
-            entry.transactions.push({
-              transactionId: payment._id.toString(),
-              transactionType: TransactionType.REVERT_TRANSACTION,
-              pendingAmount: restoredPendingAmount,
-              amountChanged: -amountPaid, // Negative to indicate removal
-              transactionDate: new Date(),
-            });
-
-            // Calculate the new status based on restored pending amount
-            let newEntryStatus: EntryStatus;
-
-            // Get the entry's total fee
-            const initialFeeTransaction = entry.transactions?.find(
-              (t: any) => t.transactionType === TransactionType.INITIAL_FEE,
-            );
-            const entryFee = initialFeeTransaction?.pendingAmount || 0;
-
-            // Calculate total payments remaining (excluding this reverted one)
-            const remainingPayments =
-              entry.transactions
-                ?.filter(
-                  (t: any) =>
-                    t.transactionType === TransactionType.BALANCE_PAYMENT &&
-                    t.transactionId !== payment._id.toString(),
-                )
-                .reduce(
-                  (sum: number, t: any) => sum + (t.amountChanged || 0),
-                  0,
-                ) || 0;
-
-            const netPaid = remainingPayments;
-
-            if (netPaid >= entryFee) {
-              newEntryStatus = EntryStatus.PAYMENT_PAID;
-            } else if (netPaid > 0) {
-              newEntryStatus = EntryStatus.PAYMENT_PARTIALLY_PAID;
-            } else {
-              // Check what the status was before this payment
-              const statusBeforePayment =
-                entry.statuses.findLast(
-                  (s: any) =>
-                    s.status !== EntryStatus.PAYMENT_PAID &&
-                    s.status !== EntryStatus.PAYMENT_PARTIALLY_PAID &&
-                    s.status !== EntryStatus.PAYMENT_VERIFIED &&
-                    s.status !== EntryStatus.VERIFIED,
-                )?.status || EntryStatus.PAYMENT_PENDING;
-              newEntryStatus = statusBeforePayment;
-            }
-
-            // Add status entry for the revert
-            entry.statuses.push({
-              status: newEntryStatus,
-              date: new Date(),
-              by: ctx.user,
-              reason: `Payment reverted - ₱${amountPaid.toFixed(2)} removed (Ref: ${payment.referenceNumber}). New pending amount: ₱${restoredPendingAmount.toFixed(2)}`,
-            });
-
-            await entry.save();
-
-            // Calculate fields for subscription
-            const lastTransaction =
-              entry.transactions?.[entry.transactions.length - 1];
-            const finalPendingAmount = lastTransaction?.pendingAmount ?? 0;
-            const hasOverpayment = finalPendingAmount < 0;
-            const totalExcess = hasOverpayment
-              ? Math.abs(finalPendingAmount)
-              : 0;
-
-            const totalPaid =
-              entry.transactions
-                ?.filter(
-                  (t: any) =>
-                    t.transactionType === TransactionType.BALANCE_PAYMENT &&
-                    t.amountChanged > 0,
-                )
-                .reduce(
-                  (sum: number, t: any) => sum + (t.amountChanged || 0),
-                  0,
-                ) || 0;
-
-            const totalRefundAmount =
-              entry.transactions
-                ?.filter(
-                  (t: any) =>
-                    t.transactionType === TransactionType.REFUND_PAYMENT,
-                )
-                .reduce(
-                  (sum: number, t: any) => sum + Math.abs(t.amountChanged),
-                  0,
-                ) || 0;
-
-            const hasRefunds = totalRefundAmount > 0;
-
-            // Publish entry changed event
-            pubsub.publish("ENTRY_CHANGED", {
-              entryChanged: {
-                type: "UPDATE",
-                entry: {
-                  _id: entry._id,
-                  dateUpdated: new Date(),
-                  entryNumber: entry.entryNumber,
-                  entryKey: entry.entryKey,
-                  playerList: {
-                    player1Name: `${entry.player1Entry.firstName} ${entry.player1Entry.lastName}`,
-                    player2Name: entry.player2Entry
-                      ? `${entry.player2Entry.firstName} ${entry.player2Entry.lastName}`
-                      : null,
-                  },
-                  eventName: entry.event?.name || "",
-                  tournamentName: entry.event?.tournament?.name || "",
-                  club: entry.club,
-                  isInSoftware: entry.isInSoftware,
-                  isEarlyBird: entry.isEarlyBird,
-                  currentStatus: newEntryStatus,
-                  hasOverpayment: hasOverpayment,
-                  totalExcess: totalExcess,
-                  pendingAmount: finalPendingAmount,
-                  latestPaymentAmount: 0,
-                  totalRefundAmount: totalRefundAmount,
-                  hasRefunds: hasRefunds,
-                  totalPaid: totalPaid,
-                  transactions: entry.transactions,
-                },
-              },
-            });
-
-            // Log entry revert
-            try {
-              const Log = logsModel;
-              const player1Name = `${entry.player1Entry.firstName} ${entry.player1Entry.lastName}`;
-              const player2Name = entry.player2Entry
-                ? `${entry.player2Entry.firstName} ${entry.player2Entry.lastName}`
-                : null;
-
-              await Log.create({
-                user: userId,
-                action: `Reverted payment of ₱${amountPaid.toFixed(2)} from entry ${entry.entryNumber}`,
-                metadata: {
-                  entryNumber: entry.entryNumber,
-                  paymentReference: payment.referenceNumber,
-                  amountReverted: amountPaid,
-                  newPendingAmount: restoredPendingAmount,
-                  newStatus: newEntryStatus,
-                  player1: player1Name,
-                  player2: player2Name,
-                  revertedBy: {
-                    userId: userId,
-                    email: ctx.user.email,
-                    name: ctx.user.name,
-                  },
-                },
-              });
-            } catch (logError) {
-              console.error(
-                `Failed to create log for entry ${entry.entryNumber}:`,
-                logError,
-              );
-            }
-          }),
-        );
-
-        // Update payment status to REFUNDED
-        payment.statuses.push({
-          status: PaymentStatus.REFUNDED,
-          date: new Date(),
-          by: ctx.user,
-          reason: `Payment reverted by ${ctx.user.name}. All associated transactions have been reversed.`,
+        // Add REVERT_TRANSACTION to track this reversal
+        entry.transactions.push({
+          transactionId: payment._id.toString(),
+          transactionType: TransactionType.REVERT_TRANSACTION,
+          pendingAmount: restoredPendingAmount,
+          amountChanged: -amountPaid,
+          transactionDate: new Date(),
         });
 
-        await payment.save();
+        // Find the status that existed BEFORE this payment was made
+        const paymentDate = payment.paymentDate;
+        let statusBeforePayment: EntryStatus = EntryStatus.PAYMENT_PENDING;
+        let statusBeforePaymentIndex = -1;
 
-        // Log payment revert
+        // Find the status that was active just before the payment was created
+        if (entry.statuses && entry.statuses.length > 0) {
+          for (let i = entry.statuses.length - 1; i >= 0; i--) {
+            const statusEntry = entry.statuses[i];
+            if (statusEntry && statusEntry.date <= paymentDate) {
+              statusBeforePayment = statusEntry.status;
+              statusBeforePaymentIndex = i;
+              break;
+            }
+          }
+        }
+
+        // If the status before was a paid status, go further back
+        if ((statusBeforePayment === EntryStatus.PAYMENT_PAID || 
+             statusBeforePayment === EntryStatus.PAYMENT_VERIFIED ||
+             statusBeforePayment === EntryStatus.VERIFIED) && 
+            statusBeforePaymentIndex > 0) {
+          for (let i = statusBeforePaymentIndex - 1; i >= 0; i--) {
+            const statusEntry = entry.statuses[i];
+            if (statusEntry && 
+                statusEntry.status !== EntryStatus.PAYMENT_PAID && 
+                statusEntry.status !== EntryStatus.PAYMENT_VERIFIED &&
+                statusEntry.status !== EntryStatus.VERIFIED) {
+              statusBeforePayment = statusEntry.status;
+              break;
+            }
+          }
+        }
+
+        // Get the entry's total fee
+        const initialFeeTransaction = entry.transactions?.find(
+          (t: any) => t.transactionType === TransactionType.INITIAL_FEE,
+        );
+        const entryFee = initialFeeTransaction?.pendingAmount || 0;
+
+        // Calculate total payments remaining (excluding this reverted one)
+        const remainingPayments = entry.transactions
+          ?.filter(
+            (t: any) =>
+              t.transactionType === TransactionType.BALANCE_PAYMENT &&
+              t.transactionId !== payment._id.toString(),
+          )
+          .reduce((sum: number, t: any) => sum + (t.amountChanged || 0), 0) || 0;
+
+        const netPaid = remainingPayments;
+
+        // Determine the new status based on remaining payments
+        let newEntryStatus: EntryStatus;
+
+        if (netPaid >= entryFee) {
+          newEntryStatus = EntryStatus.PAYMENT_PAID;
+        } else if (netPaid > 0) {
+          newEntryStatus = EntryStatus.PAYMENT_PARTIALLY_PAID;
+        } else {
+          newEntryStatus = statusBeforePayment;
+        }
+
+        // Check if the entry was VERIFIED before and still should be
+        const wasVerified = entry.statuses?.some(
+          (s: any) => s.status === EntryStatus.VERIFIED && s.date < paymentDate
+        ) || false;
+
+        if (wasVerified && netPaid >= entryFee) {
+          newEntryStatus = EntryStatus.VERIFIED;
+        }
+
+        // Remove statuses that were added after this payment
+        const statusesToRemove: number[] = [];
+        if (entry.statuses && entry.statuses.length > 0) {
+          for (let i = 0; i < entry.statuses.length; i++) {
+            const statusEntry = entry.statuses[i];
+            if (statusEntry && statusEntry.date >= paymentDate && 
+                (statusEntry.status === EntryStatus.VERIFIED || 
+                 statusEntry.status === EntryStatus.PAYMENT_VERIFIED ||
+                 statusEntry.status === EntryStatus.PAYMENT_PAID)) {
+              statusesToRemove.push(i);
+            }
+          }
+        }
+
+        for (let i = statusesToRemove.length - 1; i >= 0; i--) {
+          entry.statuses.splice(statusesToRemove[i], 1);
+        }
+
+        // Add status entry for the revert
+        entry.statuses.push({
+          status: newEntryStatus,
+          date: new Date(),
+          by: ctx.user,
+          reason: `Payment reverted - ₱${amountPaid.toFixed(2)} removed (Ref: ${payment.referenceNumber}). Restored status to ${newEntryStatus}.`,
+        });
+
+        await entry.save();
+
+        // Publish entry changed event
+        pubsub.publish("ENTRY_CHANGED", {
+          entryChanged: {
+            type: "UPDATE",
+            entry: {
+              _id: entry._id,
+              dateUpdated: new Date(),
+              entryNumber: entry.entryNumber,
+              entryKey: entry.entryKey,
+              playerList: {
+                player1Name: `${entry.player1Entry.firstName} ${entry.player1Entry.lastName}`,
+                player2Name: entry.player2Entry
+                  ? `${entry.player2Entry.firstName} ${entry.player2Entry.lastName}`
+                  : null,
+              },
+              eventName: entry.event?.name || "",
+              tournamentName: entry.event?.tournament?.name || "",
+              club: entry.club,
+              isInSoftware: entry.isInSoftware,
+              isEarlyBird: entry.isEarlyBird,
+              currentStatus: newEntryStatus,
+              pendingAmount: restoredPendingAmount,
+              transactions: entry.transactions,
+            },
+          },
+        });
+
+        // Log entry revert
         try {
           const Log = logsModel;
           await Log.create({
             user: userId,
-            action: `Reverted payment ${payment.referenceNumber} for entries: ${entryNumbers}`,
+            action: `Reverted payment of ₱${amountPaid.toFixed(2)} from entry ${entry.entryNumber}`,
             metadata: {
-              paymentId: payment._id,
-              paymentReferenceNumber: payment.referenceNumber,
-              payerName: payment.payerName,
-              amount: payment.amount,
-              paymentMethod: payment.method,
-              paymentDate: payment.paymentDate,
-              previousStatus: previousStatus,
-              newStatus: PaymentStatus.REFUNDED,
+              entryNumber: entry.entryNumber,
+              paymentReference: payment.referenceNumber,
+              amountReverted: amountPaid,
+              newPendingAmount: restoredPendingAmount,
+              newStatus: newEntryStatus,
               revertedBy: {
                 userId: userId,
                 email: ctx.user.email,
                 name: ctx.user.name,
               },
-              affectedEntries: payment.entryList.map((e: any) => ({
-                entryNumber: e.entry.entryNumber,
-                amountApplied: e.paymentInfo?.amountApplied || 0,
-              })),
             },
           });
         } catch (logError) {
-          console.error("Failed to create payment revert log:", logError);
+          console.error(`Failed to create log for entry ${entry.entryNumber}:`, logError);
         }
+      }),
+    );
 
-        // Get fresh payment data for subscription
-        const freshPayment = await Payment.findById(payment._id).populate(
-          "entryList.entry",
-        );
+    // ============= IMPORTANT: Restore previous status, NOT REFUNDED =============
+    // Remove the current status (VERIFIED/REJECTED/DUPLICATE) and restore previous
+    // Remove the last status (the one we're reverting)
+    if (payment.statuses && payment.statuses.length > 0) {
+      payment.statuses.pop();
+    }
+    
+    // Add a status indicating the payment was reverted (but keep original status)
+    payment.statuses.push({
+      status: previousStatus, // Restore to SENT or whatever it was before
+      date: new Date(),
+      by: ctx.user,
+      reason: `Payment reverted by ${ctx.user.name}. The verification/rejection has been undone. Payment restored to ${previousStatus} status.`,
+    });
 
-        // Enrich payment data for subscription
-        const enrichedPayment = await enrichPaymentForSubscription(
-          freshPayment,
-          [],
-        );
+    await payment.save();
 
-        // Publish payment changed event
-        pubsub.publish("PAYMENT_CHANGED", {
-          paymentChanged: {
-            type: "UPDATE",
-            payment: enrichedPayment,
+    // Log payment revert
+    try {
+      const Log = logsModel;
+      await Log.create({
+        user: userId,
+        action: `Reverted payment ${payment.referenceNumber} (restored to ${previousStatus}) for entries: ${entryNumbers}`,
+        metadata: {
+          paymentId: payment._id,
+          paymentReferenceNumber: payment.referenceNumber,
+          payerName: payment.payerName,
+          amount: payment.amount,
+          paymentMethod: payment.method,
+          paymentDate: payment.paymentDate,
+          previousStatus: currentStatus,
+          newStatus: previousStatus,
+          revertedBy: {
+            userId: userId,
+            email: ctx.user.email,
+            name: ctx.user.name,
           },
-        });
+          affectedEntries: payment.entryList.map((e: any) => ({
+            entryNumber: e.entry?.entryNumber,
+          })),
+        },
+      });
+    } catch (logError) {
+      console.error("Failed to create payment revert log:", logError);
+    }
 
-        return {
-          ok: true,
-          message: `Payment of ₱${payment.amount.toLocaleString()} has been successfully reverted.`,
-        };
-      } catch (error) {
-        // Log error
-        try {
-          const Log = logsModel;
-          await Log.create({
-            user: ctx.user?._id || null,
-            action: `Payment revert failed for payment ID: ${args._id}`,
-            metadata: {
-              paymentId: args._id,
-              error: error instanceof Error ? error.message : String(error),
-              timestamp: new Date(),
-            },
-          });
-        } catch (logError) {
-          console.error("Failed to create error log:", logError);
-        }
-        throw error;
-      }
-    }),
+    // Get fresh payment data for subscription
+    const freshPayment = await Payment.findById(payment._id).populate(
+      "entryList.entry",
+    );
+
+    // Enrich payment data for subscription
+    const enrichedPayment = await enrichPaymentForSubscription(freshPayment, []);
+
+    // Publish payment changed event with restored status
+    pubsub.publish("PAYMENT_CHANGED", {
+      paymentChanged: {
+        type: "UPDATE",
+        payment: {
+          ...enrichedPayment,
+          currentStatus: previousStatus,
+        },
+      },
+    });
+
+    return {
+      ok: true,
+      message: `Payment of ₱${payment.amount.toLocaleString()} has been successfully reverted. Payment status restored to ${previousStatus}.`,
+    };
+  } catch (error) {
+    // Log error
+    try {
+      const Log = logsModel;
+      await Log.create({
+        user: ctx.user?._id || null,
+        action: `Payment revert failed for payment ID: ${args._id}`,
+        metadata: {
+          paymentId: args._id,
+          error: error instanceof Error ? error.message : String(error),
+          timestamp: new Date(),
+        },
+      });
+    } catch (logError) {
+      console.error("Failed to create error log:", logError);
+    }
+    throw error;
+  }
+}),
 
     transferPaymentToOtherEntry: compose(
       validateAuth({
