@@ -1,4 +1,4 @@
-import { gql } from "graphql-tag"
+import { gql } from "graphql-tag";
 
 export default gql`
   enum PaymentStatus {
@@ -9,7 +9,7 @@ export default gql`
     REFUNDED
   }
 
-  enum TransferEntryStatus  {
+  enum TransferEntryStatus {
     PAYMENT_PENDING
     PAYMENT_PARTIALLY_PAID
     VERIFIED
@@ -44,7 +44,6 @@ export default gql`
     oldEntriesStatus: TransferEntryStatus
   }
 
-
   type Payment {
     _id: ID!
     payerName: String!
@@ -71,23 +70,23 @@ export default gql`
     isFullyPaid: Boolean
   }
 
-type PaymentNode {
-  _id: ID!
-  payerName: String!
-  referenceNumber: String
-  amount: Int!
-  method: PaymentMethod
-  paymentDate: DateTime!
-  currentStatus: PaymentStatus!
-  entries: String
-  entryList: [EntryList]
-  appliedAmount: Float
-  hasExcess: Boolean
-  excessAmount: Float
-  refundAmountForThisPayment: Float
-  hasRefundsForThisPayment: Boolean 
-  netAmountForThisPayment: Float
-}
+  type PaymentNode {
+    _id: ID!
+    payerName: String!
+    referenceNumber: String
+    amount: Int!
+    method: PaymentMethod
+    paymentDate: DateTime!
+    currentStatus: PaymentStatus!
+    entries: String
+    entryList: [EntryList]
+    appliedAmount: Float
+    hasExcess: Boolean
+    excessAmount: Float
+    refundAmountForThisPayment: Float
+    hasRefundsForThisPayment: Boolean
+    netAmountForThisPayment: Float
+  }
 
   type PaymentEdge {
     node: PaymentNode!
@@ -149,6 +148,7 @@ type PaymentNode {
     verifyPayment(_id: ID!): Response!
     rejectPayment(_id: ID!, reason: String): Response!
     duplicatePayment(_id: ID!): Response!
+    revertPayment(_id: ID!): Response!
   }
 
   enum PaymentActionType {
@@ -166,4 +166,4 @@ type PaymentNode {
   type Subscription {
     paymentChanged: PaymentAction!
   }
-`
+`;
