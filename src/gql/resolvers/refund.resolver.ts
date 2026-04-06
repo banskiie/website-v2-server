@@ -976,6 +976,13 @@ const refundResolvers = {
                     tournament,
                   }),
                 ),
+                attachments: [
+                  {
+                    filename: "refund.png",
+                    path: args.input.proofOfRefundURL,
+                    cid: "logo", // 👈 important
+                  },
+                ],
               })
             } catch (emailError) {
               console.error("Failed to send refund email:", emailError)
