@@ -5,8 +5,9 @@ type CursorPayload = {
 }
 
 // Encode cursor
-export const toCursor = (payload: CursorPayload) =>
-  Buffer.from(JSON.stringify(payload), "utf8").toString("base64")
+export const toCursor = (payload: CursorPayload) => {
+  return Buffer.from(JSON.stringify(payload), "utf8").toString("base64")
+}
 
 // Decode cursor
 export const fromCursor = (cursor: string): CursorPayload => {

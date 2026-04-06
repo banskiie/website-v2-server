@@ -121,12 +121,10 @@ const entrySchema = new Schema<IEntry>(
     entryNumber: {
       type: String,
       required: false,
-      unique: true,
     },
     entryKey: {
       type: String,
       required: false,
-      unique: true,
     },
     event: {
       type: Schema.Types.ObjectId,

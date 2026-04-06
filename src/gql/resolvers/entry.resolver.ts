@@ -385,7 +385,13 @@ const entryResolvers = {
     )(
       async (
         _: any,
-        { first, after, search, filter, sort }: IDataTableInput,
+        {
+          first,
+          after,
+          search,
+          filter,
+          sort,
+        }: IDataTableInput,
       ) => {
         try {
           const matchStage: Record<string, any> = {}
@@ -510,27 +516,16 @@ const entryResolvers = {
               }
             })
 
-          // // Handle Cursor Pagination (using _id as cursor)
-          // if (after) {
-          //   // Decode the cursor
-          //   const { type, id } = fromCursor(after)
-          //   if (type !== "entry") throw new Error("Invalid cursor")
-          //   matchStage._id = {
-          //     // If sort is provided, use it to determine the direction of pagination
-          //     ...(sort && sort?.order === "ASC"
-          //       ? { $gt: new Types.ObjectId(id) }
-          //       : { $lt: new Types.ObjectId(id) }),
-          //   }
-          // }
-
           const sortKey = sort?.key || "_id"
           const sortOrder = sort?.order === "ASC" ? 1 : -1
+
+          console.log(sortKey, sortOrder)
 
           if (after) {
             const { id, type, value } = fromCursor(after)
             if (type !== CURSOR_TYPE) throw new Error("Invalid cursor")
             const cursorId = new Types.ObjectId(id)
-            const cursorValue = value
+            const cursorValue = sortKey === "dateUpdated" ? new Date(value) : value
 
             matchStage.$and = [
               ...(matchStage.$and || []),
@@ -765,8 +760,8 @@ const entryResolvers = {
             },
             { $match: matchStage },
             {
-            $sort: { [sortKey]: sortOrder, _id: sortOrder },
-          },
+              $sort: { [sortKey]: sortOrder, _id: sortOrder },
+            },
             { $limit: first + 1 },
             {
               $project: {
@@ -794,22 +789,25 @@ const entryResolvers = {
 
           let data = await Entry.aggregate(pipeline)
 
-          const edges = data.slice(0, first).map((edge) => ({
+          const sliced = data.slice(0, first)
+
+          const edges = sliced.map((edge) => ({
             node: edge,
             cursor: toCursor({
               type: CURSOR_TYPE,
               id: edge._id.toString(),
-              value: edge._id.toString(), // Use the sort key value for pagination, fallback to _id if not available
+              value:
+                 edge[sortKey], 
             }),
           }))
 
           const total = await Entry.aggregate([
-            {
-              $match: (() => {
-                const { _id, ...rest } = matchStage
-                return rest
-              })(),
-            },
+            ...pipeline.filter(
+              (stage) =>
+                !("$limit" in stage) &&
+                !("$sort" in stage) &&
+                !("$project" in stage),
+            ),
             { $count: "total" },
           ]).then((res) => (res[0] ? res[0].total : 0))
 
@@ -818,8 +816,12 @@ const entryResolvers = {
             pages: Math.ceil(total / first),
             edges,
             pageInfo: {
-              endCursor: edges.length
-                ? (edges[edges.length - 1]?.cursor ?? null)
+              endCursor: data.slice(0, first).length
+                ? toCursor({
+                    type: CURSOR_TYPE,
+                    id: sliced[sliced.length - 1]._id.toString(),
+                    value: sliced[sliced.length - 1][sortKey],
+                  })
                 : null,
               hasNextPage: data.length > first,
             },
