@@ -420,7 +420,7 @@ const refundResolvers = {
               entryRefundAmount = Number(
                 Math.min(
                   (refundableAmount / totalRefundableAmount) *
-                    args.input.amount,
+                  args.input.amount,
                   refundableAmount,
                   remainingAmount,
                 ).toFixed(2),
@@ -499,7 +499,7 @@ const refundResolvers = {
                     transactions: {
                       transactionId: allocation.paymentId,
                       transactionType: TransactionType.REFUND_PAYMENT,
-                      pendingAmount: -excessAmount, // Keep track of excess separately
+                      pendingAmount: 0,  // ← CHANGE: Set to 0 instead of -excessAmount
                       amountChanged: -allocation.amount,
                       transactionDate: refundTimestamp,
                     },
@@ -507,37 +507,64 @@ const refundResolvers = {
                 });
               }
 
-              // For cancelled entries, calculate new pending amount
-              // If there was excess (overpayment), keep it as negative
-              // Otherwise, set to 0
-              newPendingAmount = excessAmount > 0 ? -excessAmount : 0;
+              // Calculate the new pending amount after refund
+              // Get all REFUND_PAYMENT transactions for this entry
+              const totalRefundedAmount = entry.transactions
+                ?.filter(t => t.transactionType === TransactionType.REFUND_PAYMENT)
+                .reduce((sum, t) => sum + Math.abs(t.amountChanged), 0) || 0;
+
+              // Add current refund amount
+              const newTotalRefunded = totalRefundedAmount + entryRefundAmount;
+
+              // If fully refunded, newPendingAmount should be 0
+              // If partially refunded, newPendingAmount should be positive (remaining amount to refund)
+              newPendingAmount = Math.max(0, totalPaid - newTotalRefunded);
 
               // Add status update for the refund
+              const isNowFullyRefunded = newTotalRefunded >= totalPaid;
+
               await Entry.findByIdAndUpdate(entry._id, {
                 $push: {
                   statuses: {
-                    status: EntryStatus.CANCELLED,
+                    status: isNowFullyRefunded ? EntryStatus.CANCELLED : EntryStatus.CANCELLED,
                     date: refundTimestamp,
                     by: ctx.user?._id,
-                    reason: `Refund of ₱${entryRefundAmount.toFixed(2)} processed for cancelled entry. Total paid: ₱${totalPaid.toFixed(2)}. Refunded amount: ₱${entryRefundAmount.toFixed(2)}. Refund Ref: ${refund.referenceNumber}`,
+                    reason: `Refund of ₱${entryRefundAmount.toFixed(2)} processed for cancelled entry. Total paid: ₱${totalPaid.toFixed(2)}. Total refunded: ₱${newTotalRefunded.toFixed(2)}. Remaining: ₱${newPendingAmount.toFixed(2)}. Refund Ref: ${refund.referenceNumber}`,
                   },
                 },
               });
 
-              // Update the entry's BALANCE_PAYMENT transactions to reflect the refund
-              await Entry.updateOne(
-                { _id: entry._id },
-                {
-                  $set: {
-                    "transactions.$[elem].pendingAmount": newPendingAmount,
-                  },
-                },
-                {
-                  arrayFilters: [
-                    { "elem.transactionType": TransactionType.BALANCE_PAYMENT },
-                  ],
-                },
+              // Update or add a BALANCE_PAYMENT transaction to reflect the current state
+              // This is crucial for the frontend to display correct remaining amount
+              const existingBalanceTx = entry.transactions?.find(
+                t => t.transactionType === TransactionType.BALANCE_PAYMENT
               );
+
+              if (existingBalanceTx) {
+                // Update existing BALANCE_PAYMENT transaction
+                await Entry.updateOne(
+                  { _id: entry._id, "transactions.transactionId": existingBalanceTx.transactionId },
+                  {
+                    $set: {
+                      "transactions.$.pendingAmount": newPendingAmount,
+                      "transactions.$.amountChanged": totalPaid - newTotalRefunded,
+                      "transactions.$.transactionDate": refundTimestamp,
+                    },
+                  }
+                );
+              } else if (newPendingAmount !== totalPaid) {
+                await Entry.findByIdAndUpdate(entry._id, {
+                  $push: {
+                    transactions: {
+                      transactionId: refund._id.toString(),
+                      transactionType: TransactionType.BALANCE_PAYMENT,
+                      pendingAmount: newPendingAmount,
+                      amountChanged: totalPaid - newTotalRefunded,
+                      transactionDate: refundTimestamp,
+                    },
+                  },
+                });
+              }
 
               overRefundAmount = 0;
               refundAppliedToExcess = 0;
@@ -873,6 +900,10 @@ const refundResolvers = {
 
             const hasRefunds = totalRefundAmount > 0;
 
+            // ADD THIS: Calculate remaining principal for cancelled entries
+            const remainingPrincipal = totalPaid - totalRefundAmount;
+            const isFullyRefunded = currentStatus === "CANCELLED" && remainingPrincipal === 0;
+
             const latestPaymentAmount =
               updatedEntry.transactions
                 ?.filter(
@@ -913,6 +944,8 @@ const refundResolvers = {
                   totalRefundAmount: totalRefundAmount,
                   hasRefunds: hasRefunds,
                   latestPaymentAmount: latestPaymentAmount,
+                  remainingPrincipal: remainingPrincipal,
+                  isFullyRefunded: isFullyRefunded,
                 },
               },
             });
@@ -1016,10 +1049,10 @@ const refundResolvers = {
                 entryNumbers: args.input.entryList,
                 attemptedBy: ctx.user
                   ? {
-                      userId: ctx.user._id,
-                      email: ctx.user.email,
-                      name: ctx.user.name,
-                    }
+                    userId: ctx.user._id,
+                    email: ctx.user.email,
+                    name: ctx.user.name,
+                  }
                   : null,
               },
             });

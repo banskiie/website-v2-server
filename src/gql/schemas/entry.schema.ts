@@ -14,6 +14,7 @@ export default gql`
     VERIFIED
     REJECTED
     CANCELLED
+    
   }
 
   enum TransactionType {
