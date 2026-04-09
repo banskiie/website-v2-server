@@ -39,6 +39,7 @@ export default gql`
     DATE
     DATE_RANGE
     BOOLEAN
+    SELECT
   }
 
   input Filter {

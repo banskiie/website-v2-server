@@ -41,6 +41,7 @@ import logsModel from "../../models/logs.model.js";
 import type { IEvent } from "../../types/event.interface.js";
 import JerseyEmail from "../../../emails/jersey-email.js";
 import paymentModel from "../../models/payment.model.js";
+import { enrichPaymentForSubscription } from "./payment.resolver.js"
 
 const SUB_TRIGGER = "ENTRY_CHANGED"
 const CURSOR_TYPE = "entry"
@@ -84,7 +85,7 @@ const entryResolvers = {
   Query: {
     entry: compose(
       validateAuth({
-        allowedRoles: [Role.ADMIN, Role.ORGANIZER, Role.SUPPORT],
+        allowedRoles: [Role.ADMIN, Role.ORGANIZER, Role.SUPPORT, Role.LEVELLER],
       }),
     )(async (_: any, args: { _id: string }) => {
       try {
@@ -378,9 +379,10 @@ const entryResolvers = {
     //     }
     //   },
     // ),
+
     entries: compose(
       validateAuth({
-        allowedRoles: [Role.ADMIN, Role.ORGANIZER, Role.SUPPORT],
+        allowedRoles: [Role.ADMIN, Role.ORGANIZER, Role.SUPPORT, Role.LEVELLER],
       }),
     )(
       async (
@@ -392,9 +394,30 @@ const entryResolvers = {
           filter,
           sort,
         }: IDataTableInput,
+        ctx: IContext,
       ) => {
         try {
           const matchStage: Record<string, any> = {};
+
+          let effectiveFilter = filter ? [...filter] : [];
+
+          if (ctx.user?.role === Role.LEVELLER) {
+
+            matchStage.currentStatus = "LEVEL_PENDING";
+
+            const existingStatusFilterIndex = effectiveFilter.findIndex(
+              f => f.key === "currentStatus"
+            );
+
+            if (!effectiveFilter.some(f => f.key === "currentStatus")) {
+              effectiveFilter.push({
+                key: "currentStatus",
+                value: "LEVEL_PENDING",
+                type: "SELECT"
+              });
+            }
+          }
+          // ================================================================
 
           // Handle global search
           if (search)
@@ -413,9 +436,9 @@ const entryResolvers = {
               },
             ];
 
-          // Handle filters
-          if (filter && filter.length)
-            matchStage.$and = filter.map(({ key, value, type }) => {
+          // Handle filters with the effective filter (modified for leveller)
+          if (effectiveFilter && effectiveFilter.length)
+            matchStage.$and = effectiveFilter.map(({ key, value, type }) => {
               switch (type) {
                 case "TEXT":
                   switch (key) {
@@ -499,7 +522,7 @@ const entryResolvers = {
                   return { [key]: { $gte: startDate, $lte: endDate } };
                 case "DATE_RANGE":
                   const [start, end] = value.split("_").map((date, index) => {
-                    if (index === 0) return startOfDay(new Date(date)); // Start
+                    if (index === 0) return startOfDay(new Date(date));
                     if (index === 1) return endOfDay(new Date(date));
                   });
                   if (!start || !end) return;
@@ -511,6 +534,11 @@ const entryResolvers = {
                   };
                 case "BOOLEAN":
                   return { [key]: value === "true" };
+                case "SELECT":
+                  if (Array.isArray(value)) {
+                    return { [key]: { $in: value } };
+                  }
+                  return { [key]: value };
                 default:
                   return;
               }
@@ -796,8 +824,7 @@ const entryResolvers = {
             cursor: toCursor({
               type: CURSOR_TYPE,
               id: edge._id.toString(),
-              value:
-                edge[sortKey],
+              value: edge[sortKey],
             }),
           }))
 
@@ -831,6 +858,7 @@ const entryResolvers = {
         }
       },
     ),
+
     entryEventAmountDetails: compose(
       validateAuth({
         requireSignIn: false,
@@ -896,7 +924,7 @@ const entryResolvers = {
     }),
     paymentRemarksByEntryId: compose(
       validateAuth({
-        allowedRoles: [Role.ADMIN, Role.SUPPORT, Role.ACCOUNTING],
+        allowedRoles: [Role.ADMIN, Role.SUPPORT, Role.ACCOUNTING, Role.LEVELLER],
       }),
     )(async (_: any, args: { entryId: string }) => {
       try {
@@ -1057,137 +1085,6 @@ const entryResolvers = {
         throw error;
       }
     }),
-    // activeRefundEntryOptions: compose(
-    //   validateAuth({
-    //     requireSignIn: false,
-    //   }),
-    // )(async () => {
-    //   try {
-    //     // First, find all entries that have at least one transaction with amountChanged not 0
-    //     const activeEntries = await Entry.find({
-    //       $and: [
-    //         {
-    //           statuses: {
-    //             $elemMatch: {
-    //               status: {
-    //                 $in: [
-    //                   // "VERIFIED",
-    //                   // "REJECTED",
-    //                   // "PAYMENT_VERIFIED",
-    //                   // "PAYMENT_PARTIALLY_PAID",
-    //                   // "PAYMENT_PAID",
-    //                   "CANCELLED",
-    //                 ],
-    //               },
-    //             },
-    //           },
-    //         },
-    //         {
-    //           "transactions": {
-    //             $elemMatch: {
-    //               "amountChanged": { $ne: 0 }
-    //             }
-    //           }
-    //         }
-    //       ]
-    //     })
-    //       .populate({
-    //         path: "event",
-    //         populate: {
-    //           path: "tournament",
-    //         },
-    //       })
-    //       .lean()
-
-    //     // Filter entries with active tournaments
-    //     const filteredEntries = activeEntries.filter(
-    //       (entry) => !!entry.event?.tournament?.isActive
-    //     )
-
-    //     const entriesWithPaymentInfo = await Promise.all(
-    //       filteredEntries.map(async (entry) => {
-    //         // Get all non-zero transactions for logging/information
-    //         const nonZeroTransactions = entry.transactions?.filter(
-    //           t => t.amountChanged !== 0
-    //         ) || []
-
-    //         const latestTransaction = entry.transactions?.[entry.transactions.length - 1]
-
-    //         const payments = await paymentModel.find({
-    //           "entryList.entry": entry._id,
-    //           statuses: {
-    //             $elemMatch: {
-    //               status: { $in: ["VERIFIED", "SENT"] }
-    //             }
-    //           }
-    //         })
-
-    //         const totalPaid = payments.reduce((sum, p) => sum + p.amount, 0)
-    //         const currentPendingAmount = latestTransaction?.pendingAmount || 0
-    //         const refundableAmount = totalPaid - currentPendingAmount
-
-    //         const latestPayment = payments.length > 0
-    //           ? payments.sort((a, b) =>
-    //             new Date(b.paymentDate).getTime() - new Date(a.paymentDate).getTime()
-    //           )[0]
-    //           : null
-
-    //         const currentStatus = entry.statuses?.[entry.statuses.length - 1]?.status || null
-
-    //         return {
-    //           entryNumber: entry.entryNumber,
-    //           eventName: entry.event.name,
-    //           players: [
-    //             {
-    //               firstName: entry.player1Entry.firstName,
-    //               lastName: entry.player1Entry.lastName,
-    //             },
-    //             ...(entry.player2Entry
-    //               ? [
-    //                 {
-    //                   firstName: entry.player2Entry.firstName,
-    //                   lastName: entry.player2Entry.lastName,
-    //                 },
-    //               ]
-    //               : []),
-    //           ],
-    //           currentStatus: currentStatus,
-    //           remainingFee: currentPendingAmount,
-    //           // Add transaction info for debugging/display if needed
-    //           transactionCount: nonZeroTransactions.length,
-    //           hasNonZeroTransactions: nonZeroTransactions.length > 0,
-    //           paymentInfo: {
-    //             totalPaid,
-    //             currentPendingAmount,
-    //             refundableAmount,
-    //             latestPayment: latestPayment ? {
-    //               amount: latestPayment.amount,
-    //               referenceNumber: latestPayment.referenceNumber,
-    //               method: latestPayment.method,
-    //               date: latestPayment.paymentDate,
-    //             } : null,
-    //             payments: payments.map(p => ({
-    //               amount: p.amount,
-    //               referenceNumber: p.referenceNumber,
-    //               method: p.method,
-    //               date: p.paymentDate,
-    //             })),
-    //           },
-    //         }
-    //       })
-    //     )
-
-    //     // Optional: Filter out entries where refundableAmount is 0
-    //     // Uncomment if you only want entries with actual refundable amounts
-    //     // const entriesWithRefundableAmount = entriesWithPaymentInfo.filter(
-    //     //   entry => entry.paymentInfo.refundableAmount > 0
-    //     // )
-
-    //     return entriesWithPaymentInfo
-    //   } catch (error) {
-    //     throw error
-    //   }
-    // }),
     activeRefundEntryOptions: compose(
       validateAuth({
         requireSignIn: false,
@@ -1461,7 +1358,7 @@ const entryResolvers = {
     }),
     exportEntries: compose(
       validateAuth({
-        allowedRoles: [Role.ADMIN, Role.ORGANIZER, Role.SUPPORT],
+        allowedRoles: [Role.ADMIN, Role.ORGANIZER, Role.SUPPORT, Role.LEVELLER],
       }),
     )(async (_: any, args: { tournamentId: string }, ctx: IContext) => {
       try {
@@ -1577,7 +1474,7 @@ const entryResolvers = {
   Mutation: {
     updateEntryDocumentUrls: compose(
       validateAuth({
-        allowedRoles: [Role.ADMIN, Role.ORGANIZER, Role.SUPPORT],
+        allowedRoles: [Role.ADMIN, Role.ORGANIZER, Role.SUPPORT, Role.LEVELLER],
       }),
     )(async (_: any, args: { input: any }, ctx: IContext) => {
       try {
@@ -2257,180 +2154,180 @@ const entryResolvers = {
       }
     }),
 
-    updateEntry: compose(
-      validateAuth({
-        allowedRoles: [Role.ADMIN, Role.ORGANIZER, Role.SUPPORT],
-      }),
-      validateInput(UpdateEntrySchema),
-    )(async (_: any, args: { input: IEntryInput }, ctx: IContext) => {
-      try {
-        const event = await Event.findById(args.input.event);
-        if (!event)
-          throw new GraphQLError("Event not found", {
-            extensions: { code: "NOT_FOUND" },
-          });
+    // updateEntry: compose(
+    //   validateAuth({
+    //     allowedRoles: [Role.ADMIN, Role.ORGANIZER, Role.SUPPORT],
+    //   }),
+    //   validateInput(UpdateEntrySchema),
+    // )(async (_: any, args: { input: IEntryInput }, ctx: IContext) => {
+    //   try {
+    //     const event = await Event.findById(args.input.event);
+    //     if (!event)
+    //       throw new GraphQLError("Event not found", {
+    //         extensions: { code: "NOT_FOUND" },
+    //       });
 
-        const checkEntry = await Entry.findById(args.input._id);
-        if (!checkEntry)
-          throw new GraphQLError("Entry not found", {
-            extensions: { code: "NOT_FOUND" },
-          });
+    //     const checkEntry = await Entry.findById(args.input._id);
+    //     if (!checkEntry)
+    //       throw new GraphQLError("Entry not found", {
+    //         extensions: { code: "NOT_FOUND" },
+    //       });
 
-        const tournament = await Tournament.findById(event.tournament);
+    //     const tournament = await Tournament.findById(event.tournament);
 
-        const formattedInput = {
-          ...args.input,
-          player1Entry: {
-            ...args.input.player1Entry,
-            phoneNumber: args.input.player1Entry.phoneNumber
-              ? args.input.player1Entry.phoneNumber.startsWith("0")
-                ? args.input.player1Entry.phoneNumber
-                : `0${args.input.player1Entry.phoneNumber}`
-              : args.input.player1Entry.phoneNumber,
-          },
-          ...(args.input.player2Entry && {
-            player2Entry: {
-              ...args.input.player2Entry,
-              phoneNumber: args.input.player2Entry.phoneNumber
-                ? args.input.player2Entry.phoneNumber.startsWith("0")
-                  ? args.input.player2Entry.phoneNumber
-                  : `0${args.input.player2Entry.phoneNumber}`
-                : args.input.player2Entry.phoneNumber,
-            },
-          }),
-        };
+    //     const formattedInput = {
+    //       ...args.input,
+    //       player1Entry: {
+    //         ...args.input.player1Entry,
+    //         phoneNumber: args.input.player1Entry.phoneNumber
+    //           ? args.input.player1Entry.phoneNumber.startsWith("0")
+    //             ? args.input.player1Entry.phoneNumber
+    //             : `0${args.input.player1Entry.phoneNumber}`
+    //           : args.input.player1Entry.phoneNumber,
+    //       },
+    //       ...(args.input.player2Entry && {
+    //         player2Entry: {
+    //           ...args.input.player2Entry,
+    //           phoneNumber: args.input.player2Entry.phoneNumber
+    //             ? args.input.player2Entry.phoneNumber.startsWith("0")
+    //               ? args.input.player2Entry.phoneNumber
+    //               : `0${args.input.player2Entry.phoneNumber}`
+    //             : args.input.player2Entry.phoneNumber,
+    //         },
+    //       }),
+    //     };
 
-        const entry = await Entry.findByIdAndUpdate(
-          args.input._id,
-          formattedInput,
-          {
-            new: true,
-            populate: {
-              path: "event",
-              populate: { path: "tournament" },
-            },
-          },
-        );
+    //     const entry = await Entry.findByIdAndUpdate(
+    //       args.input._id,
+    //       formattedInput,
+    //       {
+    //         new: true,
+    //         populate: {
+    //           path: "event",
+    //           populate: { path: "tournament" },
+    //         },
+    //       },
+    //     );
 
-        if (!entry)
-          throw new GraphQLError("Entry not found", {
-            extensions: { code: "NOT_FOUND" },
-          });
+    //     if (!entry)
+    //       throw new GraphQLError("Entry not found", {
+    //         extensions: { code: "NOT_FOUND" },
+    //       });
 
-        try {
-          const Log = logsModel;
+    //     try {
+    //       const Log = logsModel;
 
-          const player1Name = `${entry.player1Entry.firstName} ${entry.player1Entry.lastName}`;
-          const player2Name = entry.player2Entry
-            ? `${entry.player2Entry.firstName} ${entry.player2Entry.lastName}`
-            : null;
+    //       const player1Name = `${entry.player1Entry.firstName} ${entry.player1Entry.lastName}`;
+    //       const player2Name = entry.player2Entry
+    //         ? `${entry.player2Entry.firstName} ${entry.player2Entry.lastName}`
+    //         : null;
 
-          const eventTypeDisplay =
-            event.type === "SINGLES" ? "Singles" : "Doubles";
-          const players = player2Name
-            ? `${player1Name} & ${player2Name}`
-            : player1Name;
+    //       const eventTypeDisplay =
+    //         event.type === "SINGLES" ? "Singles" : "Doubles";
+    //       const players = player2Name
+    //         ? `${player1Name} & ${player2Name}`
+    //         : player1Name;
 
-          const changedFields: string[] = [];
-          const oldEntry = checkEntry.toObject();
-          const newEntry = entry.toObject();
+    //       const changedFields: string[] = [];
+    //       const oldEntry = checkEntry.toObject();
+    //       const newEntry = entry.toObject();
 
-          const fieldsToCheck = [
-            "club",
-            "isInSoftware",
-            "isEarlyBird",
-            "notes",
-            "remarks",
-            "player1Entry.firstName",
-            "player1Entry.lastName",
-            "player1Entry.email",
-            "player1Entry.phoneNumber",
-            "player2Entry.firstName",
-            "player2Entry.lastName",
-            "player2Entry.email",
-            "player2Entry.phoneNumber",
-          ];
+    //       const fieldsToCheck = [
+    //         "club",
+    //         "isInSoftware",
+    //         "isEarlyBird",
+    //         "notes",
+    //         "remarks",
+    //         "player1Entry.firstName",
+    //         "player1Entry.lastName",
+    //         "player1Entry.email",
+    //         "player1Entry.phoneNumber",
+    //         "player2Entry.firstName",
+    //         "player2Entry.lastName",
+    //         "player2Entry.email",
+    //         "player2Entry.phoneNumber",
+    //       ];
 
-          fieldsToCheck.forEach((field) => {
-            const oldValue = getNestedValue(oldEntry, field);
-            const newValue = getNestedValue(newEntry, field);
+    //       fieldsToCheck.forEach((field) => {
+    //         const oldValue = getNestedValue(oldEntry, field);
+    //         const newValue = getNestedValue(newEntry, field);
 
-            const oldValueStr =
-              oldValue !== undefined ? String(oldValue) : "undefined";
-            const newValueStr =
-              newValue !== undefined ? String(newValue) : "undefined";
+    //         const oldValueStr =
+    //           oldValue !== undefined ? String(oldValue) : "undefined";
+    //         const newValueStr =
+    //           newValue !== undefined ? String(newValue) : "undefined";
 
-            if (oldValueStr !== newValueStr) {
-              changedFields.push(
-                `${field}: "${oldValueStr}" → "${newValueStr}"`,
-              );
-            }
-          });
+    //         if (oldValueStr !== newValueStr) {
+    //           changedFields.push(
+    //             `${field}: "${oldValueStr}" → "${newValueStr}"`,
+    //           );
+    //         }
+    //       });
 
-          await Log.create({
-            user: ctx.user._id,
-            action: `Updated ${eventTypeDisplay} entry ${entry.entryNumber} (${players}) for ${tournament?.name || "Unknown Tournament"} - ${event.name}`,
-            metadata: {
-              entryNumber: entry.entryNumber,
-              tournamentName: tournament?.name || "Unknown Tournament",
-              eventName: event.name,
-              eventType: event.type,
-              player1: player1Name,
-              player2: player2Name,
-              changedFields:
-                changedFields.length > 0
-                  ? changedFields
-                  : ["General information updated"],
-              updatedBy: {
-                userId: ctx.user._id,
-                email: ctx.user.email,
-                name: ctx.user.name,
-              },
-            },
-          });
-        } catch (logError) {
-          console.error("Failed to create log entry:", logError);
-        }
+    //       await Log.create({
+    //         user: ctx.user._id,
+    //         action: `Updated ${eventTypeDisplay} entry ${entry.entryNumber} (${players}) for ${tournament?.name || "Unknown Tournament"} - ${event.name}`,
+    //         metadata: {
+    //           entryNumber: entry.entryNumber,
+    //           tournamentName: tournament?.name || "Unknown Tournament",
+    //           eventName: event.name,
+    //           eventType: event.type,
+    //           player1: player1Name,
+    //           player2: player2Name,
+    //           changedFields:
+    //             changedFields.length > 0
+    //               ? changedFields
+    //               : ["General information updated"],
+    //           updatedBy: {
+    //             userId: ctx.user._id,
+    //             email: ctx.user.email,
+    //             name: ctx.user.name,
+    //           },
+    //         },
+    //       });
+    //     } catch (logError) {
+    //       console.error("Failed to create log entry:", logError);
+    //     }
 
-        pubsub.publish(SUB_TRIGGER, {
-          entryChanged: {
-            type: "UPDATE",
-            entry: {
-              _id: entry._id,
-              dateUpdated: new Date(),
-              entryNumber: entry.entryNumber,
-              entryKey: entry.entryKey,
-              playerList: {
-                player1Name:
-                  entry.player1Entry.firstName +
-                  " " +
-                  entry.player1Entry.lastName,
-                player2Name: entry.player2Entry
-                  ? entry.player2Entry.firstName +
-                  " " +
-                  entry.player2Entry.lastName
-                  : null,
-              },
-              eventName: (entry.event as any).name,
-              tournamentName: (entry.event.tournament as any).name,
-              club: entry.club,
-              isInSoftware: entry.isInSoftware,
-              isEarlyBird: entry.isEarlyBird,
-              currentStatus:
-                entry?.statuses[entry?.statuses?.length - 1]?.status ||
-                "PENDING",
-            },
-          },
-        });
+    //     pubsub.publish(SUB_TRIGGER, {
+    //       entryChanged: {
+    //         type: "UPDATE",
+    //         entry: {
+    //           _id: entry._id,
+    //           dateUpdated: new Date(),
+    //           entryNumber: entry.entryNumber,
+    //           entryKey: entry.entryKey,
+    //           playerList: {
+    //             player1Name:
+    //               entry.player1Entry.firstName +
+    //               " " +
+    //               entry.player1Entry.lastName,
+    //             player2Name: entry.player2Entry
+    //               ? entry.player2Entry.firstName +
+    //               " " +
+    //               entry.player2Entry.lastName
+    //               : null,
+    //           },
+    //           eventName: (entry.event as any).name,
+    //           tournamentName: (entry.event.tournament as any).name,
+    //           club: entry.club,
+    //           isInSoftware: entry.isInSoftware,
+    //           isEarlyBird: entry.isEarlyBird,
+    //           currentStatus:
+    //             entry?.statuses[entry?.statuses?.length - 1]?.status ||
+    //             "PENDING",
+    //         },
+    //       },
+    //     });
 
-        return {
-          ok: true,
-          message: "Entry updated successfully",
-        };
-      } catch (error) {
-        throw error;
-      }
-    }),
+    //     return {
+    //       ok: true,
+    //       message: "Entry updated successfully",
+    //     };
+    //   } catch (error) {
+    //     throw error;
+    //   }
+    // }),
 
     // March 26
     // assignPlayers: compose(
@@ -3439,6 +3336,226 @@ const entryResolvers = {
     //     throw error
     //   }
     // }),
+
+    updateEntry: compose(
+      validateAuth({
+        allowedRoles: [Role.ADMIN, Role.ORGANIZER, Role.SUPPORT, Role.LEVELLER],
+      }),
+      validateInput(UpdateEntrySchema),
+    )(async (_: any, args: { input: IEntryInput }, ctx: IContext) => {
+      try {
+        const event = await Event.findById(args.input.event);
+        if (!event)
+          throw new GraphQLError("Event not found", {
+            extensions: { code: "NOT_FOUND" },
+          });
+
+        const checkEntry = await Entry.findById(args.input._id);
+        if (!checkEntry)
+          throw new GraphQLError("Entry not found", {
+            extensions: { code: "NOT_FOUND" },
+          });
+
+        const tournament = await Tournament.findById(event.tournament);
+
+        // Calculate the new pending amount based on the updated input
+        const pricePerPlayer =
+          args.input.isEarlyBird && event.earlyBirdPricePerPlayer
+            ? event.earlyBirdPricePerPlayer
+            : event.pricePerPlayer;
+
+        const newPendingAmount =
+          event.type === "DOUBLES" ? 2 * pricePerPlayer : pricePerPlayer;
+
+        const formattedInput = {
+          ...args.input,
+          player1Entry: {
+            ...args.input.player1Entry,
+            phoneNumber: args.input.player1Entry.phoneNumber
+              ? args.input.player1Entry.phoneNumber.startsWith("0")
+                ? args.input.player1Entry.phoneNumber
+                : `0${args.input.player1Entry.phoneNumber}`
+              : args.input.player1Entry.phoneNumber,
+          },
+          ...(args.input.player2Entry && {
+            player2Entry: {
+              ...args.input.player2Entry,
+              phoneNumber: args.input.player2Entry.phoneNumber
+                ? args.input.player2Entry.phoneNumber.startsWith("0")
+                  ? args.input.player2Entry.phoneNumber
+                  : `0${args.input.player2Entry.phoneNumber}`
+                : args.input.player2Entry.phoneNumber,
+            },
+          }),
+        };
+
+        const entry = await Entry.findByIdAndUpdate(
+          args.input._id,
+          formattedInput,
+          {
+            new: true,
+            populate: {
+              path: "event",
+              populate: { path: "tournament" },
+            },
+          },
+        );
+
+        if (!entry)
+          throw new GraphQLError("Entry not found", {
+            extensions: { code: "NOT_FOUND" },
+          });
+
+        // Update the pending amount in the INITIAL_FEE transaction
+        // Only update if the amount has changed
+        const currentTransaction = entry.transactions?.find(
+          (t: any) => t.transactionType === TransactionType.INITIAL_FEE
+        );
+
+        if (currentTransaction && currentTransaction.pendingAmount !== newPendingAmount) {
+          await Entry.updateOne(
+            {
+              _id: args.input._id,
+              "transactions.transactionType": TransactionType.INITIAL_FEE
+            },
+            {
+              $set: {
+                "transactions.$.pendingAmount": newPendingAmount
+              }
+            }
+          );
+
+          // Refresh the entry to get the updated transaction
+          const refreshedEntry = await Entry.findById(args.input._id)
+            .populate({
+              path: "event",
+              populate: { path: "tournament" },
+            });
+
+          if (refreshedEntry) {
+            Object.assign(entry, refreshedEntry);
+          }
+        }
+
+        try {
+          const Log = logsModel;
+
+          const player1Name = `${entry.player1Entry.firstName} ${entry.player1Entry.lastName}`;
+          const player2Name = entry.player2Entry
+            ? `${entry.player2Entry.firstName} ${entry.player2Entry.lastName}`
+            : null;
+
+          const eventTypeDisplay =
+            event.type === "SINGLES" ? "Singles" : "Doubles";
+          const players = player2Name
+            ? `${player1Name} & ${player2Name}`
+            : player1Name;
+
+          const changedFields: string[] = [];
+          const oldEntry = checkEntry.toObject();
+          const newEntry = entry.toObject();
+
+          const fieldsToCheck = [
+            "club",
+            "isInSoftware",
+            "isEarlyBird",
+            "notes",
+            "remarks",
+            "player1Entry.firstName",
+            "player1Entry.lastName",
+            "player1Entry.email",
+            "player1Entry.phoneNumber",
+            "player2Entry.firstName",
+            "player2Entry.lastName",
+            "player2Entry.email",
+            "player2Entry.phoneNumber",
+          ];
+
+          fieldsToCheck.forEach((field) => {
+            const oldValue = getNestedValue(oldEntry, field);
+            const newValue = getNestedValue(newEntry, field);
+
+            const oldValueStr =
+              oldValue !== undefined ? String(oldValue) : "undefined";
+            const newValueStr =
+              newValue !== undefined ? String(newValue) : "undefined";
+
+            if (oldValueStr !== newValueStr) {
+              changedFields.push(
+                `${field}: "${oldValueStr}" → "${newValueStr}"`,
+              );
+            }
+          });
+
+          await Log.create({
+            user: ctx.user._id,
+            action: `Updated ${eventTypeDisplay} entry ${entry.entryNumber} (${players}) for ${tournament?.name || "Unknown Tournament"} - ${event.name}`,
+            metadata: {
+              entryNumber: entry.entryNumber,
+              tournamentName: tournament?.name || "Unknown Tournament",
+              eventName: event.name,
+              eventType: event.type,
+              player1: player1Name,
+              player2: player2Name,
+              changedFields:
+                changedFields.length > 0
+                  ? changedFields
+                  : ["General information updated"],
+              updatedBy: {
+                userId: ctx.user._id,
+                email: ctx.user.email,
+                name: ctx.user.name,
+              },
+            },
+          });
+        } catch (logError) {
+          console.error("Failed to create log entry:", logError);
+        }
+
+        // Get the latest transaction to include the updated pendingAmount
+        const latestTransaction = entry.transactions?.[entry.transactions.length - 1];
+
+        pubsub.publish(SUB_TRIGGER, {
+          entryChanged: {
+            type: "UPDATE", // This is a regular UPDATE, not PAYMENT_TRANSFERRED
+            entry: {
+              _id: entry._id,
+              dateUpdated: new Date(),
+              entryNumber: entry.entryNumber,
+              entryKey: entry.entryKey,
+              playerList: {
+                player1Name:
+                  entry.player1Entry.firstName +
+                  " " +
+                  entry.player1Entry.lastName,
+                player2Name: entry.player2Entry
+                  ? entry.player2Entry.firstName +
+                  " " +
+                  entry.player2Entry.lastName
+                  : null,
+              },
+              eventName: (entry.event as any).name,
+              tournamentName: (entry.event.tournament as any).name,
+              club: entry.club,
+              isInSoftware: entry.isInSoftware,
+              isEarlyBird: entry.isEarlyBird,
+              currentStatus:
+                entry?.statuses[entry?.statuses?.length - 1]?.status ||
+                "PENDING",
+              pendingAmount: latestTransaction?.pendingAmount || newPendingAmount,
+            },
+          },
+        });
+
+        return {
+          ok: true,
+          message: "Entry updated successfully",
+        };
+      } catch (error) {
+        throw error;
+      }
+    }),
+
     assignPlayers: compose(
       validateAuth({
         allowedRoles: [Role.ADMIN, Role.ORGANIZER, Role.SUPPORT],
@@ -3754,361 +3871,6 @@ const entryResolvers = {
         throw error;
       }
     }),
-    // approveEntry: compose(
-    //   validateAuth({
-    //     allowedRoles: [Role.ADMIN, Role.ORGANIZER, Role.SUPPORT, Role.LEVELLER],
-    //   }),
-    // )(async (_: any, args: { _id: string }, ctx: IContext) => {
-    //   try {
-    //     const existingEntry = await Entry.findById(args._id)
-    //       .populate({
-    //         path: "event",
-    //         populate: { path: "tournament" },
-    //       })
-    //       .lean()
-
-    //     if (!existingEntry)
-    //       throw new GraphQLError("Entry not found", {
-    //         extensions: { code: "NOT_FOUND" },
-    //       })
-
-    //     const updatedEntry = await Entry.findByIdAndUpdate(
-    //       args._id,
-    //       {
-    //         ...existingEntry,
-    //         statuses: [
-    //           ...(existingEntry?.statuses || []),
-    //           {
-    //             status: EntryStatus.LEVEL_APPROVED,
-    //             date: new Date(),
-    //             by: ctx.user!._id,
-    //           },
-    //           {
-    //             status: EntryStatus.PAYMENT_PENDING,
-    //             date: new Date(),
-    //             by: ctx.user!._id,
-    //           },
-    //         ],
-    //       },
-    //       {
-    //         new: true,
-    //         populate: {
-    //           path: "event",
-    //           populate: { path: "tournament" },
-    //         },
-    //       },
-    //     )
-
-    //     if (!updatedEntry)
-    //       throw new GraphQLError("Entry not found", {
-    //         extensions: { code: "NOT_FOUND" },
-    //       })
-
-    //     try {
-    //       const Log = logsModel
-
-    //       const player1Name = `${existingEntry.player1Entry.firstName} ${existingEntry.player1Entry.lastName}`
-    //       const player2Name = existingEntry.player2Entry
-    //         ? `${existingEntry.player2Entry.firstName} ${existingEntry.player2Entry.lastName}`
-    //         : null
-
-    //       const eventTypeDisplay =
-    //         (existingEntry.event as any).type === "SINGLES"
-    //           ? "Singles"
-    //           : "Doubles"
-    //       const players = player2Name
-    //         ? `${player1Name} & ${player2Name}`
-    //         : player1Name
-
-    //       await Log.create({
-    //         user: ctx.user._id,
-    //         action: `Approved ${eventTypeDisplay} entry ${existingEntry.entryNumber} (${players}) for ${(existingEntry.event as any).tournament.name} - ${(existingEntry.event as any).name}`,
-    //         metadata: {
-    //           entryNumber: existingEntry.entryNumber,
-    //           tournamentName: (existingEntry.event as any).tournament.name,
-    //           eventName: (existingEntry.event as any).name,
-    //           eventType: (existingEntry.event as any).type,
-    //           player1: player1Name,
-    //           player2: player2Name,
-    //           previousStatus:
-    //             existingEntry.statuses[existingEntry.statuses.length - 1]
-    //               ?.status || "PENDING",
-    //           newStatus: "LEVEL_APPROVED",
-    //           approvedBy: {
-    //             userId: ctx.user._id,
-    //             email: ctx.user.email,
-    //             name: ctx.user.name,
-    //           },
-    //           nextStatus: "PAYMENT_PENDING",
-    //           notes: "Entry approved and moved to payment pending status",
-    //         },
-    //       })
-    //     } catch (logError) {
-    //       console.error("Failed to create log entry:", logError)
-    //     }
-
-    //     pubsub.publish(SUB_TRIGGER, {
-    //       entryChanged: {
-    //         type: "APPROVE",
-    //         entry: {
-    //           _id: updatedEntry?._id,
-    //           dateUpdated: new Date(),
-    //           entryNumber: updatedEntry?.entryNumber,
-    //           entryKey: updatedEntry?.entryKey,
-    //           playerList: {
-    //             player1Name:
-    //               updatedEntry?.player1Entry.firstName +
-    //               " " +
-    //               updatedEntry?.player1Entry.lastName,
-    //             player2Name: updatedEntry?.player2Entry
-    //               ? updatedEntry?.player2Entry.firstName +
-    //               " " +
-    //               updatedEntry?.player2Entry.lastName
-    //               : null,
-    //           },
-    //           eventName: updatedEntry?.event?.name,
-    //           tournamentName: updatedEntry?.event?.tournament?.name,
-    //           club: updatedEntry?.club,
-    //           isInSoftware: updatedEntry?.isInSoftware,
-    //           isEarlyBird: updatedEntry?.isEarlyBird,
-    //           currentStatus:
-    //             updatedEntry?.statuses[updatedEntry?.statuses?.length - 1]
-    //               ?.status || "PENDING",
-    //         },
-    //       },
-    //     })
-
-    //     await transporter.sendMail({
-    //       from: `"${updatedEntry?.event?.tournament?.name}" <${process.env.SMTP_USER}>`,
-    //       to: [
-    //         updatedEntry.player1Entry.email,
-    //         updatedEntry.player2Entry?.email,
-    //       ]
-    //         .filter(Boolean)
-    //         .join(", "),
-    //       replyTo: process.env.REPLY_TO,
-    // cc: process.env.CC,
-    //       subject: `Entry Approved and Ready for Payment | ${updatedEntry?.event?.tournament?.name}`,
-    //       html: await render(
-    //         createElement(ApprovedEmail, {
-    //           entry: updatedEntry,
-    //           event: updatedEntry.event,
-    //           tournament: updatedEntry.event.tournament,
-    //           entryEventAmountDetails:
-    //             await entryResolvers.Query.entryEventAmountDetails(
-    //               _,
-    //               {
-    //                 referenceNumber: `${updatedEntry.entryNumber}_${updatedEntry.entryKey}`,
-    //               },
-    //               ctx,
-    //             ),
-    //         }),
-    //       ),
-    //     })
-
-    //     return {
-    //       ok: true,
-    //       message: "Entry approved successfully",
-    //     }
-    //   } catch (error) {
-    //     throw error
-    //   }
-    // }),
-
-    // Mao ning ApproveEntry na before ko nag add sa scheduler na jobs
-    // approveEntry: compose(
-    //   validateAuth({
-    //     allowedRoles: [Role.ADMIN, Role.ORGANIZER, Role.SUPPORT, Role.LEVELLER],
-    //   }),
-    // )(async (_: any, args: { _id: string }, ctx: IContext) => {
-    //   try {
-    //     const existingEntry = await Entry.findById(args._id)
-    //       .populate({
-    //         path: "event",
-    //         populate: { path: "tournament" },
-    //       })
-    //       .lean()
-
-    //     if (!existingEntry)
-    //       throw new GraphQLError("Entry not found", {
-    //         extensions: { code: "NOT_FOUND" },
-    //       })
-
-    //     // Calculate the pending amount based on event type and early bird status
-    //     const event = existingEntry.event as any;
-    //     const pendingAmount = event.type === "DOUBLES"
-    //       ? 2 * (existingEntry.isEarlyBird ? event.earlyBirdPricePerPlayer : event.pricePerPlayer)
-    //       : (existingEntry.isEarlyBird ? event.earlyBirdPricePerPlayer : event.pricePerPlayer);
-
-    //     // First, update the statuses only
-    //     const updatedEntry = await Entry.findByIdAndUpdate(
-    //       args._id,
-    //       {
-    //         $push: {
-    //           statuses: {
-    //             $each: [
-    //               {
-    //                 status: EntryStatus.LEVEL_APPROVED,
-    //                 date: new Date(),
-    //                 by: ctx.user!._id,
-    //               },
-    //               {
-    //                 status: EntryStatus.PAYMENT_PENDING,
-    //                 date: new Date(),
-    //                 by: ctx.user!._id,
-    //               },
-    //             ],
-    //           },
-    //         },
-    //       },
-    //       {
-    //         new: true,
-    //         populate: {
-    //           path: "event",
-    //           populate: { path: "tournament" },
-    //         },
-    //       },
-    //     )
-
-    //     if (!updatedEntry)
-    //       throw new GraphQLError("Entry not found", {
-    //         extensions: { code: "NOT_FOUND" },
-    //       })
-
-    //     // Then, update the transaction separately
-    //     await Entry.updateOne(
-    //       {
-    //         _id: args._id,
-    //         "transactions.transactionType": TransactionType.INITIAL_FEE
-    //       },
-    //       {
-    //         $set: {
-    //           "transactions.$.pendingAmount": pendingAmount
-    //         }
-    //       }
-    //     );
-
-    //     // Fetch the fully updated entry with all changes
-    //     const finalEntry = await Entry.findById(args._id)
-    //       .populate({
-    //         path: "event",
-    //         populate: { path: "tournament" },
-    //       });
-
-    //     if (!finalEntry) throw new GraphQLError("Entry not found");
-
-    //     // Log the approval
-    //     try {
-    //       const Log = logsModel
-    //       const player1Name = `${existingEntry.player1Entry.firstName} ${existingEntry.player1Entry.lastName}`
-    //       const player2Name = existingEntry.player2Entry
-    //         ? `${existingEntry.player2Entry.firstName} ${existingEntry.player2Entry.lastName}`
-    //         : null
-    //       const eventTypeDisplay =
-    //         (existingEntry.event as any).type === "SINGLES"
-    //           ? "Singles"
-    //           : "Doubles"
-    //       const players = player2Name
-    //         ? `${player1Name} & ${player2Name}`
-    //         : player1Name
-
-    //       await Log.create({
-    //         user: ctx.user._id,
-    //         action: `Approved ${eventTypeDisplay} entry ${existingEntry.entryNumber} (${players}) for ${(existingEntry.event as any).tournament.name} - ${(existingEntry.event as any).name}`,
-    //         metadata: {
-    //           entryNumber: existingEntry.entryNumber,
-    //           tournamentName: (existingEntry.event as any).tournament.name,
-    //           eventName: (existingEntry.event as any).name,
-    //           eventType: (existingEntry.event as any).type,
-    //           player1: player1Name,
-    //           player2: player2Name,
-    //           previousStatus:
-    //             existingEntry.statuses[existingEntry.statuses.length - 1]
-    //               ?.status || "PENDING",
-    //           newStatus: "LEVEL_APPROVED",
-    //           approvedBy: {
-    //             userId: ctx.user._id,
-    //             email: ctx.user.email,
-    //             name: ctx.user.name,
-    //           },
-    //           nextStatus: "PAYMENT_PENDING",
-    //           notes: "Entry approved and moved to payment pending status",
-    //         },
-    //       })
-    //     } catch (logError) {
-    //       console.error("Failed to create log entry:", logError)
-    //     }
-
-    //     // Prepare the entry data for subscription
-    //     const subscriptionEntry = {
-    //       _id: finalEntry._id,
-    //       dateUpdated: new Date(),
-    //       entryNumber: finalEntry.entryNumber,
-    //       entryKey: finalEntry.entryKey,
-    //       playerList: {
-    //         player1Name: `${finalEntry.player1Entry.firstName} ${finalEntry.player1Entry.lastName}`,
-    //         player2Name: finalEntry.player2Entry
-    //           ? `${finalEntry.player2Entry.firstName} ${finalEntry.player2Entry.lastName}`
-    //           : null,
-    //       },
-    //       eventName: (finalEntry.event as any).name,
-    //       tournamentName: (finalEntry.event as any).tournament?.name,
-    //       club: finalEntry.club,
-    //       isInSoftware: finalEntry.isInSoftware,
-    //       isEarlyBird: finalEntry.isEarlyBird,
-    //       currentStatus: finalEntry.statuses[finalEntry.statuses.length - 1]?.status || "PENDING",
-    //       pendingAmount: pendingAmount, // This is the important field for Balance Due
-    //       totalRefundAmount: 0,
-    //       hasRefunds: false,
-    //       totalPaid: 0,
-    //       hasOverpayment: false,
-    //       totalExcess: 0,
-    //       latestPaymentAmount: 0,
-    //     }
-
-    //     pubsub.publish(SUB_TRIGGER, {
-    //       entryChanged: {
-    //         type: "APPROVE",
-    //         entry: subscriptionEntry,
-    //       },
-    //     })
-
-    //     await transporter.sendMail({
-    //       from: `"${finalEntry?.event?.tournament?.name}" <${process.env.SMTP_USER}>`,
-    //       to: [
-    //         finalEntry.player1Entry.email,
-    //         finalEntry.player2Entry?.email,
-    //       ]
-    //         .filter(Boolean)
-    //         .join(", "),
-    //       replyTo: process.env.REPLY_TO,
-    //   cc: process.env.CC,
-    //       subject: `Entry Approved and Ready for Payment | ${finalEntry?.event?.tournament?.name}`,
-    //       html: await render(
-    //         createElement(ApprovedEmail, {
-    //           entry: finalEntry,
-    //           event: finalEntry.event,
-    //           tournament: finalEntry.event.tournament,
-    //           entryEventAmountDetails:
-    //             await entryResolvers.Query.entryEventAmountDetails(
-    //               _,
-    //               {
-    //                 referenceNumber: `${finalEntry.entryNumber}_${finalEntry.entryKey}`,
-    //               },
-    //               ctx,
-    //             ),
-    //         }),
-    //       ),
-    //     })
-
-    //     return {
-    //       ok: true,
-    //       message: "Entry approved successfully",
-    //     }
-    //   } catch (error) {
-    //     throw error
-    //   }
-    // }),
 
     approveEntry: compose(
       validateAuth({
@@ -4593,223 +4355,6 @@ const entryResolvers = {
         }
       },
     ),
-    // cancelEntry: compose(
-    //   validateAuth({
-    //     allowedRoles: [Role.ADMIN, Role.ORGANIZER, Role.SUPPORT, Role.LEVELLER],
-    //   }),
-    // )(
-    //   async (
-    //     _: any,
-    //     args: { input: { _id: string; reason: string } },
-    //     ctx: IContext,
-    //   ) => {
-    //     try {
-    //       const entry = await Entry.findById(args.input._id).populate({
-    //         path: "event",
-    //         populate: { path: "tournament" },
-    //       })
-
-    //       if (!entry)
-    //         throw new GraphQLError("Entry not found", {
-    //           extensions: { code: "NOT_FOUND" },
-    //         })
-
-    //       const event = await Event.findById(entry.event._id)
-    //       if (!event)
-    //         throw new GraphQLError("Event not found", {
-    //           extensions: { code: "NOT_FOUND" },
-    //         })
-
-    //       const tournament = await Tournament.findById(event.tournament)
-    //       if (!tournament)
-    //         throw new GraphQLError("Tournament not found", {
-    //           extensions: { code: "NOT_FOUND" },
-    //         })
-
-    //       const previousStatus =
-    //         entry.statuses[entry.statuses.length - 1]?.status || "PENDING"
-
-    //       entry?.set("statuses", [
-    //         ...entry.statuses,
-    //         {
-    //           status: "CANCELLED",
-    //           date: new Date(),
-    //           by: ctx.user ? ctx.user._id : null,
-    //           reason: args.input.reason,
-    //         },
-    //       ])
-    //       await entry?.save()
-
-    //       // Log the cancellation
-    //       try {
-    //         const Log = logsModel
-
-    //         const player1Name = `${entry.player1Entry.firstName} ${entry.player1Entry.lastName}`
-    //         const player2Name = entry.player2Entry
-    //           ? `${entry.player2Entry.firstName} ${entry.player2Entry.lastName}`
-    //           : null
-
-    //         const eventTypeDisplay =
-    //           event.type === "SINGLES" ? "Singles" : "Doubles"
-    //         const players = player2Name
-    //           ? `${player1Name} & ${player2Name}`
-    //           : player1Name
-
-    //         await Log.create({
-    //           user: ctx.user._id,
-    //           action: `Cancelled ${eventTypeDisplay} entry ${entry.entryNumber} (${players}) for ${tournament.name} - ${event.name}`,
-    //           metadata: {
-    //             entryNumber: entry.entryNumber,
-    //             tournamentName: tournament.name,
-    //             eventName: event.name,
-    //             eventType: event.type,
-    //             player1: player1Name,
-    //             player2: player2Name,
-    //             previousStatus: previousStatus,
-    //             newStatus: "CANCELLED",
-    //             cancelledBy: {
-    //               userId: ctx.user._id,
-    //               email: ctx.user.email,
-    //               name: ctx.user.name,
-    //             },
-    //             cancellationReason: args.input.reason,
-    //             notes: "Entry cancelled by user",
-    //           },
-    //         })
-
-    //         console.log(
-    //           `✓ Log created for cancelled entry ${entry.entryNumber} by ${ctx.user.email}`,
-    //         )
-    //       } catch (logError) {
-    //         console.error(
-    //           "Failed to create log entry for cancellation:",
-    //           logError,
-    //         )
-    //       }
-
-    //       pubsub.publish(SUB_TRIGGER, {
-    //         entryChanged: {
-    //           type: "CANCEL",
-    //           entry: {
-    //             _id: entry._id,
-    //             dateUpdated: new Date(),
-    //             entryNumber: entry.entryNumber,
-    //             entryKey: entry.entryKey,
-    //             playerList: {
-    //               player1Name: entry.player1Entry.firstName + " " + entry.player1Entry.lastName,
-    //               player2Name: entry.player2Entry
-    //                 ? entry.player2Entry.firstName + " " + entry.player2Entry.lastName
-    //                 : null,
-    //             },
-    //             eventName: event.name,
-    //             tournamentName: tournament.name,
-    //             club: entry.club,
-    //             isInSoftware: entry.isInSoftware,
-    //             isEarlyBird: entry.isEarlyBird,
-    //             currentStatus: "CANCELLED",
-    //           },
-    //         },
-    //       })
-
-    //       const jersey = await jerseyModel
-    //         .findOne({
-    //           player: {
-    //             $in: [entry.connectedPlayer1, entry.connectedPlayer2].filter(
-    //               Boolean,
-    //             ),
-    //           },
-    //           tournament: entry.event.tournament._id,
-    //         })
-    //         .populate("player")
-    //         .populate("tournament")
-
-    //       if (jersey) {
-    //         jersey.statuses.push({
-    //           status: JerseyStatus.CANCELLED,
-    //           dateUpdated: new Date(),
-    //         })
-    //         await jersey.save()
-
-    //         try {
-    //           const Log = logsModel
-    //           await Log.create({
-    //             user: ctx.user._id,
-    //             action: `Cancelled jersey for cancelled entry ${entry.entryNumber} (${jersey.player.firstName} ${jersey.player.lastName})`,
-    //             metadata: {
-    //               entryNumber: entry.entryNumber,
-    //               jerseyId: jersey._id,
-    //               playerName: `${jersey.player.firstName} ${jersey.player.lastName}`,
-    //               jerseySize: jersey.size,
-    //               cancelledBy: {
-    //                 userId: ctx.user._id,
-    //                 email: ctx.user.email,
-    //                 name: ctx.user.name,
-    //               },
-    //               cancellationReason: "Entry cancelled",
-    //               relatedEntry: entry.entryNumber,
-    //             },
-    //           })
-    //         } catch (jerseyLogError) {
-    //           console.error(
-    //             "Failed to create jersey cancellation log:",
-    //             jerseyLogError,
-    //           )
-    //         }
-
-    //         const populatedJersey = await jerseyModel
-    //           .findById(jersey._id)
-    //           .populate("player")
-    //           .populate("tournament")
-    //           .lean()
-
-    //         if (populatedJersey) {
-    //           const jerseyForSubscription = {
-    //             ...populatedJersey,
-    //             _id: populatedJersey._id.toString(),
-    //             playerName: populatedJersey.player
-    //               ? `${populatedJersey.player.firstName || ""} ${populatedJersey.player.lastName || ""}`.trim()
-    //               : "Unknown Player",
-    //             tournamentName:
-    //               populatedJersey.tournament?.name || "Unknown Tournament",
-    //             currentStatus: JerseyStatus.CANCELLED,
-    //             size: populatedJersey.size,
-    //           }
-
-    //           pubsub.publish("JERSEY_CHANGED", {
-    //             jerseyChanged: {
-    //               type: "UPDATE",
-    //               jersey: jerseyForSubscription,
-    //             },
-    //           })
-    //         }
-    //       }
-
-    //       await transporter.sendMail({
-    //         from: `"${tournament.name}" <${process.env.SMTP_USER}>`,
-    //         to: [entry.player1Entry.email, entry.player2Entry?.email]
-    //           .filter(Boolean)
-    //           .join(", "),
-    //         replyTo: process.env.REPLY_TO,
-    //  cc: process.env.CC,
-    //         subject: `Entry Cancelled | ${tournament.name}`,
-    //         html: await render(
-    //           createElement(CancelledEmail, {
-    //             entry,
-    //             event,
-    //             tournament,
-    //           }),
-    //         ),
-    //       })
-
-    //       return {
-    //         ok: true,
-    //         message: "Entry cancelled successfully",
-    //       }
-    //     } catch (error) {
-    //       throw error
-    //     }
-    //   },
-    // ),
     cancelEntry: compose(
       validateAuth({
         allowedRoles: [Role.ADMIN, Role.ORGANIZER, Role.SUPPORT, Role.LEVELLER],
@@ -4846,6 +4391,27 @@ const entryResolvers = {
           const previousStatus =
             entry.statuses[entry.statuses.length - 1]?.status || "PENDING";
 
+          const totalPaidBeforeCancel = entry.transactions
+            ?.filter(
+              (t: any) =>
+                t.transactionType === "BALANCE_PAYMENT" && t.amountChanged > 0,
+            )
+            .reduce((sum: number, t: any) => sum + (t.amountChanged || 0), 0) || 0;
+
+          const totalRefundedBeforeCancel = entry.transactions
+            ?.filter((t: any) => t.transactionType === "REFUND_PAYMENT")
+            .reduce((sum: number, t: any) => sum + Math.abs(t.amountChanged), 0) || 0;
+
+          const refundableAmount = totalPaidBeforeCancel - totalRefundedBeforeCancel;
+
+          if (entry.transactions && entry.transactions.length > 0) {
+            const lastTransaction = entry.transactions[entry.transactions.length - 1];
+            if (lastTransaction) {
+              lastTransaction.pendingAmount = refundableAmount;
+              entry.markModified('transactions');
+            }
+          }
+
           const associatedPayments = await Payment.find({
             "entryList.entry": entry._id,
           });
@@ -4862,23 +4428,21 @@ const entryResolvers = {
               });
               await payment.save();
 
-              pubsub.publish("PAYMENT_CHANGED", {
-                paymentChanged: {
-                  type: "UPDATE",
-                  payment: {
-                    _id: payment._id,
-                    payerName: payment.payerName,
-                    referenceNumber: payment.referenceNumber,
-                    amount: payment.amount,
-                    method: payment.method,
-                    paymentDate: payment.paymentDate,
-                    currentStatus: PaymentStatus.CANCELLED,
-                    entries: entry.entryNumber,
+              const freshPayment = await Payment.findById(payment._id).populate("entryList.entry");
+
+              if (freshPayment) {
+                const enrichedPayment = await enrichPaymentForSubscription(freshPayment, []);
+
+                pubsub.publish("PAYMENT_CHANGED", {
+                  paymentChanged: {
+                    type: "UPDATE",
+                    payment: enrichedPayment,
                   },
-                },
-              });
+                });
+              }
             }
           }
+
           entry?.set("statuses", [
             ...entry.statuses,
             {
@@ -4924,6 +4488,9 @@ const entryResolvers = {
                 cancellationReason: args.input.reason,
                 notes: "Entry cancelled by user",
                 associatedPaymentsUpdated: associatedPayments.length,
+                refundableAmount: refundableAmount,
+                totalPaidBeforeCancel: totalPaidBeforeCancel,
+                totalRefundedBeforeCancel: totalRefundedBeforeCancel,
               },
             });
           } catch (logError) {
@@ -4933,32 +4500,16 @@ const entryResolvers = {
             );
           }
 
-          const latestTransaction =
-            entry.transactions?.[entry.transactions.length - 1];
-          const pendingAmount = latestTransaction?.pendingAmount ?? 0;
-          const hasOverpayment = pendingAmount < 0;
-          const totalExcess = hasOverpayment ? Math.abs(pendingAmount) : 0;
+          // Calculate final values for subscription
+          const lastTransaction = entry.transactions?.[entry.transactions.length - 1];
+          // FIX: For cancelled entries, pendingAmount should be the refundable amount (positive)
+          // or 0 if nothing to refund
+          const finalPendingAmount = refundableAmount > 0 ? refundableAmount : 0;
+          const hasOverpayment = false; // Cancelled entries don't have "excess" - they have refundable amount
+          const totalExcess = 0; // No excess for cancelled entries
 
-          const totalPaid =
-            entry.transactions
-              ?.filter(
-                (t: any) =>
-                  t.transactionType === "BALANCE_PAYMENT" &&
-                  t.amountChanged > 0,
-              )
-              .reduce(
-                (sum: number, t: any) => sum + (t.amountChanged || 0),
-                0,
-              ) || 0;
-
-          const totalRefundAmount =
-            entry.transactions
-              ?.filter((t: any) => t.transactionType === "REFUND_PAYMENT")
-              .reduce(
-                (sum: number, t: any) => sum + Math.abs(t.amountChanged),
-                0,
-              ) || 0;
-
+          const totalPaid = totalPaidBeforeCancel;
+          const totalRefundAmount = totalRefundedBeforeCancel;
           const hasRefunds = totalRefundAmount > 0;
 
           pubsub.publish(SUB_TRIGGER, {
@@ -4986,9 +4537,9 @@ const entryResolvers = {
                 isInSoftware: entry.isInSoftware,
                 isEarlyBird: entry.isEarlyBird,
                 currentStatus: "CANCELLED",
-                hasOverpayment: hasOverpayment,
-                totalExcess: totalExcess,
-                pendingAmount: pendingAmount,
+                hasOverpayment: hasOverpayment, // false for cancelled entries
+                totalExcess: totalExcess, // 0 for cancelled entries
+                pendingAmount: finalPendingAmount, // This is the refundable amount
                 totalPaid: totalPaid,
                 totalRefundAmount: totalRefundAmount,
                 hasRefunds: hasRefunds,
@@ -5092,7 +4643,7 @@ const entryResolvers = {
 
           return {
             ok: true,
-            message: `Entry cancelled successfully. ${associatedPayments.length} payment(s) have been marked as CANCELLED.`,
+            message: `Entry cancelled successfully. ${associatedPayments.length} payment(s) have been marked as CANCELLED. ${refundableAmount > 0 ? `Refundable amount: ₱${refundableAmount.toLocaleString()}` : ""}`,
           };
         } catch (error) {
           throw error;

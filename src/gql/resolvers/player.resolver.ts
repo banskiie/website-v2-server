@@ -24,7 +24,7 @@ export default {
   Query: {
     player: compose(
       validateAuth({
-        allowedRoles: [Role.ADMIN, Role.ORGANIZER, Role.SUPPORT],
+        allowedRoles: [Role.ADMIN, Role.ORGANIZER, Role.SUPPORT, Role.LEVELLER],
       }),
     )(async (_: any, args: { _id: string }) => {
       try {
@@ -48,7 +48,7 @@ export default {
     }),
     players: compose(
       validateAuth({
-        allowedRoles: [Role.ADMIN, Role.ORGANIZER, Role.SUPPORT],
+        allowedRoles: [Role.ADMIN, Role.ORGANIZER, Role.SUPPORT, Role.LEVELLER],
       }),
     )(
       async (

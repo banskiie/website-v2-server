@@ -42,7 +42,7 @@ export interface IDataTableInput {
   filter?: {
     key: string
     value: string
-    type: "TEXT" | "NUMBER" | "NUMBER_RANGE" | "DATE" | "DATE_RANGE" | "BOOLEAN"
+    type: "TEXT" | "NUMBER" | "NUMBER_RANGE" | "DATE" | "DATE_RANGE" | "BOOLEAN" | "SELECT"
   }[]
 }
 
