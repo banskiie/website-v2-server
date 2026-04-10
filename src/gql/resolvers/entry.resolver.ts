@@ -1711,7 +1711,7 @@ const entryResolvers = {
             to: [entry.player1Entry.email, entry.player2Entry?.email]
               .filter(Boolean)
               .join(", "),
-            replyTo: [process.env.REPLY_TO, "badmintonchallenge@c-one.ph"],
+            replyTo: [process.env.REPLY_TO, "badmintonchallenge@c-one.ph"].filter(Boolean).join(", "),
             cc: process.env.CC,
             subject: `${event.tournament.name} | Registration Under Review`,
             html: await render(
@@ -2089,7 +2089,7 @@ const entryResolvers = {
             to: [entry.player1Entry.email, entry.player2Entry?.email]
               .filter(Boolean)
               .join(", "),
-            replyTo: [process.env.REPLY_TO, "badmintonchallenge@c-one.ph"],
+            replyTo: [process.env.REPLY_TO, "badmintonchallenge@c-one.ph"].filter(Boolean).join(", "),
             cc: process.env.CC,
             subject: `${tournament.name} | Registration Under Review`,
             html: await render(
@@ -2737,7 +2737,7 @@ const entryResolvers = {
     //           await transporter.sendMail({
     //             from: `"${tournament?.name || "Tournament"}" <${process.env.SMTP_USER}>`,
     //             to: player.email,
-    //             replyTo: [process.env.REPLY_TO, "badmintonchallenge@c-one.ph"],
+    //             replyTo: [process.env.REPLY_TO, "badmintonchallenge@c-one.ph"].filter(Boolean).join(", "),
     //             cc: process.env.CC,
     //             subject: `${tournament?.name} | Jersey Order Created`,
     //             html: await render(
@@ -3241,7 +3241,7 @@ const entryResolvers = {
     //             await transporter.sendMail({
     //               from: `"${tournament?.name || "Tournament"}" <${process.env.SMTP_USER}>`,
     //               to: player.email,
-    //               replyTo: [process.env.REPLY_TO, "badmintonchallenge@c-one.ph"],
+    //               replyTo: [process.env.REPLY_TO, "badmintonchallenge@c-one.ph"].filter(Boolean).join(", "),
     //               cc: process.env.CC,
     //               subject: `${tournament?.name} | Jersey Order Created`,
     //               html: await render(
@@ -4061,7 +4061,7 @@ const entryResolvers = {
           to: [finalEntry.player1Entry.email, finalEntry.player2Entry?.email]
             .filter(Boolean)
             .join(", "),
-          replyTo: [process.env.REPLY_TO, "badmintonchallenge@c-one.ph"],
+          replyTo: [process.env.REPLY_TO, "badmintonchallenge@c-one.ph"].filter(Boolean).join(", "),
           cc: process.env.CC,
           subject: `Entry Approved and Ready for Payment | ${finalEntry?.event?.tournament?.name}`,
           html: await render(
@@ -4334,7 +4334,7 @@ const entryResolvers = {
             ]
               .filter(Boolean)
               .join(", "),
-            replyTo: [process.env.REPLY_TO, "badmintonchallenge@c-one.ph"],
+            replyTo: [process.env.REPLY_TO, "badmintonchallenge@c-one.ph"].filter(Boolean).join(", "),
             cc: process.env.CC,
             subject: `Entry Rejected | ${updatedEntry.event.tournament.name}`,
             html: await render(
@@ -4629,7 +4629,7 @@ const entryResolvers = {
             to: [entry.player1Entry.email, entry.player2Entry?.email]
               .filter(Boolean)
               .join(", "),
-            replyTo: [process.env.REPLY_TO, "badmintonchallenge@c-one.ph"],
+            replyTo: [process.env.REPLY_TO, "badmintonchallenge@c-one.ph"].filter(Boolean).join(", "),
             cc: process.env.CC,
             subject: `Entry Cancelled | ${tournament.name}`,
             html: await render(

@@ -116,7 +116,7 @@ export const checkEarlyBirdExpiry = async (reminderMode: boolean = false): Promi
                             await transporter.sendMail({
                                 from: `"${entry.event.tournament.name}" <${process.env.SMTP_USER}>`,
                                 to: playerEmails.join(", "),
-                                replyTo: [process.env.REPLY_TO, "badmintonchallenge@c-one.ph"], cc: process.env.CC,
+                                replyTo: [process.env.REPLY_TO, "badmintonchallenge@c-one.ph"].filter(Boolean).join(", "), cc: process.env.CC,
                                 subject: subject,
                                 html: await render(
                                     createElement(EarlyBirdReminderEmail, {
@@ -201,7 +201,7 @@ export const checkEarlyBirdExpiry = async (reminderMode: boolean = false): Promi
                             await transporter.sendMail({
                                 from: `"${entry.event.tournament.name}" <${process.env.SMTP_USER}>`,
                                 to: playerEmails.join(", "),
-                                replyTo: [process.env.REPLY_TO, "badmintonchallenge@c-one.ph"], cc: process.env.CC,
+                                replyTo: [process.env.REPLY_TO, "badmintonchallenge@c-one.ph"].filter(Boolean).join(", "), cc: process.env.CC,
                                 subject: `Early Bird Rate Expired - Amount Updated to ₱${regularPrice} | ${entry.event.tournament.name}`,
                                 html: await render(
                                     createElement(EarlyBirdExpiredEmail, {
