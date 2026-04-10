@@ -986,7 +986,7 @@ const refundResolvers = {
     //             await transporter.sendMail({
     //               from: `"${tournament.name}" <${process.env.SMTP_USER}>`,
     //               to: uniqueEmails.join(", "),
-    //               replyTo: process.env.REPLY_TO,
+    //               replyTo: [process.env.REPLY_TO, "badmintonchallenge@c-one.ph"],
     //               cc: [process.env.CC, "courts.accounting@c-one.ph"].join(", "),
     //               subject: `${tournament.name} | Refund Processed`,
     //               html: await render(
@@ -1741,7 +1741,7 @@ const refundResolvers = {
                 await transporter.sendMail({
                   from: `"${tournament.name}" <${process.env.SMTP_USER}>`,
                   to: uniqueEmails.join(", "),
-                  replyTo: process.env.REPLY_TO,
+                  replyTo: [process.env.REPLY_TO, "badmintonchallenge@c-one.ph"],
                   cc: [process.env.CC, "courts.accounting@c-one.ph"].join(", "),
                   subject: `${tournament.name} | Refund Processed`,
                   html: await render(
