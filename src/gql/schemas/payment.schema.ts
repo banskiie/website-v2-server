@@ -139,6 +139,7 @@ export default gql`
     ): PaymentConnection!
     paymentsByEntryId(entryId: ID!): [Payment!]!
     checkDuplicateReference(referenceNumber: String!): [Payment!]!
+    checkDuplicateReferenceInPublic(referenceNumber: String!): [Payment!]!
   }
 
   type Mutation {
@@ -148,8 +149,11 @@ export default gql`
     transferPaymentToOtherEntry(input: TransferPaymentInput!): Response!
     verifyPayment(_id: ID!): Response!
     rejectPayment(_id: ID!, reason: String): Response!
-    duplicatePayment(_id: ID!): Response!
     revertPayment(_id: ID!): Response!
+    duplicatePayment(_id: ID!): Response!
+    verifyPaymentEntry(_id: ID!, entryId: ID!): Response!
+    rejectPaymentEntry(_id: ID!, entryId: ID!, reason: String): Response!
+    revertPaymentEntry(_id: ID!, entryId: ID!): Response!
   }
 
   enum PaymentActionType {

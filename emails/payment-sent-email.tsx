@@ -5,7 +5,6 @@ import {
   Img,
   Html,
   Head,
-  Heading,
   Container,
   Font,
   Section,
@@ -17,17 +16,43 @@ import {
 } from "@react-email/components"
 import type { IEntry } from "../src/types/entry.interface.js"
 import type { ITournament } from "../src/types/tournament.interface.js"
-import type { IPayment } from "../src/types/payment.interface.js"
+
+interface PaymentInfo {
+  referenceNumber: string;
+  amount: number;
+  payerName: string;
+  method: string;
+  paymentDate: Date;
+}
+
+interface SplitPaymentInfo {
+  referenceNumber: string;
+  amount: number;
+  entryNumber: string;
+}
 
 const PaymentSentEmail = ({
   payment,
   entries,
   tournament,
+  isSplitPayment,
+  splitCount,
+  splitPayments,
 }: {
-  payment?: IPayment
-  entries?: IEntry[]
-  tournament?: ITournament
+  payment?: PaymentInfo;
+  entries?: IEntry[];
+  tournament?: ITournament;
+  isSplitPayment?: boolean;
+  splitCount?: number;
+  splitPayments?: SplitPaymentInfo[];
 }) => {
+  const formatCurrency = (amount: number) => {
+    return (amount || 0).toLocaleString("en-US", {
+      style: "currency",
+      currency: "PHP",
+    });
+  };
+
   return (
     <Tailwind
       config={{
@@ -69,12 +94,14 @@ const PaymentSentEmail = ({
               <Section className="text-center">
                 <Row>
                   <span className="text-2xl font-bold mb-2">
-                    Payment Sent Under Review
+                    {isSplitPayment ? "Payment Confirmation" : "Payment Sent Under Review"}
                   </span>
                 </Row>
                 <Row>
                   <span className="text-sm">
-                    Your payment has been sent for review.
+                    {isSplitPayment 
+                      ? `Your payment has been split into ${splitCount} separate payments.`
+                      : "Your payment has been sent for review."}
                   </span>
                 </Row>
               </Section>
@@ -82,53 +109,78 @@ const PaymentSentEmail = ({
               <Text>
                 We wanted to inform you that your payment for the{" "}
                 <span className="font-bold">
-                  {tournament?.name || "Placeholder"}
+                  {tournament?.name || "Tournament"}
                 </span>{" "}
-                has been sent for review.{" "}
-                <span className="underline">
-                  Please wait for a confirmation email
-                </span>{" "}
+                has been {isSplitPayment ? "processed" : "sent for review"}.{" "}
+                {!isSplitPayment && (
+                  <span className="underline">
+                    Please wait for a confirmation email
+                  </span>
+                )}{" "}
                 once your payment has been verified.
               </Text>
-              <Section className="bg-white p-3 border border-dashed mb-4  border-gray-500 rounded text-sm">
-                <span className="block">
-                  Amount:{" "}
-                  <strong className="underline">
-                    {" "}
-                    {(payment?.amount || 9999).toLocaleString("en-US", {
-                      style: "currency",
-                      currency: "PHP",
-                    })}
-                  </strong>
-                </span>
-                <span className="block">
-                  Method:{" "}
-                  <strong className="underline capitalize">
-                    {" "}
-                    {payment?.method.replaceAll("_", " ").toLocaleLowerCase() ||
-                      "Placeholder"}
-                  </strong>
-                </span>
-                <span className="block">
-                  Entries Involved ({entries?.length || 0}):{" "}
-                  <ul className="list-disc text-sm pl-5 m-0 mt-1">
-                    {entries?.map((e) => (
-                      <li key={e._id.toString()}>
-                        <strong className="font-bold">
-                          {e.event.name} ({e.event.type}) - ({e.entryNumber})
-                        </strong>{" "}
-                        {payment?.entryList?.some(
-                          (entry) =>
-                            entry.entry.toString() === e._id.toString() &&
-                            entry.isFullyPaid
-                        )
-                          ? "(Fully Paid)"
-                          : "(Partially Paid)"}
-                      </li>
-                    ))}
-                  </ul>
-                </span>
-              </Section>
+              
+              {isSplitPayment && splitPayments && splitPayments.length > 0 && (
+                <Section className="bg-white p-3 border border-dashed mb-4 border-gray-500 rounded text-sm">
+                  <span className="block font-bold mb-2">Split Payment Details:</span>
+                  {splitPayments.map((split, index) => (
+                    <div key={index} className="mb-2 pb-2 border-b border-gray-100 last:border-0">
+                      <span className="block">
+                        Entry <strong>{split.entryNumber}</strong>:{" "}
+                        <strong className="underline">
+                          {formatCurrency(split.amount)}
+                        </strong>
+                      </span>
+                      <span className="block text-xs text-gray-500">
+                        Reference: {split.referenceNumber}
+                      </span>
+                    </div>
+                  ))}
+                  <Hr />
+                  <span className="block mt-2">
+                    Total Amount:{" "}
+                    <strong className="underline">
+                      {formatCurrency(payment?.amount || 0)}
+                    </strong>
+                  </span>
+                </Section>
+              )}
+
+              {!isSplitPayment && payment && (
+                <Section className="bg-white p-3 border border-dashed mb-4 border-gray-500 rounded text-sm">
+                  <span className="block">
+                    Amount:{" "}
+                    <strong className="underline">
+                      {formatCurrency(payment.amount)}
+                    </strong>
+                  </span>
+                  <span className="block">
+                    Method:{" "}
+                    <strong className="underline capitalize">
+                      {payment.method?.replaceAll("_", " ").toLocaleLowerCase() || "Unknown"}
+                    </strong>
+                  </span>
+                  <span className="block">
+                    Reference Number:{" "}
+                    <strong className="underline">
+                      {payment.referenceNumber || "N/A"}
+                    </strong>
+                  </span>
+                  <span className="block">
+                    Entries Involved ({entries?.length || 0}):{" "}
+                    <ul className="list-disc text-sm pl-5 m-0 mt-1">
+                      {entries?.map((e) => (
+                        <li key={e._id.toString()}>
+                          <strong className="font-bold">
+                            {e.event.name} ({e.event.type}) - ({e.entryNumber})
+                          </strong>
+                        </li>
+                      ))}
+                    </ul>
+                  </span>
+                </Section>
+              )}
+
               <Text>
                 Below are your official registration details for your reference:
               </Text>
@@ -147,23 +199,23 @@ const PaymentSentEmail = ({
                     <Section className="bg-white p-3 border border-dashed rounded text-sm">
                       <Row>
                         Entry Number:{" "}
-                        <strong>{entry?.entryNumber || "Placeholder"}</strong>
+                        <strong>{entry?.entryNumber || "N/A"}</strong>
                       </Row>
                       <Row>
                         Entry Key:{" "}
-                        <strong>{entry?.entryKey || "Placeholder"}</strong>
+                        <strong>{entry?.entryKey || "N/A"}</strong>
                       </Row>
                       <Row>
                         Tournament:{" "}
-                        <strong>{tournament?.name || "Placeholder"}</strong>
+                        <strong>{tournament?.name || "N/A"}</strong>
                       </Row>
                       <Row>
-                        Event: <strong>{event?.name || "Placeholder"}</strong>
+                        Event: <strong>{event?.name || "N/A"}</strong>
                       </Row>
                       <Hr />
                       <Row>
                         Club Name:{" "}
-                        <strong>{entry?.club || "Placeholder"}</strong>
+                        <strong>{entry?.club || "N/A"}</strong>
                       </Row>
                       <Row>
                         <Column>
@@ -171,7 +223,7 @@ const PaymentSentEmail = ({
                           <strong>
                             {entry?.player1Entry
                               ? `${entry.player1Entry.lastName}, ${entry.player1Entry.firstName}`
-                              : "Placeholder"}
+                              : "N/A"}
                           </strong>
                         </Column>
                       </Row>
@@ -180,7 +232,7 @@ const PaymentSentEmail = ({
                           P1 Jersey Size:{" "}
                           <strong>
                             {" "}
-                            {entry?.player1Entry?.jerseySize || "Placeholder"}
+                            {entry?.player1Entry?.jerseySize || "N/A"}
                           </strong>
                         </Row>
                       )}
@@ -191,7 +243,7 @@ const PaymentSentEmail = ({
                             <strong>
                               {entry?.player2Entry
                                 ? `${entry.player2Entry.lastName}, ${entry.player2Entry.firstName}`
-                                : "Placeholder"}
+                                : "N/A"}
                             </strong>
                           </Row>
                           {tournament?.settings?.hasFreeJersey && (
@@ -199,7 +251,7 @@ const PaymentSentEmail = ({
                               P2 Jersey Size:{" "}
                               <strong>
                                 {entry?.player2Entry?.jerseySize ||
-                                  "Placeholder"}
+                                  "N/A"}
                               </strong>
                             </Row>
                           )}
@@ -209,8 +261,8 @@ const PaymentSentEmail = ({
                       <Row>
                         Reference No.<span className="text-red-600">*</span>:{" "}
                         <strong className="">
-                          {entry?.entryNumber || "Placeholder"}_
-                          {entry?.entryKey || "Placeholder"}
+                          {entry?.entryNumber || "N/A"}_
+                          {entry?.entryKey || "N/A"}
                         </strong>
                       </Row>
                     </Section>
@@ -250,12 +302,12 @@ const PaymentSentEmail = ({
               </Section>
               <Section>
                 <Text>
-                  Questions or need help? Contact our team. We’re committed to
-                  quick support and a smooth {tournament?.name || "Placeholder"}{" "}
+                  Questions or need help? Contact our team. We're committed to
+                  quick support and a smooth {tournament?.name || "Tournament"}{" "}
                   experience.
                 </Text>
                 <Text>
-                  Thanks for registering for {tournament?.name || "Placeholder"}
+                  Thanks for registering for {tournament?.name || "Tournament"}
                   . See you on the court!
                 </Text>
               </Section>
@@ -265,7 +317,7 @@ const PaymentSentEmail = ({
                 </Row>
                 <Row>
                   <span className="text-sm font-bold">
-                    {tournament?.name || "Placeholder"} Team
+                    {tournament?.name || "Tournament"} Team
                   </span>{" "}
                   🏸
                 </Row>

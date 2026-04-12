@@ -91,9 +91,10 @@ export const enrichPaymentForSubscription = async (
         if (!entry.entryNumber) return null;
 
         // Get current status from statuses array
-        const currentStatus = entry.statuses && entry.statuses.length > 0
-          ? (entry.statuses[entry.statuses.length - 1] as any)?.status
-          : null;
+        const currentStatus =
+          entry.statuses && entry.statuses.length > 0
+            ? (entry.statuses[entry.statuses.length - 1] as any)?.status
+            : null;
 
         const lastTransaction =
           entry.transactions && entry.transactions.length > 0
@@ -133,18 +134,27 @@ export const enrichPaymentForSubscription = async (
 
         // For cancelled entries with refunds, the net applied amount is what's left after refunds
         if (currentStatus === "CANCELLED" && hasRefundsForThisPayment) {
-          effectiveAppliedAmount = Math.max(0, effectiveAppliedAmount - totalRefundForThisPayment);
+          effectiveAppliedAmount = Math.max(
+            0,
+            effectiveAppliedAmount - totalRefundForThisPayment,
+          );
         }
 
         // Calculate total paid for this entry
         const totalPaidForEntry = (entry.transactions || [])
-          .filter((t: any) => t.transactionType === "BALANCE_PAYMENT" && t.amountChanged > 0)
+          .filter(
+            (t: any) =>
+              t.transactionType === "BALANCE_PAYMENT" && t.amountChanged > 0,
+          )
           .reduce((sum: number, t: any) => sum + (t.amountChanged || 0), 0);
 
         // Calculate total refunded for this entry
         const totalRefundedForEntry = (entry.transactions || [])
           .filter((t: any) => t.transactionType === "REFUND_PAYMENT")
-          .reduce((sum: number, t: any) => sum + Math.abs(t.amountChanged || 0), 0);
+          .reduce(
+            (sum: number, t: any) => sum + Math.abs(t.amountChanged || 0),
+            0,
+          );
 
         return {
           isFullyPaid: item.isFullyPaid || false,
@@ -206,7 +216,11 @@ export const enrichPaymentForSubscription = async (
       const hasRefundsForEntry = totalRefundedForEntry > 0;
 
       if (entryStatus === "CANCELLED") {
-        if (hasRefundsForEntry && refundableAmount === 0 && totalPaidForEntry > 0) {
+        if (
+          hasRefundsForEntry &&
+          refundableAmount === 0 &&
+          totalPaidForEntry > 0
+        ) {
           return `${item.entry.entryNumber} (Fully Refunded)`;
         } else if (hasRefundsForEntry && refundableAmount > 0) {
           return `${item.entry.entryNumber} (Partially Refunded)`;
@@ -219,36 +233,55 @@ export const enrichPaymentForSubscription = async (
     .join(", ");
 
   // Also check existingEntries if provided
-  const finalEntriesString = existingEntries && existingEntries.length > 0
-    ? existingEntries.map((entry) => {
-      // Get status from statuses array
-      const entryStatus = entry.statuses && entry.statuses.length > 0
-        ? entry.statuses[entry.statuses.length - 1]?.status
-        : null;
+  const finalEntriesString =
+    existingEntries && existingEntries.length > 0
+      ? existingEntries
+          .map((entry) => {
+            // Get status from statuses array
+            const entryStatus =
+              entry.statuses && entry.statuses.length > 0
+                ? entry.statuses[entry.statuses.length - 1]?.status
+                : null;
 
-      const totalPaidForEntry = entry.transactions
-        ?.filter((t: any) => t.transactionType === "BALANCE_PAYMENT" && t.amountChanged > 0)
-        .reduce((sum: number, t: any) => sum + (t.amountChanged || 0), 0) || 0;
+            const totalPaidForEntry =
+              entry.transactions
+                ?.filter(
+                  (t: any) =>
+                    t.transactionType === "BALANCE_PAYMENT" &&
+                    t.amountChanged > 0,
+                )
+                .reduce(
+                  (sum: number, t: any) => sum + (t.amountChanged || 0),
+                  0,
+                ) || 0;
 
-      const totalRefundedForEntry = entry.transactions
-        ?.filter((t: any) => t.transactionType === "REFUND_PAYMENT")
-        .reduce((sum: number, t: any) => sum + Math.abs(t.amountChanged || 0), 0) || 0;
+            const totalRefundedForEntry =
+              entry.transactions
+                ?.filter((t: any) => t.transactionType === "REFUND_PAYMENT")
+                .reduce(
+                  (sum: number, t: any) => sum + Math.abs(t.amountChanged || 0),
+                  0,
+                ) || 0;
 
-      const refundableAmount = totalPaidForEntry - totalRefundedForEntry;
+            const refundableAmount = totalPaidForEntry - totalRefundedForEntry;
 
-      if (entryStatus === "CANCELLED") {
-        if (totalRefundedForEntry > 0 && refundableAmount === 0 && totalPaidForEntry > 0) {
-          return `${entry.entryNumber} (Fully Refunded)`;
-        } else if (totalRefundedForEntry > 0 && refundableAmount > 0) {
-          return `${entry.entryNumber} (Partially Refunded)`;
-        } else if (totalPaidForEntry > 0 && refundableAmount > 0) {
-          return `${entry.entryNumber} (Refund Pending)`;
-        }
-      }
-      return entry.entryNumber;
-    })
-      .join(", ")
-    : entriesString;
+            if (entryStatus === "CANCELLED") {
+              if (
+                totalRefundedForEntry > 0 &&
+                refundableAmount === 0 &&
+                totalPaidForEntry > 0
+              ) {
+                return `${entry.entryNumber} (Fully Refunded)`;
+              } else if (totalRefundedForEntry > 0 && refundableAmount > 0) {
+                return `${entry.entryNumber} (Partially Refunded)`;
+              } else if (totalPaidForEntry > 0 && refundableAmount > 0) {
+                return `${entry.entryNumber} (Refund Pending)`;
+              }
+            }
+            return entry.entryNumber;
+          })
+          .join(", ")
+      : entriesString;
 
   return {
     _id: payment._id,
@@ -397,220 +430,432 @@ const paymentResolvers = {
         throw error;
       }
     }),
-
-    payments: compose(
+    checkDuplicateReferenceInPublic: compose(
       validateAuth({
-        allowedRoles: [Role.ADMIN, Role.ORGANIZER, Role.SUPPORT, Role.ACCOUNTING],
+        allowedRoles: [Role.ADMIN, Role.SUPPORT, Role.ACCOUNTING],
       }),
-    )(
-      async (
-        _: any,
-        { first, after, search, filter, sort }: IDataTableInput,
-      ) => {
-        try {
-          const matchStage: Record<string, any> = {};
-
-          // Handle global search
-          if (search)
-            matchStage.$or = [
-              { payerName: { $regex: search, $options: "i" } },
-              { referenceNumber: { $regex: search, $options: "i" } },
-              { method: { $regex: search, $options: "i" } },
-              {
-                "entryList.entry.entryNumber": {
-                  $regex: search,
-                  $options: "i",
-                },
-              },
-            ];
-
-          // Handle filters
-          if (filter && filter.length)
-            matchStage.$and = filter.map(({ key, value, type }) => {
-              // ... your existing filter logic
-            });
-
-          // Handle Cursor Pagination
-          if (after) {
-            const { type, id } = fromCursor(after);
-            if (type !== "payment") throw new Error("Invalid cursor");
-            matchStage._id = {
-              ...(sort && sort?.order === "ASC"
-                ? { $gt: new Types.ObjectId(id) }
-                : { $lt: new Types.ObjectId(id) }),
-            };
-          }
-
-          const pipeline: PipelineStage[] = [
-            {
-              $lookup: {
-                from: "entries",
-                localField: "entryList.entry",
-                foreignField: "_id",
-                as: "populatedEntries",
-              },
+    )(async (_: any, args: { referenceNumber: string }) => {
+      try {
+        const payments = await Payment.find({
+          referenceNumber: args.referenceNumber,
+        })
+          .populate({
+            path: "entryList.entry",
+            model: "Entry",
+            populate: {
+              path: "player1Entry player2Entry",
             },
-            {
-              $lookup: {
-                from: "payments",
-                localField: "_id",
-                foreignField: "_id",
-                as: "paymentData",
-              },
-            },
-            {
-              $addFields: {
-                currentStatus: {
-                  $arrayElemAt: ["$statuses.status", -1],
-                },
-                entries: {
-                  $reduce: {
-                    input: "$populatedEntries.entryNumber",
-                    initialValue: "",
-                    in: {
-                      $cond: [
-                        { $eq: ["$$value", ""] },
-                        "$$this",
-                        { $concat: ["$$value", ", ", "$$this"] },
-                      ],
-                    },
-                  },
-                },
-                // Filter out null entries
-                entryList: {
-                  $map: {
-                    input: {
-                      $filter: {
-                        input: "$entryList",
-                        as: "item",
-                        cond: { $ne: ["$$item.entry", null] },
-                      },
-                    },
-                    as: "item",
-                    in: {
-                      isFullyPaid: "$$item.isFullyPaid",
-                      entry: {
-                        $cond: {
-                          if: { $ne: ["$$item.entry", null] },
-                          then: {
-                            $arrayElemAt: [
-                              {
-                                $filter: {
-                                  input: "$populatedEntries",
-                                  as: "entry",
-                                  cond: {
-                                    $eq: ["$$entry._id", "$$item.entry"],
-                                  },
-                                },
-                              },
-                              0,
-                            ],
-                          },
-                          else: null,
-                        },
-                      },
-                    },
-                  },
-                },
-                excessAmount: {
-                  $sum: {
-                    $map: {
-                      input: "$populatedEntries",
-                      as: "entry",
-                      in: {
-                        $reduce: {
-                          input: {
-                            $filter: {
-                              input: { $ifNull: ["$$entry.transactions", []] },
-                              as: "transaction",
-                              cond: {
-                                $and: [
-                                  {
-                                    $eq: [
-                                      "$$transaction.transactionId",
-                                      { $toString: "$_id" },
-                                    ],
-                                  },
-                                  {
-                                    $eq: [
-                                      "$$transaction.transactionType",
-                                      "BALANCE_PAYMENT",
-                                    ],
-                                  },
-                                  { $lt: ["$$transaction.pendingAmount", 0] }, // Only negative pending amounts (overpayment)
-                                ],
-                              },
-                            },
-                          },
-                          initialValue: 0,
-                          in: {
-                            $add: ["$$value", { $abs: "$$this.pendingAmount" }],
-                          },
-                        },
-                      },
-                    },
-                  },
-                },
+          })
+          .populate({
+            path: "statuses.by",
+            select:
+              "name email contactNumber username role isActive createdAt updatedAt",
+          })
+          .populate({
+            path: "remarks.by",
+            select:
+              "name email contactNumber username role isActive createdAt updatedAt",
+          })
+          .sort({ createdAt: -1 });
 
-                // Check if this payment created any overpayment
-                hasExcess: {
-                  $gt: [
+        return payments;
+      } catch (error) {
+        throw error;
+      }
+    }),
+
+  payments: compose(
+  validateAuth({
+    allowedRoles: [
+      Role.ADMIN,
+      Role.ORGANIZER,
+      Role.SUPPORT,
+      Role.ACCOUNTING,
+    ],
+  }),
+)(
+  async (
+    _: any,
+    { first, after, search, filter, sort }: IDataTableInput,
+  ) => {
+    try {
+      const matchStage: Record<string, any> = {};
+
+      // Handle global search
+      if (search)
+        matchStage.$or = [
+          { payerName: { $regex: search, $options: "i" } },
+          { referenceNumber: { $regex: search, $options: "i" } },
+          { method: { $regex: search, $options: "i" } },
+          {
+            "entryList.entry.entryNumber": {
+              $regex: search,
+              $options: "i",
+            },
+          },
+        ];
+
+      // Handle filters
+      if (filter && filter.length)
+        matchStage.$and = filter.map(({ key, value, type }) => {
+          // ... your existing filter logic
+        });
+
+      // Handle Cursor Pagination
+      if (after) {
+        const { type, id } = fromCursor(after);
+        if (type !== "payment") throw new Error("Invalid cursor");
+        matchStage._id = {
+          ...(sort && sort?.order === "ASC"
+            ? { $gt: new Types.ObjectId(id) }
+            : { $lt: new Types.ObjectId(id) }),
+        };
+      }
+
+      const pipeline: PipelineStage[] = [
+        {
+          $lookup: {
+            from: "entries",
+            localField: "entryList.entry",
+            foreignField: "_id",
+            as: "populatedEntries",
+          },
+        },
+        {
+          $addFields: {
+            currentStatus: {
+              $arrayElemAt: ["$statuses.status", -1],
+            },
+            // First, enhance populatedEntries with their current status
+            populatedEntriesWithStatus: {
+              $map: {
+                input: "$populatedEntries",
+                as: "entry",
+                in: {
+                  $mergeObjects: [
+                    "$$entry",
                     {
-                      $sum: {
-                        $map: {
-                          input: "$populatedEntries",
-                          as: "entry",
-                          in: {
-                            $reduce: {
-                              input: {
-                                $filter: {
-                                  input: {
-                                    $ifNull: ["$$entry.transactions", []],
-                                  },
-                                  as: "transaction",
-                                  cond: {
-                                    $and: [
-                                      {
-                                        $eq: [
-                                          "$$transaction.transactionId",
-                                          { $toString: "$_id" },
-                                        ],
-                                      },
-                                      {
-                                        $eq: [
-                                          "$$transaction.transactionType",
-                                          "BALANCE_PAYMENT",
-                                        ],
-                                      },
-                                      {
-                                        $lt: ["$$transaction.pendingAmount", 0],
-                                      },
-                                    ],
-                                  },
-                                },
-                              },
-                              initialValue: 0,
-                              in: { $add: ["$$value", 1] }, // Count transactions with overpayment
-                            },
-                          },
-                        },
+                      currentStatus: {
+                        $arrayElemAt: ["$$entry.statuses.status", -1],
                       },
                     },
-                    0,
                   ],
                 },
-
-                // Keep the original appliedAmount for reference
-                appliedAmount: {
+              },
+            },
+          },
+        },
+        {
+          $addFields: {
+            entries: {
+              $reduce: {
+                input: "$populatedEntriesWithStatus.entryNumber",
+                initialValue: "",
+                in: {
+                  $cond: [
+                    { $eq: ["$$value", ""] },
+                    "$$this",
+                    { $concat: ["$$value", ", ", "$$this"] },
+                  ],
+                },
+              },
+            },
+            // Now use populatedEntriesWithStatus for entryList
+            entryList: {
+              $map: {
+                input: {
+                  $filter: {
+                    input: "$entryList",
+                    as: "item",
+                    cond: { $ne: ["$$item.entry", null] },
+                  },
+                },
+                as: "item",
+                in: {
+                  isFullyPaid: "$$item.isFullyPaid",
+                  entry: {
+                    $cond: {
+                      if: { $ne: ["$$item.entry", null] },
+                      then: {
+                        $arrayElemAt: [
+                          {
+                            $filter: {
+                              input: "$populatedEntriesWithStatus",
+                              as: "entry",
+                              cond: { $eq: ["$$entry._id", "$$item.entry"] },
+                            },
+                          },
+                          0,
+                        ],
+                      },
+                      else: null,
+                    },
+                  },
+                },
+              },
+            },
+            excessAmount: {
+              $sum: {
+                $map: {
+                  input: "$populatedEntriesWithStatus",
+                  as: "entry",
+                  in: {
+                    $let: {
+                      vars: {
+                        // Get all BALANCE_PAYMENT transactions for this payment
+                        paymentTransactions: {
+                          $filter: {
+                            input: { $ifNull: ["$$entry.transactions", []] },
+                            as: "transaction",
+                            cond: {
+                              $and: [
+                                { $eq: ["$$transaction.transactionId", { $toString: "$_id" }] },
+                                { $eq: ["$$transaction.transactionType", "BALANCE_PAYMENT"] },
+                              ],
+                            },
+                          },
+                        },
+                        // Get all REFUND_PAYMENT transactions for this payment
+                        refundTransactions: {
+                          $filter: {
+                            input: { $ifNull: ["$$entry.transactions", []] },
+                            as: "transaction",
+                            cond: {
+                              $and: [
+                                { $eq: ["$$transaction.transactionId", { $toString: "$_id" }] },
+                                { $eq: ["$$transaction.transactionType", "REFUND_PAYMENT"] },
+                              ],
+                            },
+                          },
+                        },
+                      },
+                      in: {
+                        $max: [
+                          0,
+                          {
+                            $subtract: [
+                              // Total amount from BALANCE_PAYMENT transactions
+                              {
+                                $sum: {
+                                  $map: {
+                                    input: "$$paymentTransactions",
+                                    as: "pt",
+                                    in: "$$pt.amountChanged",
+                                  },
+                                },
+                              },
+                              // Subtract total refund amount
+                              {
+                                $sum: {
+                                  $map: {
+                                    input: "$$refundTransactions",
+                                    as: "rt",
+                                    in: { $abs: "$$rt.amountChanged" },
+                                  },
+                                },
+                              },
+                            ],
+                          },
+                        ],
+                      },
+                    },
+                  },
+                },
+              },
+            },
+            hasExcess: {
+              $gt: [
+                {
                   $sum: {
                     $map: {
-                      input: "$populatedEntries",
+                      input: "$populatedEntriesWithStatus",
+                      as: "entry",
+                      in: {
+                        $let: {
+                          vars: {
+                            paymentTransactions: {
+                              $filter: {
+                                input: { $ifNull: ["$$entry.transactions", []] },
+                                as: "transaction",
+                                cond: {
+                                  $and: [
+                                    { $eq: ["$$transaction.transactionId", { $toString: "$_id" }] },
+                                    { $eq: ["$$transaction.transactionType", "BALANCE_PAYMENT"] },
+                                  ],
+                                },
+                              },
+                            },
+                            refundTransactions: {
+                              $filter: {
+                                input: { $ifNull: ["$$entry.transactions", []] },
+                                as: "transaction",
+                                cond: {
+                                  $and: [
+                                    { $eq: ["$$transaction.transactionId", { $toString: "$_id" }] },
+                                    { $eq: ["$$transaction.transactionType", "REFUND_PAYMENT"] },
+                                  ],
+                                },
+                              },
+                            },
+                          },
+                          in: {
+                            $subtract: [
+                              { $sum: "$$paymentTransactions.amountChanged" },
+                              {
+                                $sum: {
+                                  $map: {
+                                    input: "$$refundTransactions",
+                                    as: "rt",
+                                    in: { $abs: "$$rt.amountChanged" },
+                                  },
+                                },
+                              },
+                            ],
+                          },
+                        },
+                      },
+                    },
+                  },
+                },
+                0,
+              ],
+            },
+            // Keep the original appliedAmount for reference
+            appliedAmount: {
+              $sum: {
+                $map: {
+                  input: "$populatedEntriesWithStatus",
+                  as: "entry",
+                  in: {
+                    $reduce: {
+                      input: {
+                        $filter: {
+                          input: { $ifNull: ["$$entry.transactions", []] },
+                          as: "transaction",
+                          cond: {
+                            $and: [
+                              {
+                                $eq: [
+                                  "$$transaction.transactionId",
+                                  { $toString: "$_id" },
+                                ],
+                              },
+                              {
+                                $eq: [
+                                  "$$transaction.transactionType",
+                                  "BALANCE_PAYMENT",
+                                ],
+                              },
+                            ],
+                          },
+                        },
+                      },
+                      initialValue: 0,
+                      in: { $add: ["$$value", "$$this.amountChanged"] },
+                    },
+                  },
+                },
+              },
+            },
+            // Calculate refund amount specifically for this payment
+            refundAmountForThisPayment: {
+              $sum: {
+                $map: {
+                  input: "$populatedEntriesWithStatus",
+                  as: "entry",
+                  in: {
+                    $reduce: {
+                      input: {
+                        $filter: {
+                          input: { $ifNull: ["$$entry.transactions", []] },
+                          as: "transaction",
+                          cond: {
+                            $and: [
+                              {
+                                $eq: [
+                                  "$$transaction.transactionId",
+                                  { $toString: "$_id" },
+                                ],
+                              },
+                              {
+                                $eq: [
+                                  "$$transaction.transactionType",
+                                  "REFUND_PAYMENT",
+                                ],
+                              },
+                            ],
+                          },
+                        },
+                      },
+                      initialValue: 0,
+                      in: {
+                        $add: ["$$value", { $abs: "$$this.amountChanged" }],
+                      },
+                    },
+                  },
+                },
+              },
+            },
+            // Calculate if this payment had any refunds
+            hasRefundsForThisPayment: {
+              $gt: [
+                {
+                  $size: {
+                    $filter: {
+                      input: "$populatedEntriesWithStatus",
+                      as: "entry",
+                      cond: {
+                        $gt: [
+                          {
+                            $size: {
+                              $filter: {
+                                input: {
+                                  $ifNull: ["$$entry.transactions", []],
+                                },
+                                as: "transaction",
+                                cond: {
+                                  $and: [
+                                    {
+                                      $eq: [
+                                        "$$transaction.transactionId",
+                                        { $toString: "$_id" },
+                                      ],
+                                    },
+                                    {
+                                      $eq: [
+                                        "$$transaction.transactionType",
+                                        "REFUND_PAYMENT",
+                                      ],
+                                    },
+                                  ],
+                                },
+                              },
+                            },
+                          },
+                          0,
+                        ],
+                      },
+                    },
+                  },
+                },
+                0,
+              ],
+            },
+            // Net amount after refunds (for this payment only)
+            netAmountForThisPayment: {
+              $subtract: [
+                {
+                  $sum: {
+                    $map: {
+                      input: "$populatedEntriesWithStatus",
                       as: "entry",
                       in: {
                         $reduce: {
                           input: {
                             $filter: {
-                              input: { $ifNull: ["$$entry.transactions", []] },
+                              input: {
+                                $ifNull: ["$$entry.transactions", []],
+                              },
                               as: "transaction",
                               cond: {
                                 $and: [
@@ -637,17 +882,18 @@ const paymentResolvers = {
                     },
                   },
                 },
-                // Calculate refund amount specifically for this payment
-                refundAmountForThisPayment: {
+                {
                   $sum: {
                     $map: {
-                      input: "$populatedEntries",
+                      input: "$populatedEntriesWithStatus",
                       as: "entry",
                       in: {
                         $reduce: {
                           input: {
                             $filter: {
-                              input: { $ifNull: ["$$entry.transactions", []] },
+                              input: {
+                                $ifNull: ["$$entry.transactions", []],
+                              },
                               as: "transaction",
                               cond: {
                                 $and: [
@@ -669,219 +915,585 @@ const paymentResolvers = {
                           },
                           initialValue: 0,
                           in: {
-                            $add: ["$$value", { $abs: "$$this.amountChanged" }],
+                            $add: [
+                              "$$value",
+                              { $abs: "$$this.amountChanged" },
+                            ],
                           },
                         },
                       },
                     },
                   },
                 },
-                // Calculate if this payment had any refunds
-                hasRefundsForThisPayment: {
-                  $gt: [
-                    {
-                      $size: {
-                        $filter: {
-                          input: "$populatedEntries",
-                          as: "entry",
-                          cond: {
-                            $gt: [
-                              {
-                                $size: {
-                                  $filter: {
-                                    input: {
-                                      $ifNull: ["$$entry.transactions", []],
-                                    },
-                                    as: "transaction",
-                                    cond: {
-                                      $and: [
-                                        {
-                                          $eq: [
-                                            "$$transaction.transactionId",
-                                            { $toString: "$_id" },
-                                          ],
-                                        },
-                                        {
-                                          $eq: [
-                                            "$$transaction.transactionType",
-                                            "REFUND_PAYMENT",
-                                          ],
-                                        },
-                                      ],
-                                    },
-                                  },
-                                },
-                              },
-                              0,
-                            ],
-                          },
-                        },
-                      },
-                    },
-                    0,
-                  ],
-                },
-                // Net amount after refunds (for this payment only)
-                netAmountForThisPayment: {
-                  $subtract: [
-                    {
-                      $sum: {
-                        $map: {
-                          input: "$populatedEntries",
-                          as: "entry",
-                          in: {
-                            $reduce: {
-                              input: {
-                                $filter: {
-                                  input: {
-                                    $ifNull: ["$$entry.transactions", []],
-                                  },
-                                  as: "transaction",
-                                  cond: {
-                                    $and: [
-                                      {
-                                        $eq: [
-                                          "$$transaction.transactionId",
-                                          { $toString: "$_id" },
-                                        ],
-                                      },
-                                      {
-                                        $eq: [
-                                          "$$transaction.transactionType",
-                                          "BALANCE_PAYMENT",
-                                        ],
-                                      },
-                                    ],
-                                  },
-                                },
-                              },
-                              initialValue: 0,
-                              in: { $add: ["$$value", "$$this.amountChanged"] },
-                            },
-                          },
-                        },
-                      },
-                    },
-                    {
-                      $sum: {
-                        $map: {
-                          input: "$populatedEntries",
-                          as: "entry",
-                          in: {
-                            $reduce: {
-                              input: {
-                                $filter: {
-                                  input: {
-                                    $ifNull: ["$$entry.transactions", []],
-                                  },
-                                  as: "transaction",
-                                  cond: {
-                                    $and: [
-                                      {
-                                        $eq: [
-                                          "$$transaction.transactionId",
-                                          { $toString: "$_id" },
-                                        ],
-                                      },
-                                      {
-                                        $eq: [
-                                          "$$transaction.transactionType",
-                                          "REFUND_PAYMENT",
-                                        ],
-                                      },
-                                    ],
-                                  },
-                                },
-                              },
-                              initialValue: 0,
-                              in: {
-                                $add: [
-                                  "$$value",
-                                  { $abs: "$$this.amountChanged" },
-                                ],
-                              },
-                            },
-                          },
-                        },
-                      },
-                    },
-                  ],
-                },
-              },
+              ],
             },
-            { $match: matchStage },
-            {
-              $sort: {
-                ...(sort
-                  ? { [sort.key]: sort.order === "ASC" ? 1 : -1 }
-                  : { _id: -1 }),
-              },
-            },
-            { $limit: first + 1 },
-            {
-              $project: {
-                _id: 1,
-                payerName: 1,
-                referenceNumber: 1,
-                amount: 1,
-                method: 1,
-                paymentDate: 1,
-                currentStatus: 1,
-                entries: 1,
-                entryList: 1,
-                appliedAmount: 1,
-                hasExcess: 1,
-                excessAmount: 1,
-                refundAmountForThisPayment: 1,
-                hasRefundsForThisPayment: 1,
-                netAmountForThisPayment: 1,
-              },
-            },
-          ];
+          },
+        },
+        { $match: matchStage },
+        {
+          $sort: {
+            ...(sort
+              ? { [sort.key]: sort.order === "ASC" ? 1 : -1 }
+              : { _id: -1 }),
+          },
+        },
+        { $limit: first + 1 },
+        {
+          $project: {
+            _id: 1,
+            payerName: 1,
+            referenceNumber: 1,
+            amount: 1,
+            method: 1,
+            paymentDate: 1,
+            currentStatus: 1,
+            entries: 1,
+            entryList: 1,
+            appliedAmount: 1,
+            hasExcess: 1,
+            excessAmount: 1,
+            refundAmountForThisPayment: 1,
+            hasRefundsForThisPayment: 1,
+            netAmountForThisPayment: 1,
+          },
+        },
+      ];
 
-          let data = await Payment.aggregate(pipeline);
+      let data = await Payment.aggregate(pipeline);
 
-          const edges = data.slice(0, first).map((edge) => ({
-            node: edge,
-            cursor: toCursor("payment", edge._id.toString()),
-          }));
+      const edges = data.slice(0, first).map((edge) => ({
+        node: edge,
+        cursor: toCursor("payment", edge._id.toString()),
+      }));
 
-          const total = await Payment.aggregate([
-            {
-              $match: (() => {
-                const { _id, ...rest } = matchStage;
-                return rest;
-              })(),
-            },
-            { $count: "total" },
-          ]).then((res) => (res[0] ? res[0].total : 0));
+      const total = await Payment.aggregate([
+        {
+          $match: (() => {
+            const { _id, ...rest } = matchStage;
+            return rest;
+          })(),
+        },
+        { $count: "total" },
+      ]).then((res) => (res[0] ? res[0].total : 0));
 
-          return {
-            total,
-            pages: Math.ceil(total / first),
-            edges,
-            pageInfo: {
-              endCursor: edges.length
-                ? (edges[edges.length - 1]?.cursor ?? null)
-                : null,
-              hasNextPage: data.length > first,
-            },
-          };
-        } catch (error) {
-          console.error(error);
-          throw error;
-        }
-      },
-    ),
+      return {
+        total,
+        pages: Math.ceil(total / first),
+        edges,
+        pageInfo: {
+          endCursor: edges.length
+            ? (edges[edges.length - 1]?.cursor ?? null)
+            : null,
+          hasNextPage: data.length > first,
+        },
+      };
+    } catch (error) {
+      console.error(error);
+      throw error;
+    }
+  },
+),
+
+    // payments: compose(
+//   validateAuth({
+//     allowedRoles: [
+//       Role.ADMIN,
+//       Role.ORGANIZER,
+//       Role.SUPPORT,
+//       Role.ACCOUNTING,
+//     ],
+//   }),
+// )(
+//   async (
+//     _: any,
+//     { first, after, search, filter, sort }: IDataTableInput,
+//   ) => {
+//     try {
+//       const matchStage: Record<string, any> = {};
+
+//       // Handle global search
+//       if (search)
+//         matchStage.$or = [
+//           { payerName: { $regex: search, $options: "i" } },
+//           { referenceNumber: { $regex: search, $options: "i" } },
+//           { method: { $regex: search, $options: "i" } },
+//           {
+//             "entryList.entry.entryNumber": {
+//               $regex: search,
+//               $options: "i",
+//             },
+//           },
+//         ];
+
+//       // Handle filters
+//       if (filter && filter.length)
+//         matchStage.$and = filter.map(({ key, value, type }) => {
+//           // ... your existing filter logic
+//         });
+
+//       // Handle Cursor Pagination
+//       if (after) {
+//         const { type, id } = fromCursor(after);
+//         if (type !== "payment") throw new Error("Invalid cursor");
+//         matchStage._id = {
+//           ...(sort && sort?.order === "ASC"
+//             ? { $gt: new Types.ObjectId(id) }
+//             : { $lt: new Types.ObjectId(id) }),
+//         };
+//       }
+
+//       const pipeline: PipelineStage[] = [
+//         {
+//           $lookup: {
+//             from: "entries",
+//             localField: "entryList.entry",
+//             foreignField: "_id",
+//             as: "populatedEntries",
+//           },
+//         },
+//         {
+//           $addFields: {
+//             currentStatus: {
+//               $arrayElemAt: ["$statuses.status", -1],
+//             },
+//             // Build entryList with proper entry objects
+//             entryListWithDetails: {
+//               $map: {
+//                 input: "$entryList",
+//                 as: "item",
+//                 in: {
+//                   isFullyPaid: "$$item.isFullyPaid",
+//                   entry: {
+//                     $arrayElemAt: [
+//                       {
+//                         $filter: {
+//                           input: "$populatedEntries",
+//                           as: "entry",
+//                           cond: { $eq: ["$$entry._id", "$$item.entry"] },
+//                         },
+//                       },
+//                       0,
+//                     ],
+//                   },
+//                 },
+//               },
+//             },
+//           },
+//         },
+//         {
+//           $addFields: {
+//             // FIXED: Get entry numbers from each payment's OWN entryList
+//             entries: {
+//               $let: {
+//                 vars: {
+//                   entryNumbers: {
+//                     $map: {
+//                       input: {
+//                         $filter: {
+//                           input: "$entryListWithDetails",
+//                           as: "item",
+//                           cond: { $ne: ["$$item.entry", null] },
+//                         },
+//                       },
+//                       as: "item",
+//                       in: "$$item.entry.entryNumber",
+//                     },
+//                   },
+//                 },
+//                 in: {
+//                   $cond: {
+//                     if: { $eq: [{ $size: "$$entryNumbers" }, 0] },
+//                     then: "",
+//                     else: {
+//                       $reduce: {
+//                         input: "$$entryNumbers",
+//                         initialValue: "",
+//                         in: {
+//                           $cond: [
+//                             { $eq: ["$$value", ""] },
+//                             "$$this",
+//                             { $concat: ["$$value", ", ", "$$this"] },
+//                           ],
+//                         },
+//                       },
+//                     },
+//                   },
+//                 },
+//               },
+//             },
+//             // Use the detailed entryList
+//             entryList: {
+//               $filter: {
+//                 input: "$entryListWithDetails",
+//                 as: "item",
+//                 cond: { $ne: ["$$item.entry", null] },
+//               },
+//             },
+//             excessAmount: {
+//               $sum: {
+//                 $map: {
+//                   input: "$populatedEntries",
+//                   as: "entry",
+//                   in: {
+//                     $reduce: {
+//                       input: {
+//                         $filter: {
+//                           input: { $ifNull: ["$$entry.transactions", []] },
+//                           as: "transaction",
+//                           cond: {
+//                             $and: [
+//                               {
+//                                 $eq: [
+//                                   "$$transaction.transactionId",
+//                                   { $toString: "$_id" },
+//                                 ],
+//                               },
+//                               {
+//                                 $eq: [
+//                                   "$$transaction.transactionType",
+//                                   "BALANCE_PAYMENT",
+//                                 ],
+//                               },
+//                               { $lt: ["$$transaction.pendingAmount", 0] },
+//                             ],
+//                           },
+//                         },
+//                       },
+//                       initialValue: 0,
+//                       in: {
+//                         $add: ["$$value", { $abs: "$$this.pendingAmount" }],
+//                       },
+//                     },
+//                   },
+//                 },
+//               },
+//             },
+//             hasExcess: {
+//               $gt: [
+//                 {
+//                   $sum: {
+//                     $map: {
+//                       input: "$populatedEntries",
+//                       as: "entry",
+//                       in: {
+//                         $reduce: {
+//                           input: {
+//                             $filter: {
+//                               input: {
+//                                 $ifNull: ["$$entry.transactions", []],
+//                               },
+//                               as: "transaction",
+//                               cond: {
+//                                 $and: [
+//                                   {
+//                                     $eq: [
+//                                       "$$transaction.transactionId",
+//                                       { $toString: "$_id" },
+//                                     ],
+//                                   },
+//                                   {
+//                                     $eq: [
+//                                       "$$transaction.transactionType",
+//                                       "BALANCE_PAYMENT",
+//                                     ],
+//                                   },
+//                                   {
+//                                     $lt: ["$$transaction.pendingAmount", 0],
+//                                   },
+//                                 ],
+//                               },
+//                             },
+//                           },
+//                           initialValue: 0,
+//                           in: { $add: ["$$value", 1] },
+//                         },
+//                       },
+//                     },
+//                   },
+//                 },
+//                 0,
+//               ],
+//             },
+//             appliedAmount: {
+//               $sum: {
+//                 $map: {
+//                   input: "$populatedEntries",
+//                   as: "entry",
+//                   in: {
+//                     $reduce: {
+//                       input: {
+//                         $filter: {
+//                           input: { $ifNull: ["$$entry.transactions", []] },
+//                           as: "transaction",
+//                           cond: {
+//                             $and: [
+//                               {
+//                                 $eq: [
+//                                   "$$transaction.transactionId",
+//                                   { $toString: "$_id" },
+//                                 ],
+//                               },
+//                               {
+//                                 $eq: [
+//                                   "$$transaction.transactionType",
+//                                   "BALANCE_PAYMENT",
+//                                 ],
+//                               },
+//                             ],
+//                           },
+//                         },
+//                       },
+//                       initialValue: 0,
+//                       in: { $add: ["$$value", "$$this.amountChanged"] },
+//                     },
+//                   },
+//                 },
+//               },
+//             },
+//             refundAmountForThisPayment: {
+//               $sum: {
+//                 $map: {
+//                   input: "$populatedEntries",
+//                   as: "entry",
+//                   in: {
+//                     $reduce: {
+//                       input: {
+//                         $filter: {
+//                           input: { $ifNull: ["$$entry.transactions", []] },
+//                           as: "transaction",
+//                           cond: {
+//                             $and: [
+//                               {
+//                                 $eq: [
+//                                   "$$transaction.transactionId",
+//                                   { $toString: "$_id" },
+//                                 ],
+//                               },
+//                               {
+//                                 $eq: [
+//                                   "$$transaction.transactionType",
+//                                   "REFUND_PAYMENT",
+//                                 ],
+//                               },
+//                             ],
+//                           },
+//                         },
+//                       },
+//                       initialValue: 0,
+//                       in: {
+//                         $add: ["$$value", { $abs: "$$this.amountChanged" }],
+//                       },
+//                     },
+//                   },
+//                 },
+//               },
+//             },
+//             hasRefundsForThisPayment: {
+//               $gt: [
+//                 {
+//                   $size: {
+//                     $filter: {
+//                       input: "$populatedEntries",
+//                       as: "entry",
+//                       cond: {
+//                         $gt: [
+//                           {
+//                             $size: {
+//                               $filter: {
+//                                 input: {
+//                                   $ifNull: ["$$entry.transactions", []],
+//                                 },
+//                                 as: "transaction",
+//                                 cond: {
+//                                   $and: [
+//                                     {
+//                                       $eq: [
+//                                         "$$transaction.transactionId",
+//                                         { $toString: "$_id" },
+//                                       ],
+//                                     },
+//                                     {
+//                                       $eq: [
+//                                         "$$transaction.transactionType",
+//                                         "REFUND_PAYMENT",
+//                                       ],
+//                                     },
+//                                   ],
+//                                 },
+//                               },
+//                             },
+//                           },
+//                           0,
+//                         ],
+//                       },
+//                     },
+//                   },
+//                 },
+//                 0,
+//               ],
+//             },
+//             netAmountForThisPayment: {
+//               $subtract: [
+//                 {
+//                   $sum: {
+//                     $map: {
+//                       input: "$populatedEntries",
+//                       as: "entry",
+//                       in: {
+//                         $reduce: {
+//                           input: {
+//                             $filter: {
+//                               input: {
+//                                 $ifNull: ["$$entry.transactions", []],
+//                               },
+//                               as: "transaction",
+//                               cond: {
+//                                 $and: [
+//                                   {
+//                                     $eq: [
+//                                       "$$transaction.transactionId",
+//                                       { $toString: "$_id" },
+//                                     ],
+//                                   },
+//                                   {
+//                                     $eq: [
+//                                       "$$transaction.transactionType",
+//                                       "BALANCE_PAYMENT",
+//                                     ],
+//                                   },
+//                                 ],
+//                               },
+//                             },
+//                           },
+//                           initialValue: 0,
+//                           in: { $add: ["$$value", "$$this.amountChanged"] },
+//                         },
+//                       },
+//                     },
+//                   },
+//                 },
+//                 {
+//                   $sum: {
+//                     $map: {
+//                       input: "$populatedEntries",
+//                       as: "entry",
+//                       in: {
+//                         $reduce: {
+//                           input: {
+//                             $filter: {
+//                               input: {
+//                                 $ifNull: ["$$entry.transactions", []],
+//                               },
+//                               as: "transaction",
+//                               cond: {
+//                                 $and: [
+//                                   {
+//                                     $eq: [
+//                                       "$$transaction.transactionId",
+//                                       { $toString: "$_id" },
+//                                     ],
+//                                   },
+//                                   {
+//                                     $eq: [
+//                                       "$$transaction.transactionType",
+//                                       "REFUND_PAYMENT",
+//                                     ],
+//                                   },
+//                                 ],
+//                               },
+//                             },
+//                           },
+//                           initialValue: 0,
+//                           in: {
+//                             $add: [
+//                               "$$value",
+//                               { $abs: "$$this.amountChanged" },
+//                             ],
+//                           },
+//                         },
+//                       },
+//                     },
+//                   },
+//                 },
+//               ],
+//             },
+//           },
+//         },
+//         { $match: matchStage },
+//         {
+//           $sort: {
+//             ...(sort
+//               ? { [sort.key]: sort.order === "ASC" ? 1 : -1 }
+//               : { _id: -1 }),
+//           },
+//         },
+//         { $limit: first + 1 },
+//         {
+//           $project: {
+//             _id: 1,
+//             payerName: 1,
+//             referenceNumber: 1,
+//             amount: 1,
+//             method: 1,
+//             paymentDate: 1,
+//             currentStatus: 1,
+//             entries: 1,
+//             entryList: 1,
+//             appliedAmount: 1,
+//             hasExcess: 1,
+//             excessAmount: 1,
+//             refundAmountForThisPayment: 1,
+//             hasRefundsForThisPayment: 1,
+//             netAmountForThisPayment: 1,
+//           },
+//         },
+//       ];
+
+//       let data = await Payment.aggregate(pipeline);
+
+//       const edges = data.slice(0, first).map((edge) => ({
+//         node: edge,
+//         cursor: toCursor("payment", edge._id.toString()),
+//       }));
+
+//       const total = await Payment.aggregate([
+//         {
+//           $match: (() => {
+//             const { _id, ...rest } = matchStage;
+//             return rest;
+//           })(),
+//         },
+//         { $count: "total" },
+//       ]).then((res) => (res[0] ? res[0].total : 0));
+
+//       return {
+//         total,
+//         pages: Math.ceil(total / first),
+//         edges,
+//         pageInfo: {
+//           endCursor: edges.length
+//             ? (edges[edges.length - 1]?.cursor ?? null)
+//             : null,
+//           hasNextPage: data.length > first,
+//         },
+//       };
+//     } catch (error) {
+//       console.error(error);
+//       throw error;
+//     }
+//   },
+// ),
+
   },
   Mutation: {
+    //  Dili Split
     // createPayment: compose(
     //   validateAuth({
     //     requireSignIn: false,
-    //   })
+    //   }),
     // )(async (_: any, args: { input: IPaymentInput }, ctx: IContext) => {
     //   try {
-    //     const entryNumbers = args.input.entryList.flatMap((e) => e.entry)
+    //     const entryNumbers = args.input.entryList.flatMap((e) => e.entry);
 
     //     const userId = ctx.user?._id;
 
@@ -892,22 +1504,25 @@ const paymentResolvers = {
     //         path: "event",
     //         populate: { path: "tournament" },
     //       },
-    //     ])
+    //     ]);
 
-    //     const existingEntryNumbers = existingEntries.map((e) => e.entryNumber)
+    //     const existingEntryNumbers = existingEntries.map((e) => e.entryNumber);
     //     const missingEntryNumbers = entryNumbers.filter(
-    //       (num) => !existingEntryNumbers.includes(num)
-    //     )
+    //       (num) => !existingEntryNumbers.includes(num),
+    //     );
 
     //     if (missingEntryNumbers.length > 0) {
-    //       throw new GraphQLError(`Entries not found: ${missingEntryNumbers.join(', ')}`, {
-    //         extensions: { code: "NOT_FOUND" },
-    //       })
+    //       throw new GraphQLError(
+    //         `Entries not found: ${missingEntryNumbers.join(", ")}`,
+    //         {
+    //           extensions: { code: "NOT_FOUND" },
+    //         },
+    //       );
     //     }
 
     //     const latestEntryStatuses = existingEntries.map(
-    //       (entry) => entry.statuses[entry.statuses.length - 1]?.status
-    //     )
+    //       (entry) => entry.statuses[entry.statuses.length - 1]?.status,
+    //     );
 
     //     if (
     //       latestEntryStatuses.some(
@@ -916,7 +1531,7 @@ const paymentResolvers = {
     //             EntryStatus.PAYMENT_PENDING,
     //             EntryStatus.PAYMENT_PARTIALLY_PAID,
     //             EntryStatus.PAYMENT_VERIFIED,
-    //           ].includes(status as EntryStatus)
+    //           ].includes(status as EntryStatus),
     //       )
     //     ) {
     //       throw new GraphQLError(
@@ -924,68 +1539,80 @@ const paymentResolvers = {
     //           .filter(
     //             (_, i) =>
     //               latestEntryStatuses[i] !== EntryStatus.PAYMENT_PENDING &&
-    //               latestEntryStatuses[i] !== EntryStatus.PAYMENT_PARTIALLY_PAID &&
-    //               latestEntryStatuses[i] !== EntryStatus.PAYMENT_VERIFIED
+    //               latestEntryStatuses[i] !==
+    //                 EntryStatus.PAYMENT_PARTIALLY_PAID &&
+    //               latestEntryStatuses[i] !== EntryStatus.PAYMENT_VERIFIED,
     //           )
     //           .map((e) => e.entryNumber)
     //           .join(", ")}]`,
     //         {
     //           extensions: { code: "INVALID_OPERATION" },
-    //         }
-    //       )
+    //         },
+    //       );
     //     }
 
     //     type PaymentDistributionItem = {
     //       entryId: Types.ObjectId;
-    //       entry: IEntry
+    //       entry: IEntry;
     //       amountPaid: number;
     //       isFullyPaid: boolean;
     //       newPendingAmount: number;
-    //     }
+    //     };
 
-    //     const entriesWithPending = existingEntries.map(entry => {
-    //       const lastTransaction = entry.transactions?.[entry.transactions?.length - 1]
-    //       const pendingAmount = lastTransaction?.pendingAmount || 0
+    //     const entriesWithPending = existingEntries.map((entry) => {
+    //       const lastTransaction =
+    //         entry.transactions?.[entry.transactions?.length - 1];
+    //       const pendingAmount = lastTransaction?.pendingAmount || 0;
 
     //       return {
     //         entry,
-    //         pendingAmount
-    //       }
-    //     })
+    //         pendingAmount,
+    //       };
+    //     });
 
-    //     const totalPendingAmount = entriesWithPending.reduce((sum, item) => sum + item.pendingAmount, 0)
-    //     const totalPaymentAmount = args.input.amount
+    //     const totalPendingAmount = entriesWithPending.reduce(
+    //       (sum, item) => sum + item.pendingAmount,
+    //       0,
+    //     );
+    //     const totalPaymentAmount = args.input.amount;
 
     //     // Sort entries by pending amount (highest first)
-    //     const sortedEntries = [...entriesWithPending].sort((a, b) => b.pendingAmount - a.pendingAmount)
-    //     const paymentDistribution: PaymentDistributionItem[] = []
-    //     let remainingPayment = totalPaymentAmount
+    //     const sortedEntries = [...entriesWithPending].sort(
+    //       (a, b) => b.pendingAmount - a.pendingAmount,
+    //     );
+    //     const paymentDistribution: PaymentDistributionItem[] = [];
+    //     let remainingPayment = totalPaymentAmount;
 
     //     // Distribute payment to entries
     //     for (const entryItem of args.input.entryList) {
-    //       const entryWithPending = entriesWithPending.find(
-    //         item => entryItem.entry.includes(item.entry.entryNumber)
-    //       )
+    //       const entryWithPending = entriesWithPending.find((item) =>
+    //         entryItem.entry.includes(item.entry.entryNumber),
+    //       );
 
-    //       if (!entryWithPending) continue
-    //       if (remainingPayment <= 0) break
+    //       if (!entryWithPending) continue;
+    //       if (remainingPayment <= 0) break;
 
     //       // Calculate amount for this entry - either full pending amount or remaining payment
-    //       const amountForThisEntry = Math.min(remainingPayment, entryWithPending.pendingAmount)
-    //       const isFullyPaid = amountForThisEntry >= entryWithPending.pendingAmount
+    //       const amountForThisEntry = Math.min(
+    //         remainingPayment,
+    //         entryWithPending.pendingAmount,
+    //       );
+    //       const isFullyPaid =
+    //         amountForThisEntry >= entryWithPending.pendingAmount;
 
     //       // Calculate new pending amount (can be negative if overpaid)
-    //       const newPendingAmount = entryWithPending.pendingAmount - amountForThisEntry
+    //       const newPendingAmount =
+    //         entryWithPending.pendingAmount - amountForThisEntry;
 
     //       paymentDistribution.push({
     //         entryId: entryWithPending.entry._id,
     //         entry: entryWithPending.entry,
     //         amountPaid: amountForThisEntry,
     //         isFullyPaid,
-    //         newPendingAmount: newPendingAmount
-    //       })
+    //         newPendingAmount: newPendingAmount,
+    //       });
 
-    //       remainingPayment -= amountForThisEntry
+    //       remainingPayment -= amountForThisEntry;
     //     }
 
     //     const lastEntry = paymentDistribution[paymentDistribution.length - 1];
@@ -998,9 +1625,9 @@ const paymentResolvers = {
 
     //     const payment = await Payment.create({
     //       ...args.input,
-    //       entryList: paymentDistribution.map(item => ({
+    //       entryList: paymentDistribution.map((item) => ({
     //         entry: [item.entryId],
-    //         isFullyPaid: item.isFullyPaid
+    //         isFullyPaid: item.isFullyPaid,
     //       })),
     //       statuses: [
     //         {
@@ -1009,15 +1636,17 @@ const paymentResolvers = {
     //           by: ctx.user?._id,
     //         },
     //       ],
-    //     })
+    //     });
 
     //     if (userId) {
     //       try {
-    //         const Log = logsModel
+    //         const Log = logsModel;
 
-    //         const entryNumbersList = existingEntries.map(e => e.entryNumber).join(', ')
-    //         const payerName = args.input.payerName || 'Anonymous'
-    //         const paymentMethod = args.input.method || 'Unknown'
+    //         const entryNumbersList = existingEntries
+    //           .map((e) => e.entryNumber)
+    //           .join(", ");
+    //         const payerName = args.input.payerName || "Anonymous";
+    //         const paymentMethod = args.input.method || "Unknown";
 
     //         await Log.create({
     //           user: userId,
@@ -1036,28 +1665,29 @@ const paymentResolvers = {
     //               email: ctx.user?.email,
     //               name: ctx.user?.name,
     //             },
-    //             distribution: paymentDistribution.map(dist => ({
+    //             distribution: paymentDistribution.map((dist) => ({
     //               entryNumber: dist.entry.entryNumber,
     //               amountPaid: dist.amountPaid,
     //               isFullyPaid: dist.isFullyPaid,
-    //               newPendingAmount: dist.newPendingAmount
+    //               newPendingAmount: dist.newPendingAmount,
     //             })),
     //             totalPendingAmount: totalPendingAmount,
     //             totalPaymentAmount: totalPaymentAmount,
-    //             overpayment: totalOverpayment
-    //           }
-    //         })
-
+    //             overpayment: totalOverpayment,
+    //           },
+    //         });
     //       } catch (logError) {
-    //         console.error("Failed to create payment log:", logError)
+    //         console.error("Failed to create payment log:", logError);
     //       }
     //     } else {
-    //       console.error(`Payment created anonymously: ${payment.referenceNumber}`)
+    //       console.error(
+    //         `Payment created anonymously: ${payment.referenceNumber}`,
+    //       );
     //     }
 
     //     await Promise.all(
     //       paymentDistribution.map(async (dist) => {
-    //         const thisEntry = dist.entry
+    //         const thisEntry = dist.entry;
 
     //         // Determine new status based on pending amount
     //         let newStatus: EntryStatus;
@@ -1076,7 +1706,7 @@ const paymentResolvers = {
     //           pendingAmount: dist.newPendingAmount,
     //           amountChanged: dist.amountPaid,
     //           transactionDate: new Date(),
-    //         }
+    //         };
 
     //         const updatedEntry = await Entry.findByIdAndUpdate(
     //           thisEntry._id,
@@ -1086,9 +1716,9 @@ const paymentResolvers = {
     //                 status: newStatus,
     //                 date: new Date(),
     //                 by: ctx.user?._id || null,
-    //                 reason: `Payment of ₱${dist.amountPaid.toFixed(2)} - Payment Ref: ${payment.referenceNumber}${dist.newPendingAmount < 0 ? ` (Excess: ₱${Math.abs(dist.newPendingAmount).toFixed(2)})` : ''}`,
+    //                 reason: `Payment of ₱${dist.amountPaid.toFixed(2)} - Payment Ref: ${payment.referenceNumber}${dist.newPendingAmount < 0 ? ` (Excess: ₱${Math.abs(dist.newPendingAmount).toFixed(2)})` : ""}`,
     //               },
-    //               transactions: newTransaction
+    //               transactions: newTransaction,
     //             },
     //           },
     //           {
@@ -1097,37 +1727,46 @@ const paymentResolvers = {
     //               path: "event",
     //               populate: { path: "tournament" },
     //             },
-    //           }
-    //         )
+    //           },
+    //         );
 
-    //         if (!updatedEntry) return
+    //         if (!updatedEntry) return;
 
     //         // Calculate all the fields needed for the frontend
-    //         const lastTransaction = updatedEntry.transactions?.[updatedEntry.transactions.length - 1];
+    //         const lastTransaction =
+    //           updatedEntry.transactions?.[updatedEntry.transactions.length - 1];
     //         const pendingAmount = lastTransaction?.pendingAmount ?? 0;
     //         const hasOverpayment = pendingAmount < 0;
     //         const totalExcess = hasOverpayment ? Math.abs(pendingAmount) : 0;
 
     //         // Calculate total paid from all BALANCE_PAYMENT transactions
-    //         const totalPaid = updatedEntry.transactions
-    //           ?.filter(t => t.transactionType === TransactionType.BALANCE_PAYMENT && t.amountChanged > 0)
-    //           .reduce((sum, t) => sum + (t.amountChanged || 0), 0) || 0;
+    //         const totalPaid =
+    //           updatedEntry.transactions
+    //             ?.filter(
+    //               (t) =>
+    //                 t.transactionType === TransactionType.BALANCE_PAYMENT &&
+    //                 t.amountChanged > 0,
+    //             )
+    //             .reduce((sum, t) => sum + (t.amountChanged || 0), 0) || 0;
 
     //         // Calculate total refund amount
-    //         const totalRefundAmount = updatedEntry.transactions
-    //           ?.filter(t => t.transactionType === TransactionType.REFUND_PAYMENT)
-    //           .reduce((sum, t) => sum + Math.abs(t.amountChanged), 0) || 0;
+    //         const totalRefundAmount =
+    //           updatedEntry.transactions
+    //             ?.filter(
+    //               (t) => t.transactionType === TransactionType.REFUND_PAYMENT,
+    //             )
+    //             .reduce((sum, t) => sum + Math.abs(t.amountChanged), 0) || 0;
 
     //         const hasRefunds = totalRefundAmount > 0;
 
     //         // For individual entry logs - only create if user is authenticated
     //         if (userId) {
     //           try {
-    //             const Log = logsModel
-    //             const player1Name = `${thisEntry.player1Entry.firstName} ${thisEntry.player1Entry.lastName}`
+    //             const Log = logsModel;
+    //             const player1Name = `${thisEntry.player1Entry.firstName} ${thisEntry.player1Entry.lastName}`;
     //             const player2Name = thisEntry.player2Entry
     //               ? `${thisEntry.player2Entry.firstName} ${thisEntry.player2Entry.lastName}`
-    //               : null
+    //               : null;
 
     //             await Log.create({
     //               user: userId,
@@ -1139,7 +1778,10 @@ const paymentResolvers = {
     //                 newPendingAmount: dist.newPendingAmount,
     //                 isFullyPaid: dist.isFullyPaid,
     //                 hasExcess: dist.newPendingAmount < 0,
-    //                 excessAmount: dist.newPendingAmount < 0 ? Math.abs(dist.newPendingAmount) : 0,
+    //                 excessAmount:
+    //                   dist.newPendingAmount < 0
+    //                     ? Math.abs(dist.newPendingAmount)
+    //                     : 0,
     //                 newStatus: newStatus,
     //                 player1: player1Name,
     //                 player2: player2Name,
@@ -1149,16 +1791,21 @@ const paymentResolvers = {
     //                   userId: userId,
     //                   email: ctx.user?.email,
     //                   name: ctx.user?.name,
-    //                 }
-    //               }
-    //             })
+    //                 },
+    //               },
+    //             });
     //           } catch (entryLogError) {
-    //             console.error(`Failed to create log for entry ${thisEntry.entryNumber}:`, entryLogError)
+    //             console.error(
+    //               `Failed to create log for entry ${thisEntry.entryNumber}:`,
+    //               entryLogError,
+    //             );
     //           }
     //         }
 
     //         const hasOverPayment = dist.newPendingAmount < 0;
-    //         const totalExcessAmount = hasOverPayment ? Math.abs(dist.newPendingAmount) : 0;
+    //         const totalExcessAmount = hasOverPayment
+    //           ? Math.abs(dist.newPendingAmount)
+    //           : 0;
 
     //         // Publish with all the fields needed for the frontend
     //         pubsub.publish("ENTRY_CHANGED", {
@@ -1176,8 +1823,8 @@ const paymentResolvers = {
     //                   updatedEntry.player1Entry.lastName,
     //                 player2Name: updatedEntry.player2Entry
     //                   ? updatedEntry.player2Entry.firstName +
-    //                   " " +
-    //                   updatedEntry.player2Entry.lastName
+    //                     " " +
+    //                     updatedEntry.player2Entry.lastName
     //                   : null,
     //               },
     //               eventName: (updatedEntry.event as any).name,
@@ -1193,93 +1840,98 @@ const paymentResolvers = {
     //               totalRefundAmount: totalRefundAmount,
     //               hasRefunds: hasRefunds,
     //               totalPaid: totalPaid,
-    //               transactions: updatedEntry.transactions
+    //               transactions: updatedEntry.transactions,
     //             },
     //           },
-    //         })
-    //       })
-    //     )
+    //         });
+    //       }),
+    //     );
+
+    //     // Enrich payment data for subscription
+    //     const enrichedPayment = await enrichPaymentForSubscription(
+    //       payment,
+    //       existingEntries,
+    //     );
 
     //     pubsub.publish(SUB_TRIGGER, {
     //       paymentChanged: {
     //         type: "CREATE",
-    //         payment: {
-    //           _id: payment._id,
-    //           payerName: payment.payerName,
-    //           referenceNumber: payment.referenceNumber,
-    //           amount: payment.amount,
-    //           method: payment.method,
-    //           paymentDate: payment.paymentDate,
-    //           currentStatus: PaymentStatus.SENT,
-    //           entries: existingEntries
-    //             .map((entry) => entry.entryNumber)
-    //             .join(", "),
-    //         },
+    //         payment: enrichedPayment,
     //       },
-    //     })
+    //     });
 
-    //     const tournament = existingEntries[0]?.event?.tournament
+    //     const tournament = existingEntries[0]?.event?.tournament;
     //     const allPlayersEmails = existingEntries
     //       .flatMap((entry) => [
     //         entry.player1Entry.email,
     //         entry.player2Entry?.email,
     //       ])
     //       .filter(
-    //         (email, index, self) => email && self.indexOf(email) === index
-    //       )
+    //         (email, index, self) => email && self.indexOf(email) === index,
+    //       );
 
     //     await transporter.sendMail({
     //       from: `"${tournament?.name}" <${process.env.SMTP_USER}>`,
     //       to: allPlayersEmails.filter(Boolean).join(", "),
-    //       replyTo: process.env.REPLY_TO, cc: process.env.CC,
+    //       replyTo: process.env.REPLY_TO,
+    //       cc: process.env.CC,
     //       subject: `${tournament?.name} | Payment Sent Under Review`,
     //       html: await render(
     //         createElement(PaymentSentEmail, {
     //           payment,
     //           entries: existingEntries,
     //           tournament: tournament as ITournament,
-    //         })
+    //         }),
     //       ),
-    //     })
+    //     });
 
     //     return {
     //       ok: true,
     //       message: "Payment successfully saved",
-    //     }
+    //     };
     //   } catch (error) {
     //     if (ctx.user?._id) {
     //       try {
-    //         const Log = logsModel
+    //         const Log = logsModel;
     //         await Log.create({
     //           user: ctx.user._id,
     //           action: `Failed to create payment`,
     //           metadata: {
     //             error: (error as any).message,
-    //             entryNumbers: args.input.entryList.flatMap((e) => e.entry).join(', '),
+    //             entryNumbers: args.input.entryList
+    //               .flatMap((e) => e.entry)
+    //               .join(", "),
     //             amount: args.input.amount,
     //             attemptedBy: {
     //               userId: ctx.user._id,
     //               email: ctx.user.email,
     //               name: ctx.user.name,
-    //             }
-    //           }
-    //         })
+    //             },
+    //           },
+    //         });
     //       } catch (logError) {
-    //         console.error("Failed to create error log:", logError)
+    //         console.error("Failed to create error log:", logError);
     //       }
     //     }
 
-    //     throw error
+    //     throw error;
     //   }
     // }),
+
+    // Not Split if bulk payment
     // createPaymentByAdmin: compose(
     //   validateAuth({
-    //     allowedRoles: [Role.ADMIN, Role.ORGANIZER, Role.SUPPORT],
+    //     allowedRoles: [
+    //       Role.ADMIN,
+    //       Role.ORGANIZER,
+    //       Role.SUPPORT,
+    //       Role.ACCOUNTING,
+    //     ],
     //   }),
-    //   validateInput(CreatePaymentSchema)
+    //   validateInput(CreatePaymentSchema),
     // )(async (_: any, args: { input: IPaymentInput }, ctx: IContext) => {
     //   try {
-    //     const entryNumbers = args.input.entryList.flatMap((e) => e.entry)
+    //     const entryNumbers = args.input.entryList.flatMap((e) => e.entry);
 
     //     const userId = ctx.user?._id;
 
@@ -1290,22 +1942,25 @@ const paymentResolvers = {
     //         path: "event",
     //         populate: { path: "tournament" },
     //       },
-    //     ])
+    //     ]);
 
-    //     const existingEntryNumbers = existingEntries.map((e) => e.entryNumber)
+    //     const existingEntryNumbers = existingEntries.map((e) => e.entryNumber);
     //     const missingEntryNumbers = entryNumbers.filter(
-    //       (num) => !existingEntryNumbers.includes(num)
-    //     )
+    //       (num) => !existingEntryNumbers.includes(num),
+    //     );
 
     //     if (missingEntryNumbers.length > 0) {
-    //       throw new GraphQLError(`Entries not found: ${missingEntryNumbers.join(', ')}`, {
-    //         extensions: { code: "NOT_FOUND" },
-    //       })
+    //       throw new GraphQLError(
+    //         `Entries not found: ${missingEntryNumbers.join(", ")}`,
+    //         {
+    //           extensions: { code: "NOT_FOUND" },
+    //         },
+    //       );
     //     }
 
     //     const latestEntryStatuses = existingEntries.map(
-    //       (entry) => entry.statuses[entry.statuses.length - 1]?.status
-    //     )
+    //       (entry) => entry.statuses[entry.statuses.length - 1]?.status,
+    //     );
 
     //     if (
     //       latestEntryStatuses.some(
@@ -1314,7 +1969,7 @@ const paymentResolvers = {
     //             EntryStatus.PAYMENT_PENDING,
     //             EntryStatus.PAYMENT_PARTIALLY_PAID,
     //             EntryStatus.PAYMENT_VERIFIED,
-    //           ].includes(status as EntryStatus)
+    //           ].includes(status as EntryStatus),
     //       )
     //     ) {
     //       throw new GraphQLError(
@@ -1322,68 +1977,80 @@ const paymentResolvers = {
     //           .filter(
     //             (_, i) =>
     //               latestEntryStatuses[i] !== EntryStatus.PAYMENT_PENDING &&
-    //               latestEntryStatuses[i] !== EntryStatus.PAYMENT_PARTIALLY_PAID &&
-    //               latestEntryStatuses[i] !== EntryStatus.PAYMENT_VERIFIED
+    //               latestEntryStatuses[i] !==
+    //                 EntryStatus.PAYMENT_PARTIALLY_PAID &&
+    //               latestEntryStatuses[i] !== EntryStatus.PAYMENT_VERIFIED,
     //           )
     //           .map((e) => e.entryNumber)
     //           .join(", ")}]`,
     //         {
     //           extensions: { code: "INVALID_OPERATION" },
-    //         }
-    //       )
+    //         },
+    //       );
     //     }
 
     //     type PaymentDistributionItem = {
     //       entryId: Types.ObjectId;
-    //       entry: IEntry
+    //       entry: IEntry;
     //       amountPaid: number;
     //       isFullyPaid: boolean;
     //       newPendingAmount: number;
-    //     }
+    //     };
 
-    //     const entriesWithPending = existingEntries.map(entry => {
-    //       const lastTransaction = entry.transactions?.[entry.transactions?.length - 1]
-    //       const pendingAmount = lastTransaction?.pendingAmount || 0
+    //     const entriesWithPending = existingEntries.map((entry) => {
+    //       const lastTransaction =
+    //         entry.transactions?.[entry.transactions?.length - 1];
+    //       const pendingAmount = lastTransaction?.pendingAmount || 0;
 
     //       return {
     //         entry,
-    //         pendingAmount
-    //       }
-    //     })
+    //         pendingAmount,
+    //       };
+    //     });
 
-    //     const totalPendingAmount = entriesWithPending.reduce((sum, item) => sum + item.pendingAmount, 0)
-    //     const totalPaymentAmount = args.input.amount
+    //     const totalPendingAmount = entriesWithPending.reduce(
+    //       (sum, item) => sum + item.pendingAmount,
+    //       0,
+    //     );
+    //     const totalPaymentAmount = args.input.amount;
 
     //     // Sort entries by pending amount (highest first)
-    //     const sortedEntries = [...entriesWithPending].sort((a, b) => b.pendingAmount - a.pendingAmount)
-    //     const paymentDistribution: PaymentDistributionItem[] = []
-    //     let remainingPayment = totalPaymentAmount
+    //     const sortedEntries = [...entriesWithPending].sort(
+    //       (a, b) => b.pendingAmount - a.pendingAmount,
+    //     );
+    //     const paymentDistribution: PaymentDistributionItem[] = [];
+    //     let remainingPayment = totalPaymentAmount;
 
     //     // Distribute payment to entries
     //     for (const entryItem of args.input.entryList) {
-    //       const entryWithPending = entriesWithPending.find(
-    //         item => entryItem.entry.includes(item.entry.entryNumber)
-    //       )
+    //       const entryWithPending = entriesWithPending.find((item) =>
+    //         entryItem.entry.includes(item.entry.entryNumber),
+    //       );
 
-    //       if (!entryWithPending) continue
-    //       if (remainingPayment <= 0) break
+    //       if (!entryWithPending) continue;
+    //       if (remainingPayment <= 0) break;
 
     //       // Calculate amount for this entry - either full pending amount or remaining payment
-    //       const amountForThisEntry = Math.min(remainingPayment, entryWithPending.pendingAmount)
-    //       const isFullyPaid = amountForThisEntry >= entryWithPending.pendingAmount
+    //       const amountForThisEntry = Math.min(
+    //         remainingPayment,
+    //         entryWithPending.pendingAmount,
+    //       );
+    //       const isFullyPaid =
+    //         amountForThisEntry >= entryWithPending.pendingAmount;
 
     //       // Calculate new pending amount (can be negative if overpaid)
-    //       const newPendingAmount = entryWithPending.pendingAmount - amountForThisEntry
+    //       const newPendingAmount =
+    //         entryWithPending.pendingAmount - amountForThisEntry;
 
     //       paymentDistribution.push({
     //         entryId: entryWithPending.entry._id,
     //         entry: entryWithPending.entry,
     //         amountPaid: amountForThisEntry,
     //         isFullyPaid,
-    //         newPendingAmount: newPendingAmount // This will be negative for overpayments
-    //       })
+    //         newPendingAmount: newPendingAmount, // This will be negative for overpayments
+    //       });
 
-    //       remainingPayment -= amountForThisEntry
+    //       remainingPayment -= amountForThisEntry;
     //     }
 
     //     // Handle remaining payment (overpayment) by adding to the last entry as excess
@@ -1391,16 +2058,15 @@ const paymentResolvers = {
     //     if (lastEntry) {
     //       lastEntry.newPendingAmount -= remainingPayment;
     //       lastEntry.amountPaid += remainingPayment;
-    //       console.log(`Overpayment of ₱${remainingPayment} added to entry ${lastEntry.entry.entryNumber} as excess`);
     //     }
     //     // Calculate if there's any overpayment for logging
     //     const totalOverpayment = remainingPayment > 0 ? remainingPayment : 0;
 
     //     const payment = await Payment.create({
     //       ...args.input,
-    //       entryList: paymentDistribution.map(item => ({
+    //       entryList: paymentDistribution.map((item) => ({
     //         entry: [item.entryId],
-    //         isFullyPaid: item.isFullyPaid
+    //         isFullyPaid: item.isFullyPaid,
     //       })),
     //       statuses: [
     //         {
@@ -1409,15 +2075,17 @@ const paymentResolvers = {
     //           by: ctx.user?._id,
     //         },
     //       ],
-    //     })
+    //     });
 
     //     if (userId) {
     //       try {
-    //         const Log = logsModel
+    //         const Log = logsModel;
 
-    //         const entryNumbersList = existingEntries.map(e => e.entryNumber).join(', ')
-    //         const payerName = args.input.payerName || 'Anonymous'
-    //         const paymentMethod = args.input.method || 'Unknown'
+    //         const entryNumbersList = existingEntries
+    //           .map((e) => e.entryNumber)
+    //           .join(", ");
+    //         const payerName = args.input.payerName || "Anonymous";
+    //         const paymentMethod = args.input.method || "Unknown";
 
     //         await Log.create({
     //           user: userId,
@@ -1436,34 +2104,69 @@ const paymentResolvers = {
     //               email: ctx.user?.email,
     //               name: ctx.user?.name,
     //             },
-    //             distribution: paymentDistribution.map(dist => ({
+    //             distribution: paymentDistribution.map((dist) => ({
     //               entryNumber: dist.entry.entryNumber,
     //               amountPaid: dist.amountPaid,
     //               isFullyPaid: dist.isFullyPaid,
-    //               newPendingAmount: dist.newPendingAmount
+    //               newPendingAmount: dist.newPendingAmount,
     //             })),
     //             totalPendingAmount: totalPendingAmount,
     //             totalPaymentAmount: totalPaymentAmount,
-    //             overpayment: totalOverpayment
-    //           }
-    //         })
-
-    //         console.log(`✓ Log created for payment ${payment.referenceNumber}`)
+    //             overpayment: totalOverpayment,
+    //           },
+    //         });
     //       } catch (logError) {
-    //         console.error("Failed to create payment log:", logError)
+    //         console.error("Failed to create payment log:", logError);
     //       }
     //     } else {
-    //       console.log(`Payment created anonymously: ${payment.referenceNumber}`)
+    //       console.error(
+    //         `Payment created anonymously: ${payment.referenceNumber}`,
+    //       );
     //     }
 
     //     await Promise.all(
     //       paymentDistribution.map(async (dist) => {
-    //         const thisEntry = dist.entry
+    //         const thisEntry = dist.entry;
 
-    //         // Determine new status based on pending amount
+    //         // Calculate total refunds so far
+    //         const totalRefundsSoFar =
+    //           thisEntry.transactions
+    //             ?.filter(
+    //               (t) => t.transactionType === TransactionType.REFUND_PAYMENT,
+    //             )
+    //             .reduce((sum, t) => sum + Math.abs(t.amountChanged), 0) || 0;
+
+    //         // Calculate total paid so far (including this payment)
+    //         const totalPaidSoFar =
+    //           (thisEntry.transactions
+    //             ?.filter(
+    //               (t) =>
+    //                 t.transactionType === TransactionType.BALANCE_PAYMENT &&
+    //                 t.amountChanged > 0,
+    //             )
+    //             .reduce((sum, t) => sum + (t.amountChanged || 0), 0) || 0) +
+    //           dist.amountPaid;
+
+    //         // Calculate net paid after this payment and all refunds
+    //         const netPaidAfterThisPayment = totalPaidSoFar - totalRefundsSoFar;
+
+    //         // Calculate entry fee
+    //         const eventPrice =
+    //           thisEntry.event.type === "DOUBLES"
+    //             ? thisEntry.isEarlyBird
+    //               ? (thisEntry.event.earlyBirdPricePerPlayer || 0) * 2
+    //               : (thisEntry.event.pricePerPlayer || 0) * 2
+    //             : thisEntry.isEarlyBird
+    //               ? thisEntry.event.earlyBirdPricePerPlayer || 0
+    //               : thisEntry.event.pricePerPlayer || 0;
+
+    //         const isFullyPaidAfterThisPayment =
+    //           netPaidAfterThisPayment >= eventPrice;
+
     //         let newStatus: EntryStatus;
     //         if (dist.newPendingAmount < 0) {
-    //           // Overpayment case - still considered paid but with excess
+    //           newStatus = EntryStatus.PAYMENT_PAID;
+    //         } else if (isFullyPaidAfterThisPayment) {
     //           newStatus = EntryStatus.PAYMENT_PAID;
     //         } else if (dist.newPendingAmount === 0) {
     //           newStatus = EntryStatus.PAYMENT_PAID;
@@ -1477,7 +2180,7 @@ const paymentResolvers = {
     //           pendingAmount: dist.newPendingAmount,
     //           amountChanged: dist.amountPaid,
     //           transactionDate: new Date(),
-    //         }
+    //         };
 
     //         const updatedEntry = await Entry.findByIdAndUpdate(
     //           thisEntry._id,
@@ -1487,9 +2190,9 @@ const paymentResolvers = {
     //                 status: newStatus,
     //                 date: new Date(),
     //                 by: ctx.user?._id || null,
-    //                 reason: `Payment of ₱${dist.amountPaid.toFixed(2)} - Payment Ref: ${payment.referenceNumber}${dist.newPendingAmount < 0 ? ` (Excess: ₱${Math.abs(dist.newPendingAmount).toFixed(2)})` : ''}`,
+    //                 reason: `Payment of ₱${dist.amountPaid.toFixed(2)} - Payment Ref: ${payment.referenceNumber}${dist.newPendingAmount < 0 ? ` (Excess: ₱${Math.abs(dist.newPendingAmount).toFixed(2)})` : ""}`,
     //               },
-    //               transactions: newTransaction
+    //               transactions: newTransaction,
     //             },
     //           },
     //           {
@@ -1498,37 +2201,46 @@ const paymentResolvers = {
     //               path: "event",
     //               populate: { path: "tournament" },
     //             },
-    //           }
-    //         )
+    //           },
+    //         );
 
-    //         if (!updatedEntry) return
+    //         if (!updatedEntry) return;
 
     //         // Calculate all the fields needed for the frontend
-    //         const lastTransaction = updatedEntry.transactions?.[updatedEntry.transactions.length - 1];
+    //         const lastTransaction =
+    //           updatedEntry.transactions?.[updatedEntry.transactions.length - 1];
     //         const pendingAmount = lastTransaction?.pendingAmount ?? 0;
     //         const hasOverpayment = pendingAmount < 0;
     //         const totalExcess = hasOverpayment ? Math.abs(pendingAmount) : 0;
 
     //         // Calculate total paid from all BALANCE_PAYMENT transactions
-    //         const totalPaid = updatedEntry.transactions
-    //           ?.filter(t => t.transactionType === TransactionType.BALANCE_PAYMENT && t.amountChanged > 0)
-    //           .reduce((sum, t) => sum + (t.amountChanged || 0), 0) || 0;
+    //         const totalPaid =
+    //           updatedEntry.transactions
+    //             ?.filter(
+    //               (t) =>
+    //                 t.transactionType === TransactionType.BALANCE_PAYMENT &&
+    //                 t.amountChanged > 0,
+    //             )
+    //             .reduce((sum, t) => sum + (t.amountChanged || 0), 0) || 0;
 
     //         // Calculate total refund amount
-    //         const totalRefundAmount = updatedEntry.transactions
-    //           ?.filter(t => t.transactionType === TransactionType.REFUND_PAYMENT)
-    //           .reduce((sum, t) => sum + Math.abs(t.amountChanged), 0) || 0;
+    //         const totalRefundAmount =
+    //           updatedEntry.transactions
+    //             ?.filter(
+    //               (t) => t.transactionType === TransactionType.REFUND_PAYMENT,
+    //             )
+    //             .reduce((sum, t) => sum + Math.abs(t.amountChanged), 0) || 0;
 
     //         const hasRefunds = totalRefundAmount > 0;
 
     //         // For individual entry logs - only create if user is authenticated
     //         if (userId) {
     //           try {
-    //             const Log = logsModel
-    //             const player1Name = `${thisEntry.player1Entry.firstName} ${thisEntry.player1Entry.lastName}`
+    //             const Log = logsModel;
+    //             const player1Name = `${thisEntry.player1Entry.firstName} ${thisEntry.player1Entry.lastName}`;
     //             const player2Name = thisEntry.player2Entry
     //               ? `${thisEntry.player2Entry.firstName} ${thisEntry.player2Entry.lastName}`
-    //               : null
+    //               : null;
 
     //             await Log.create({
     //               user: userId,
@@ -1540,7 +2252,10 @@ const paymentResolvers = {
     //                 newPendingAmount: dist.newPendingAmount,
     //                 isFullyPaid: dist.isFullyPaid,
     //                 hasExcess: dist.newPendingAmount < 0,
-    //                 excessAmount: dist.newPendingAmount < 0 ? Math.abs(dist.newPendingAmount) : 0,
+    //                 excessAmount:
+    //                   dist.newPendingAmount < 0
+    //                     ? Math.abs(dist.newPendingAmount)
+    //                     : 0,
     //                 newStatus: newStatus,
     //                 player1: player1Name,
     //                 player2: player2Name,
@@ -1550,16 +2265,21 @@ const paymentResolvers = {
     //                   userId: userId,
     //                   email: ctx.user?.email,
     //                   name: ctx.user?.name,
-    //                 }
-    //               }
-    //             })
+    //                 },
+    //               },
+    //             });
     //           } catch (entryLogError) {
-    //             console.error(`Failed to create log for entry ${thisEntry.entryNumber}:`, entryLogError)
+    //             console.error(
+    //               `Failed to create log for entry ${thisEntry.entryNumber}:`,
+    //               entryLogError,
+    //             );
     //           }
     //         }
 
     //         const hasOverPayment = dist.newPendingAmount < 0;
-    //         const totalExcessAmount = hasOverPayment ? Math.abs(dist.newPendingAmount) : 0;
+    //         const totalExcessAmount = hasOverPayment
+    //           ? Math.abs(dist.newPendingAmount)
+    //           : 0;
 
     //         // Publish with all the fields needed for the frontend
     //         pubsub.publish("ENTRY_CHANGED", {
@@ -1577,8 +2297,8 @@ const paymentResolvers = {
     //                   updatedEntry.player1Entry.lastName,
     //                 player2Name: updatedEntry.player2Entry
     //                   ? updatedEntry.player2Entry.firstName +
-    //                   " " +
-    //                   updatedEntry.player2Entry.lastName
+    //                     " " +
+    //                     updatedEntry.player2Entry.lastName
     //                   : null,
     //               },
     //               eventName: (updatedEntry.event as any).name,
@@ -1589,530 +2309,551 @@ const paymentResolvers = {
     //               currentStatus: newStatus,
     //               hasOverpayment: hasOverPayment,
     //               totalExcess: totalExcessAmount,
-    //               pendingAmount: dist.newPendingAmount, // Important for Balance Due
+    //               pendingAmount: dist.newPendingAmount,
     //               latestPaymentAmount: dist.amountPaid,
     //               totalRefundAmount: totalRefundAmount,
     //               hasRefunds: hasRefunds,
     //               totalPaid: totalPaid,
+    //               transactions: updatedEntry.transactions,
     //             },
     //           },
-    //         })
-    //       })
-    //     )
+    //         });
+    //       }),
+    //     );
+
+    //     // Enrich payment data for subscription
+    //     const enrichedPayment = await enrichPaymentForSubscription(
+    //       payment,
+    //       existingEntries,
+    //     );
 
     //     pubsub.publish(SUB_TRIGGER, {
     //       paymentChanged: {
     //         type: "CREATE",
-    //         payment: {
-    //           _id: payment._id,
-    //           payerName: payment.payerName,
-    //           referenceNumber: payment.referenceNumber,
-    //           amount: payment.amount,
-    //           method: payment.method,
-    //           paymentDate: payment.paymentDate,
-    //           currentStatus: PaymentStatus.SENT,
-    //           entries: existingEntries
-    //             .map((entry) => entry.entryNumber)
-    //             .join(", "),
-    //         },
+    //         payment: enrichedPayment,
     //       },
-    //     })
+    //     });
 
-    //     const tournament = existingEntries[0]?.event?.tournament
-    //     const allPlayersEmails = existingEntries
-    //       .flatMap((entry) => [
-    //         entry.player1Entry.email,
-    //         entry.player2Entry?.email,
-    //       ])
-    //       .filter(
-    //         (email, index, self) => email && self.indexOf(email) === index
-    //       )
-
-    //     await transporter.sendMail({
-    //       from: `"${tournament?.name}" <${process.env.SMTP_USER}>`,
-    //       to: allPlayersEmails.filter(Boolean).join(", "),
-    //       replyTo: process.env.REPLY_TO, cc: process.env.CC,
-    //       subject: `${tournament?.name} | Payment Sent Under Review`,
-    //       html: await render(
-    //         createElement(PaymentSentEmail, {
-    //           payment,
-    //           entries: existingEntries,
-    //           tournament: tournament as ITournament,
-    //         })
-    //       ),
-    //     })
-
-    //     return {
-    //       ok: true,
-    //       message: "Payment successfully saved",
-    //     }
-    //   } catch (error) {
-    //     if (ctx.user?._id) {
-    //       try {
-    //         const Log = logsModel
-    //         await Log.create({
-    //           user: ctx.user._id,
-    //           action: `Failed to create payment`,
-    //           metadata: {
-    //             error: (error as any).message,
-    //             entryNumbers: args.input.entryList.flatMap((e) => e.entry).join(', '),
-    //             amount: args.input.amount,
-    //             attemptedBy: {
-    //               userId: ctx.user._id,
-    //               email: ctx.user.email,
-    //               name: ctx.user.name,
-    //             }
+    //     // Send email asynchronously
+    //     Promise.resolve()
+    //       .then(async () => {
+    //         try {
+    //           const tournament = existingEntries[0]?.event?.tournament;
+    //           if (!tournament) {
+    //             console.error("Tournament not found for email notification");
+    //             return;
     //           }
-    //         })
-    //       } catch (logError) {
-    //         console.error("Failed to create error log:", logError)
-    //       }
-    //     }
 
-    //     throw error
-    //   }
-    // }),
+    //           const allPlayersEmails = existingEntries
+    //             .flatMap((entry) => [
+    //               entry.player1Entry.email,
+    //               entry.player2Entry?.email,
+    //             ])
+    //             .filter(
+    //               (email, index, self) =>
+    //                 email && self.indexOf(email) === index,
+    //             );
 
-    // createPaymentByAdmin: compose(
-    //   validateAuth({
-    //     allowedRoles: [Role.ADMIN, Role.ORGANIZER, Role.SUPPORT],
-    //   }),
-    //   validateInput(CreatePaymentSchema)
-    // )(async (_: any, args: { input: IPaymentInput }, ctx: IContext) => {
-    //   try {
-    //     const entryNumbers = args.input.entryList.flatMap((e) => e.entry)
-
-    //     const userId = ctx.user?._id;
-
-    //     const existingEntries = await Entry.find({
-    //       entryNumber: { $in: entryNumbers },
-    //     }).populate([
-    //       {
-    //         path: "event",
-    //         populate: { path: "tournament" },
-    //       },
-    //     ])
-
-    //     const existingEntryNumbers = existingEntries.map((e) => e.entryNumber)
-    //     const missingEntryNumbers = entryNumbers.filter(
-    //       (num) => !existingEntryNumbers.includes(num)
-    //     )
-
-    //     if (missingEntryNumbers.length > 0) {
-    //       throw new GraphQLError(`Entries not found: ${missingEntryNumbers.join(', ')}`, {
-    //         extensions: { code: "NOT_FOUND" },
-    //       })
-    //     }
-
-    //     const latestEntryStatuses = existingEntries.map(
-    //       (entry) => entry.statuses[entry.statuses.length - 1]?.status
-    //     )
-
-    //     if (
-    //       latestEntryStatuses.some(
-    //         (status) =>
-    //           ![
-    //             EntryStatus.PAYMENT_PENDING,
-    //             EntryStatus.PAYMENT_PARTIALLY_PAID,
-    //             EntryStatus.PAYMENT_VERIFIED,
-    //           ].includes(status as EntryStatus)
-    //       )
-    //     ) {
-    //       throw new GraphQLError(
-    //         `The following entries cannot be paid due to their current entry status: [${existingEntries
-    //           .filter(
-    //             (_, i) =>
-    //               latestEntryStatuses[i] !== EntryStatus.PAYMENT_PENDING &&
-    //               latestEntryStatuses[i] !== EntryStatus.PAYMENT_PARTIALLY_PAID &&
-    //               latestEntryStatuses[i] !== EntryStatus.PAYMENT_VERIFIED
-    //           )
-    //           .map((e) => e.entryNumber)
-    //           .join(", ")}]`,
-    //         {
-    //           extensions: { code: "INVALID_OPERATION" },
-    //         }
-    //       )
-    //     }
-
-    //     type PaymentDistributionItem = {
-    //       entryId: Types.ObjectId;
-    //       entry: IEntry
-    //       amountPaid: number;
-    //       isFullyPaid: boolean;
-    //       newPendingAmount: number;
-    //     }
-
-    //     const entriesWithPending = existingEntries.map(entry => {
-    //       const lastTransaction = entry.transactions?.[entry.transactions?.length - 1]
-    //       const pendingAmount = lastTransaction?.pendingAmount || 0
-
-    //       return {
-    //         entry,
-    //         pendingAmount
-    //       }
-    //     })
-
-    //     const totalPendingAmount = entriesWithPending.reduce((sum, item) => sum + item.pendingAmount, 0)
-    //     const totalPaymentAmount = args.input.amount
-
-    //     // Sort entries by pending amount (highest first)
-    //     const sortedEntries = [...entriesWithPending].sort((a, b) => b.pendingAmount - a.pendingAmount)
-    //     const paymentDistribution: PaymentDistributionItem[] = []
-    //     let remainingPayment = totalPaymentAmount
-
-    //     // Distribute payment to entries
-    //     for (const entryItem of args.input.entryList) {
-    //       const entryWithPending = entriesWithPending.find(
-    //         item => entryItem.entry.includes(item.entry.entryNumber)
-    //       )
-
-    //       if (!entryWithPending) continue
-    //       if (remainingPayment <= 0) break
-
-    //       // Calculate amount for this entry - either full pending amount or remaining payment
-    //       const amountForThisEntry = Math.min(remainingPayment, entryWithPending.pendingAmount)
-    //       const isFullyPaid = amountForThisEntry >= entryWithPending.pendingAmount
-
-    //       // Calculate new pending amount (can be negative if overpaid)
-    //       const newPendingAmount = entryWithPending.pendingAmount - amountForThisEntry
-
-    //       paymentDistribution.push({
-    //         entryId: entryWithPending.entry._id,
-    //         entry: entryWithPending.entry,
-    //         amountPaid: amountForThisEntry,
-    //         isFullyPaid,
-    //         newPendingAmount: newPendingAmount // This will be negative for overpayments
-    //       })
-
-    //       remainingPayment -= amountForThisEntry
-    //     }
-
-    //     // Handle remaining payment (overpayment) by adding to the last entry as excess
-    //     const lastEntry = paymentDistribution[paymentDistribution.length - 1];
-    //     if (lastEntry) {
-    //       lastEntry.newPendingAmount -= remainingPayment;
-    //       lastEntry.amountPaid += remainingPayment;
-    //       console.log(`Overpayment of ₱${remainingPayment} added to entry ${lastEntry.entry.entryNumber} as excess`);
-    //     }
-    //     // Calculate if there's any overpayment for logging
-    //     const totalOverpayment = remainingPayment > 0 ? remainingPayment : 0;
-
-    //     const payment = await Payment.create({
-    //       ...args.input,
-    //       entryList: paymentDistribution.map(item => ({
-    //         entry: [item.entryId],
-    //         isFullyPaid: item.isFullyPaid
-    //       })),
-    //       statuses: [
-    //         {
-    //           status: PaymentStatus.SENT,
-    //           date: new Date(),
-    //           by: ctx.user?._id,
-    //         },
-    //       ],
-    //     })
-
-    //     if (userId) {
-    //       try {
-    //         const Log = logsModel
-
-    //         const entryNumbersList = existingEntries.map(e => e.entryNumber).join(', ')
-    //         const payerName = args.input.payerName || 'Anonymous'
-    //         const paymentMethod = args.input.method || 'Unknown'
-
-    //         await Log.create({
-    //           user: userId,
-    //           action: `Created payment ${payment.referenceNumber} for entries: ${entryNumbersList}`,
-    //           metadata: {
-    //             paymentId: payment._id,
-    //             referenceNumber: payment.referenceNumber,
-    //             amount: payment.amount,
-    //             method: paymentMethod,
-    //             payerName: payerName,
-    //             paymentDate: payment.paymentDate,
-    //             entries: entryNumbersList,
-    //             entryCount: existingEntries.length,
-    //             createdBy: {
-    //               userId: userId,
-    //               email: ctx.user?.email,
-    //               name: ctx.user?.name,
-    //             },
-    //             distribution: paymentDistribution.map(dist => ({
-    //               entryNumber: dist.entry.entryNumber,
-    //               amountPaid: dist.amountPaid,
-    //               isFullyPaid: dist.isFullyPaid,
-    //               newPendingAmount: dist.newPendingAmount
-    //             })),
-    //             totalPendingAmount: totalPendingAmount,
-    //             totalPaymentAmount: totalPaymentAmount,
-    //             overpayment: totalOverpayment
+    //           if (allPlayersEmails.length === 0) {
+    //             console.error(
+    //               "No valid email addresses found for payment notification",
+    //             );
+    //             return;
     //           }
-    //         })
 
-    //         console.log(`✓ Log created for payment ${payment.referenceNumber}`)
-    //       } catch (logError) {
-    //         console.error("Failed to create payment log:", logError)
-    //       }
-    //     } else {
-    //       console.log(`Payment created anonymously: ${payment.referenceNumber}`)
-    //     }
-
-    //     await Promise.all(
-    //       paymentDistribution.map(async (dist) => {
-    //         const thisEntry = dist.entry
-
-    //         // Determine new status based on pending amount
-    //         let newStatus: EntryStatus;
-    //         if (dist.newPendingAmount < 0) {
-    //           // Overpayment case - still considered paid but with excess
-    //           newStatus = EntryStatus.PAYMENT_PAID;
-    //         } else if (dist.newPendingAmount === 0) {
-    //           newStatus = EntryStatus.PAYMENT_PAID;
-    //         } else {
-    //           newStatus = EntryStatus.PAYMENT_PARTIALLY_PAID;
-    //         }
-
-    //         const newTransaction = {
-    //           transactionId: payment._id.toString(),
-    //           transactionType: TransactionType.BALANCE_PAYMENT,
-    //           pendingAmount: dist.newPendingAmount,
-    //           amountChanged: dist.amountPaid,
-    //           transactionDate: new Date(),
-    //         }
-
-    //         const updatedEntry = await Entry.findByIdAndUpdate(
-    //           thisEntry._id,
-    //           {
-    //             $push: {
-    //               statuses: {
-    //                 status: newStatus,
-    //                 date: new Date(),
-    //                 by: ctx.user?._id || null,
-    //                 reason: `Payment of ₱${dist.amountPaid.toFixed(2)} - Payment Ref: ${payment.referenceNumber}${dist.newPendingAmount < 0 ? ` (Excess: ₱${Math.abs(dist.newPendingAmount).toFixed(2)})` : ''}`,
-    //               },
-    //               transactions: newTransaction
-    //             },
-    //           },
-    //           {
-    //             new: true,
-    //             populate: {
-    //               path: "event",
-    //               populate: { path: "tournament" },
-    //             },
-    //           }
-    //         )
-
-    //         if (!updatedEntry) return
-
-    //         // Calculate all the fields needed for the frontend
-    //         const lastTransaction = updatedEntry.transactions?.[updatedEntry.transactions.length - 1];
-    //         const pendingAmount = lastTransaction?.pendingAmount ?? 0;
-    //         const hasOverpayment = pendingAmount < 0;
-    //         const totalExcess = hasOverpayment ? Math.abs(pendingAmount) : 0;
-
-    //         // Calculate total paid from all BALANCE_PAYMENT transactions
-    //         const totalPaid = updatedEntry.transactions
-    //           ?.filter(t => t.transactionType === TransactionType.BALANCE_PAYMENT && t.amountChanged > 0)
-    //           .reduce((sum, t) => sum + (t.amountChanged || 0), 0) || 0;
-
-    //         // Calculate total refund amount
-    //         const totalRefundAmount = updatedEntry.transactions
-    //           ?.filter(t => t.transactionType === TransactionType.REFUND_PAYMENT)
-    //           .reduce((sum, t) => sum + Math.abs(t.amountChanged), 0) || 0;
-
-    //         const hasRefunds = totalRefundAmount > 0;
-
-    //         // For individual entry logs - only create if user is authenticated
-    //         if (userId) {
-    //           try {
-    //             const Log = logsModel
-    //             const player1Name = `${thisEntry.player1Entry.firstName} ${thisEntry.player1Entry.lastName}`
-    //             const player2Name = thisEntry.player2Entry
-    //               ? `${thisEntry.player2Entry.firstName} ${thisEntry.player2Entry.lastName}`
-    //               : null
-
-    //             await Log.create({
-    //               user: userId,
-    //               action: `Updated entry ${thisEntry.entryNumber} with payment ${payment.referenceNumber}`,
-    //               metadata: {
-    //                 entryNumber: thisEntry.entryNumber,
-    //                 paymentReference: payment.referenceNumber,
-    //                 amountPaid: dist.amountPaid,
-    //                 newPendingAmount: dist.newPendingAmount,
-    //                 isFullyPaid: dist.isFullyPaid,
-    //                 hasExcess: dist.newPendingAmount < 0,
-    //                 excessAmount: dist.newPendingAmount < 0 ? Math.abs(dist.newPendingAmount) : 0,
-    //                 newStatus: newStatus,
-    //                 player1: player1Name,
-    //                 player2: player2Name,
-    //                 eventName: (thisEntry.event as any)?.name,
-    //                 tournamentName: (thisEntry.event as any)?.tournament?.name,
-    //                 updatedBy: {
-    //                   userId: userId,
-    //                   email: ctx.user?.email,
-    //                   name: ctx.user?.name,
-    //                 }
-    //               }
-    //             })
-    //           } catch (entryLogError) {
-    //             console.error(`Failed to create log for entry ${thisEntry.entryNumber}:`, entryLogError)
-    //           }
-    //         }
-
-    //         const hasOverPayment = dist.newPendingAmount < 0;
-    //         const totalExcessAmount = hasOverPayment ? Math.abs(dist.newPendingAmount) : 0;
-
-    //         // Publish with all the fields needed for the frontend
-    //         pubsub.publish("ENTRY_CHANGED", {
-    //           entryChanged: {
-    //             type: dist.isFullyPaid ? "PAID" : "PARTIALLY_PAID",
-    //             entry: {
-    //               _id: updatedEntry._id,
-    //               dateUpdated: new Date(),
-    //               entryNumber: updatedEntry.entryNumber,
-    //               entryKey: updatedEntry.entryKey,
-    //               playerList: {
-    //                 player1Name:
-    //                   updatedEntry.player1Entry.firstName +
-    //                   " " +
-    //                   updatedEntry.player1Entry.lastName,
-    //                 player2Name: updatedEntry.player2Entry
-    //                   ? updatedEntry.player2Entry.firstName +
-    //                   " " +
-    //                   updatedEntry.player2Entry.lastName
-    //                   : null,
-    //               },
-    //               eventName: (updatedEntry.event as any).name,
-    //               tournamentName: (updatedEntry.event as any).tournament?.name,
-    //               club: updatedEntry.club,
-    //               isInSoftware: updatedEntry.isInSoftware,
-    //               isEarlyBird: updatedEntry.isEarlyBird,
-    //               currentStatus: newStatus,
-    //               hasOverpayment: hasOverPayment,
-    //               totalExcess: totalExcessAmount,
-    //               pendingAmount: dist.newPendingAmount, // Important for Balance Due
-    //               latestPaymentAmount: dist.amountPaid,
-    //               totalRefundAmount: totalRefundAmount,
-    //               hasRefunds: hasRefunds,
-    //               totalPaid: totalPaid,
-    //             },
-    //           },
-    //         })
-    //       })
-    //     )
-
-    //     pubsub.publish(SUB_TRIGGER, {
-    //       paymentChanged: {
-    //         type: "CREATE",
-    //         payment: {
-    //           _id: payment._id,
-    //           payerName: payment.payerName,
-    //           referenceNumber: payment.referenceNumber,
-    //           amount: payment.amount,
-    //           method: payment.method,
-    //           paymentDate: payment.paymentDate,
-    //           currentStatus: PaymentStatus.SENT,
-    //           entries: existingEntries
-    //             .map((entry) => entry.entryNumber)
-    //             .join(", "),
-    //         },
-    //       },
-    //     })
-
-    //     // ============= FIXED: Send email asynchronously without blocking =============
-    //     // Don't await - let it run in the background
-    //     Promise.resolve().then(async () => {
-    //       try {
-    //         const tournament = existingEntries[0]?.event?.tournament
-    //         if (!tournament) {
-    //           console.error("Tournament not found for email notification");
-    //           return;
-    //         }
-
-    //         const allPlayersEmails = existingEntries
-    //           .flatMap((entry) => [
-    //             entry.player1Entry.email,
-    //             entry.player2Entry?.email,
-    //           ])
-    //           .filter(
-    //             (email, index, self) => email && self.indexOf(email) === index
+    //           await transporter.sendMail({
+    //             from: `"${tournament?.name}" <${process.env.SMTP_USER}>`,
+    //             to: allPlayersEmails.join(", "),
+    //             replyTo: process.env.REPLY_TO,
+    //             cc: process.env.CC,
+    //             subject: `${tournament?.name} | Payment Sent Under Review`,
+    //             html: await render(
+    //               createElement(PaymentSentEmail, {
+    //                 payment,
+    //                 entries: existingEntries,
+    //                 tournament: tournament as ITournament,
+    //               }),
+    //             ),
+    //           });
+    //         } catch (emailError) {
+    //           console.error(
+    //             "Failed to send payment confirmation email:",
+    //             emailError,
     //           );
 
-    //         if (allPlayersEmails.length === 0) {
-    //           console.error("No valid email addresses found for payment notification");
-    //           return;
+    //           try {
+    //             const Log = logsModel;
+    //             await Log.create({
+    //               user: userId,
+    //               action: `Failed to send email for payment ${payment.referenceNumber}`,
+    //               metadata: {
+    //                 paymentId: payment._id,
+    //                 paymentReference: payment.referenceNumber,
+    //                 error:
+    //                   emailError instanceof Error
+    //                     ? emailError.message
+    //                     : String(emailError),
+    //                 entries: existingEntries
+    //                   .map((e) => e.entryNumber)
+    //                   .join(", "),
+    //               },
+    //             });
+    //           } catch (logError) {
+    //             console.error("Failed to log email error:", logError);
+    //           }
     //         }
+    //       })
+    //       .catch((error) => {
+    //         console.error("Unhandled error in email sending promise:", error);
+    //       });
 
-    //         await transporter.sendMail({
-    //           from: `"${tournament?.name}" <${process.env.SMTP_USER}>`,
-    //           to: allPlayersEmails.join(", "),
-    //           replyTo: process.env.REPLY_TO, cc: process.env.CC,
-    //           subject: `${tournament?.name} | Payment Sent Under Review`,
-    //           html: await render(
-    //             createElement(PaymentSentEmail, {
-    //               payment,
-    //               entries: existingEntries,
-    //               tournament: tournament as ITournament,
-    //             })
-    //           ),
+    //     return {
+    //       ok: true,
+    //       message: "Payment successfully saved",
+    //     };
+    //   } catch (error) {
+    //     if (ctx.user?._id) {
+    //       try {
+    //         const Log = logsModel;
+    //         await Log.create({
+    //           user: ctx.user._id,
+    //           action: `Failed to create payment`,
+    //           metadata: {
+    //             error: (error as any).message,
+    //             entryNumbers: args.input.entryList
+    //               .flatMap((e) => e.entry)
+    //               .join(", "),
+    //             amount: args.input.amount,
+    //             attemptedBy: {
+    //               userId: ctx.user._id,
+    //               email: ctx.user.email,
+    //               name: ctx.user.name,
+    //             },
+    //           },
     //         });
+    //       } catch (logError) {
+    //         console.error("Failed to create error log:", logError);
+    //       }
+    //     }
 
-    //         console.log(`✓ Email sent for payment ${payment.referenceNumber}`);
-    //       } catch (emailError) {
-    //         // Log email error but don't affect the response
-    //         console.error("Failed to send payment confirmation email:", emailError);
+    //     throw error;
+    //   }
+    // }),
 
-    //         // Optionally log to database
+    // Split nani if bulk payment
+    //     createPayment: compose(
+    //   validateAuth({
+    //     requireSignIn: false,
+    //   }),
+    // )(async (_: any, args: { input: IPaymentInput }, ctx: IContext) => {
+    //   try {
+    //     const entryNumbers = args.input.entryList.flatMap((e) => e.entry);
+    //     const userId = ctx.user?._id;
+
+    //     const existingEntries = await Entry.find({
+    //       entryNumber: { $in: entryNumbers },
+    //     }).populate([
+    //       {
+    //         path: "event",
+    //         populate: { path: "tournament" },
+    //       },
+    //     ]);
+
+    //     const existingEntryNumbers = existingEntries.map((e) => e.entryNumber);
+    //     const missingEntryNumbers = entryNumbers.filter(
+    //       (num) => !existingEntryNumbers.includes(num),
+    //     );
+
+    //     if (missingEntryNumbers.length > 0) {
+    //       throw new GraphQLError(
+    //         `Entries not found: ${missingEntryNumbers.join(", ")}`,
+    //         {
+    //           extensions: { code: "NOT_FOUND" },
+    //         },
+    //       );
+    //     }
+
+    //     const latestEntryStatuses = existingEntries.map(
+    //       (entry) => entry.statuses[entry.statuses.length - 1]?.status,
+    //     );
+
+    //     if (
+    //       latestEntryStatuses.some(
+    //         (status) =>
+    //           ![
+    //             EntryStatus.PAYMENT_PENDING,
+    //             EntryStatus.PAYMENT_PARTIALLY_PAID,
+    //             EntryStatus.PAYMENT_VERIFIED,
+    //           ].includes(status as EntryStatus),
+    //       )
+    //     ) {
+    //       throw new GraphQLError(
+    //         `The following entries cannot be paid due to their current entry status: [${existingEntries
+    //           .filter(
+    //             (_, i) =>
+    //               latestEntryStatuses[i] !== EntryStatus.PAYMENT_PENDING &&
+    //               latestEntryStatuses[i] !==
+    //                 EntryStatus.PAYMENT_PARTIALLY_PAID &&
+    //               latestEntryStatuses[i] !== EntryStatus.PAYMENT_VERIFIED,
+    //           )
+    //           .map((e) => e.entryNumber)
+    //           .join(", ")}]`,
+    //         {
+    //           extensions: { code: "INVALID_OPERATION" },
+    //         },
+    //       );
+    //     }
+
+    //     type PaymentDistributionItem = {
+    //       entryId: Types.ObjectId;
+    //       entry: IEntry;
+    //       amountPaid: number;
+    //       isFullyPaid: boolean;
+    //       newPendingAmount: number;
+    //     };
+
+    //     const entriesWithPending = existingEntries.map((entry) => {
+    //       const lastTransaction =
+    //         entry.transactions?.[entry.transactions?.length - 1];
+    //       const pendingAmount = lastTransaction?.pendingAmount || 0;
+
+    //       return {
+    //         entry,
+    //         pendingAmount,
+    //       };
+    //     });
+
+    //     const totalPendingAmount = entriesWithPending.reduce(
+    //       (sum, item) => sum + item.pendingAmount,
+    //       0,
+    //     );
+    //     const totalPaymentAmount = args.input.amount;
+
+    //     // Calculate distribution per entry
+    //     const sortedEntries = [...entriesWithPending].sort(
+    //       (a, b) => b.pendingAmount - a.pendingAmount,
+    //     );
+    //     const paymentDistribution: PaymentDistributionItem[] = [];
+    //     let remainingPayment = totalPaymentAmount;
+
+    //     for (const entryItem of args.input.entryList) {
+    //       const entryWithPending = entriesWithPending.find((item) =>
+    //         entryItem.entry.includes(item.entry.entryNumber),
+    //       );
+
+    //       if (!entryWithPending) continue;
+    //       if (remainingPayment <= 0) break;
+
+    //       const amountForThisEntry = Math.min(
+    //         remainingPayment,
+    //         entryWithPending.pendingAmount,
+    //       );
+    //       const isFullyPaid = amountForThisEntry >= entryWithPending.pendingAmount;
+    //       const newPendingAmount =
+    //         entryWithPending.pendingAmount - amountForThisEntry;
+
+    //       paymentDistribution.push({
+    //         entryId: entryWithPending.entry._id,
+    //         entry: entryWithPending.entry,
+    //         amountPaid: amountForThisEntry,
+    //         isFullyPaid,
+    //         newPendingAmount: newPendingAmount,
+    //       });
+
+    //       remainingPayment -= amountForThisEntry;
+    //     }
+
+    //     const lastEntry = paymentDistribution[paymentDistribution.length - 1];
+    //     if (lastEntry) {
+    //       lastEntry.newPendingAmount -= remainingPayment;
+    //       lastEntry.amountPaid += remainingPayment;
+    //     }
+
+    //     const totalOverpayment = remainingPayment > 0 ? remainingPayment : 0;
+
+    //     // ============= SPLIT INTO SEPARATE PAYMENTS =============
+    //     const createdPayments: any[] = [];
+
+    //     for (const distribution of paymentDistribution) {
+    //       // Generate a unique reference number for each split payment
+    //       const splitReferenceNumber = args.input.referenceNumber
+    //         ? `${args.input.referenceNumber}-${distribution.entry.entryNumber}`
+    //         : `PAY-${Date.now()}-${distribution.entry.entryNumber}`;
+
+    //       // Calculate the amount for this specific entry payment
+    //       const entryAmount = distribution.amountPaid;
+
+    //       // Create a separate payment for this entry
+    //       const splitPayment = await Payment.create({
+    //         payerName: args.input.payerName,
+    //         referenceNumber: splitReferenceNumber,
+    //         amount: entryAmount,
+    //         method: args.input.method,
+    //         proofOfPaymentURL: args.input.proofOfPaymentURL,
+    //         paymentDate: args.input.paymentDate,
+    //         entryList: [
+    //           {
+    //             entry: distribution.entryId,
+    //             isFullyPaid: distribution.isFullyPaid,
+    //           },
+    //         ],
+    //         statuses: [
+    //           {
+    //             status: PaymentStatus.SENT,
+    //             date: new Date(),
+    //             by: ctx.user?._id,
+    //           },
+    //         ],
+    //         remarks: args.input.remarks || [],
+    //       });
+
+    //       createdPayments.push(splitPayment);
+
+    //       // Update the entry with the payment transaction
+    //       const thisEntry = distribution.entry;
+    //       const entryFee = thisEntry.transactions?.find(
+    //         (t: any) => t.transactionType === TransactionType.INITIAL_FEE,
+    //       )?.pendingAmount || 0;
+
+    //       // Calculate total paid after this payment
+    //       const allPaymentsForEntry = await Payment.find({
+    //         "entryList.entry": thisEntry._id,
+    //         _id: { $ne: splitPayment._id },
+    //       });
+
+    //       let totalPaidForEntry = 0;
+    //       for (const p of allPaymentsForEntry) {
+    //         const latestStatus = p.statuses[p.statuses.length - 1]?.status;
+    //         if (latestStatus !== PaymentStatus.REJECTED && latestStatus !== PaymentStatus.CANCELLED) {
+    //           totalPaidForEntry += p.amount;
+    //         }
+    //       }
+    //       totalPaidForEntry += entryAmount;
+
+    //       const newPendingAmount = Math.max(0, entryFee - totalPaidForEntry);
+    //       const isEntryNowFullyPaid = totalPaidForEntry >= entryFee;
+
+    //       let newStatus: EntryStatus;
+    //       if (newPendingAmount < 0) {
+    //         newStatus = EntryStatus.PAYMENT_PAID;
+    //       } else if (newPendingAmount === 0) {
+    //         newStatus = EntryStatus.PAYMENT_PAID;
+    //       } else if (totalPaidForEntry > 0) {
+    //         newStatus = EntryStatus.PAYMENT_PARTIALLY_PAID;
+    //       } else {
+    //         newStatus = EntryStatus.PAYMENT_PENDING;
+    //       }
+
+    //       const newTransaction = {
+    //         transactionId: splitPayment._id.toString(),
+    //         transactionType: TransactionType.BALANCE_PAYMENT,
+    //         pendingAmount: newPendingAmount,
+    //         amountChanged: entryAmount,
+    //         transactionDate: new Date(),
+    //       };
+
+    //       await Entry.findByIdAndUpdate(
+    //         thisEntry._id,
+    //         {
+    //           $push: {
+    //             statuses: {
+    //               status: newStatus,
+    //               date: new Date(),
+    //               by: ctx.user?._id || null,
+    //               reason: `Payment of ₱${entryAmount.toFixed(2)} - Payment Ref: ${splitReferenceNumber}${newPendingAmount < 0 ? ` (Excess: ₱${Math.abs(newPendingAmount).toFixed(2)})` : ""}`,
+    //             },
+    //             transactions: newTransaction,
+    //           },
+    //         },
+    //         {
+    //           new: true,
+    //           populate: {
+    //             path: "event",
+    //             populate: { path: "tournament" },
+    //           },
+    //         },
+    //       );
+
+    //       // Log individual payment creation (only if user is authenticated)
+    //       if (userId) {
     //         try {
     //           const Log = logsModel;
     //           await Log.create({
     //             user: userId,
-    //             action: `Failed to send email for payment ${payment.referenceNumber}`,
+    //             action: `Created split payment ${splitReferenceNumber} for entry ${thisEntry.entryNumber}`,
     //             metadata: {
-    //               paymentId: payment._id,
-    //               paymentReference: payment.referenceNumber,
-    //               error: emailError instanceof Error ? emailError.message : String(emailError),
-    //               entries: existingEntries.map(e => e.entryNumber).join(', '),
-    //             }
+    //               paymentId: splitPayment._id,
+    //               referenceNumber: splitReferenceNumber,
+    //               amount: entryAmount,
+    //               entryNumber: thisEntry.entryNumber,
+    //               originalPaymentReference: args.input.referenceNumber,
+    //               originalAmount: totalPaymentAmount,
+    //               createdBy: {
+    //                 userId: userId,
+    //                 email: ctx.user?.email,
+    //                 name: ctx.user?.name,
+    //               },
+    //             },
     //           });
     //         } catch (logError) {
-    //           console.error("Failed to log email error:", logError);
+    //           console.error("Failed to create split payment log:", logError);
     //         }
     //       }
-    //     }).catch(error => {
-    //       // Catch any unhandled promise rejections
-    //       console.error("Unhandled error in email sending promise:", error);
+
+    //       // Publish entry changed event
+    //       const updatedEntry = await Entry.findById(thisEntry._id)
+    //         .populate({ path: "event", populate: { path: "tournament" } })
+    //         .populate("player1Entry")
+    //         .populate("player2Entry");
+
+    //       if (updatedEntry) {
+    //         pubsub.publish("ENTRY_CHANGED", {
+    //           entryChanged: {
+    //             type: distribution.isFullyPaid ? "PAID" : "PARTIALLY_PAID",
+    //             entry: {
+    //               _id: updatedEntry._id,
+    //               dateUpdated: new Date(),
+    //               entryNumber: updatedEntry.entryNumber,
+    //               entryKey: updatedEntry.entryKey,
+    //               playerList: {
+    //                 player1Name:
+    //                   updatedEntry.player1Entry.firstName +
+    //                   " " +
+    //                   updatedEntry.player1Entry.lastName,
+    //                 player2Name: updatedEntry.player2Entry
+    //                   ? updatedEntry.player2Entry.firstName +
+    //                     " " +
+    //                     updatedEntry.player2Entry.lastName
+    //                   : null,
+    //               },
+    //               eventName: (updatedEntry.event as any)?.name,
+    //               tournamentName: (updatedEntry.event as any)?.tournament?.name,
+    //               club: updatedEntry.club,
+    //               isInSoftware: updatedEntry.isInSoftware,
+    //               isEarlyBird: updatedEntry.isEarlyBird,
+    //               currentStatus: newStatus,
+    //               pendingAmount: newPendingAmount,
+    //               latestPaymentAmount: entryAmount,
+    //               totalPaid: totalPaidForEntry,
+    //               transactions: updatedEntry.transactions,
+    //             },
+    //           },
+    //         });
+    //       }
+
+    //       // Publish payment changed event for each split payment
+    //       const enrichedSplitPayment = await enrichPaymentForSubscription(
+    //         splitPayment,
+    //         [thisEntry],
+    //       );
+
+    //       pubsub.publish(SUB_TRIGGER, {
+    //         paymentChanged: {
+    //           type: "CREATE",
+    //           payment: enrichedSplitPayment,
+    //         },
+    //       });
+    //     }
+
+    //     // Send email notification
+    //     const tournament = existingEntries[0]?.event?.tournament;
+    //     const allPlayersEmails = existingEntries
+    //       .flatMap((entry) => [
+    //         entry.player1Entry.email,
+    //         entry.player2Entry?.email,
+    //       ])
+    //       .filter(
+    //         (email, index, self) => email && self.indexOf(email) === index,
+    //       );
+
+    //     // Prepare split payments info for email
+    //     const splitPaymentsInfo = createdPayments.map(p => {
+    //       const entryId = p.entryList[0]?.entry;
+    //       const entry = existingEntries.find(e => e._id.toString() === entryId?.toString());
+    //       return {
+    //         referenceNumber: p.referenceNumber || 'N/A',
+    //         amount: p.amount,
+    //         entryNumber: entry?.entryNumber || 'Unknown',
+    //       };
     //     });
-    //     // ============================================================================
+
+    //     // Send email asynchronously
+    //     Promise.resolve()
+    //       .then(async () => {
+    //         try {
+    //           if (!tournament) {
+    //             console.error("Tournament not found for email notification");
+    //             return;
+    //           }
+
+    //           if (allPlayersEmails.length === 0) {
+    //             console.error("No valid email addresses found for payment notification");
+    //             return;
+    //           }
+
+    //           const referenceNumber = args.input.referenceNumber || 'NO-REF-NUMBER';
+
+    //           await transporter.sendMail({
+    //             from: `"${tournament?.name}" <${process.env.SMTP_USER}>`,
+    //             to: allPlayersEmails.join(", "),
+    //             replyTo: process.env.REPLY_TO,
+    //             cc: process.env.CC,
+    //             subject: `${tournament?.name} | Payment Confirmation - ${createdPayments.length} Payment${createdPayments.length > 1 ? 's' : ''} Created`,
+    //             html: await render(
+    //               createElement(PaymentSentEmail, {
+    //                 payment: {
+    //                   referenceNumber: referenceNumber,
+    //                   amount: totalPaymentAmount,
+    //                   payerName: args.input.payerName,
+    //                   method: args.input.method,
+    //                   paymentDate: args.input.paymentDate,
+    //                 },
+    //                 entries: existingEntries,
+    //                 tournament: tournament as ITournament,
+    //                 isSplitPayment: createdPayments.length > 1,
+    //                 splitCount: createdPayments.length,
+    //                 splitPayments: splitPaymentsInfo,
+    //               }),
+    //             ),
+    //           });
+    //         } catch (emailError) {
+    //           console.error("Failed to send payment confirmation email:", emailError);
+    //         }
+    //       })
+    //       .catch((error) => {
+    //         console.error("Unhandled error in email sending promise:", error);
+    //       });
 
     //     return {
     //       ok: true,
-    //       message: "Payment successfully saved",
-    //     }
+    //       message: `Payment successfully split into ${createdPayments.length} separate payment${createdPayments.length === 1 ? '' : 's'} for ${paymentDistribution.length} entr${paymentDistribution.length === 1 ? 'y' : 'ies'}.`,
+    //     };
     //   } catch (error) {
     //     if (ctx.user?._id) {
     //       try {
-    //         const Log = logsModel
+    //         const Log = logsModel;
     //         await Log.create({
     //           user: ctx.user._id,
     //           action: `Failed to create payment`,
     //           metadata: {
     //             error: (error as any).message,
-    //             entryNumbers: args.input.entryList.flatMap((e) => e.entry).join(', '),
+    //             entryNumbers: args.input.entryList
+    //               .flatMap((e) => e.entry)
+    //               .join(", "),
     //             amount: args.input.amount,
     //             attemptedBy: {
     //               userId: ctx.user._id,
     //               email: ctx.user.email,
     //               name: ctx.user.name,
-    //             }
-    //           }
-    //         })
+    //             },
+    //           },
+    //         });
     //       } catch (logError) {
-    //         console.error("Failed to create error log:", logError)
+    //         console.error("Failed to create error log:", logError);
     //       }
     //     }
 
-    //     throw error
+    //     throw error;
     //   }
     // }),
 
@@ -2123,7 +2864,6 @@ const paymentResolvers = {
     )(async (_: any, args: { input: IPaymentInput }, ctx: IContext) => {
       try {
         const entryNumbers = args.input.entryList.flatMap((e) => e.entry);
-
         const userId = ctx.user?._id;
 
         const existingEntries = await Entry.find({
@@ -2169,7 +2909,7 @@ const paymentResolvers = {
                 (_, i) =>
                   latestEntryStatuses[i] !== EntryStatus.PAYMENT_PENDING &&
                   latestEntryStatuses[i] !==
-                  EntryStatus.PAYMENT_PARTIALLY_PAID &&
+                    EntryStatus.PAYMENT_PARTIALLY_PAID &&
                   latestEntryStatuses[i] !== EntryStatus.PAYMENT_VERIFIED,
               )
               .map((e) => e.entryNumber)
@@ -2252,73 +2992,111 @@ const paymentResolvers = {
 
         const totalOverpayment = remainingPayment > 0 ? remainingPayment : 0;
 
-        const payment = await Payment.create({
-          ...args.input,
-          entryList: paymentDistribution.map((item) => ({
-            entry: [item.entryId],
-            isFullyPaid: item.isFullyPaid,
-          })),
-          statuses: [
-            {
-              status: PaymentStatus.SENT,
-              date: new Date(),
-              by: ctx.user?._id,
-            },
-          ],
-        });
+        // Create payment(s) - either single bulk or split
+        const createdPayments: any[] = [];
 
+        // Option 1: Create bulk payment (original behavior)
+        // const payment = await Payment.create({
+        //   ...args.input,
+        //   entryList: paymentDistribution.map((item) => ({
+        //     entry: [item.entryId],
+        //     isFullyPaid: item.isFullyPaid,
+        //   })),
+        //   statuses: [
+        //     {
+        //       status: PaymentStatus.SENT,
+        //       date: new Date(),
+        //       by: ctx.user?._id,
+        //     },
+        //   ],
+        // });
+        // createdPayments.push(payment);
+
+        // Option 2: Split into separate payments (one per entry)
+        for (const distribution of paymentDistribution) {
+          const splitReferenceNumber = args.input.referenceNumber
+            ? `${args.input.referenceNumber}-${distribution.entry.entryNumber}`
+            : `PAY-${Date.now()}-${distribution.entry.entryNumber}`;
+
+          const splitPayment = await Payment.create({
+            payerName: args.input.payerName,
+            referenceNumber: splitReferenceNumber,
+            amount: distribution.amountPaid,
+            method: args.input.method,
+            proofOfPaymentURL: args.input.proofOfPaymentURL,
+            paymentDate: args.input.paymentDate,
+            entryList: [
+              {
+                entry: distribution.entryId,
+                isFullyPaid: distribution.isFullyPaid,
+              },
+            ],
+            statuses: [
+              {
+                status: PaymentStatus.SENT,
+                date: new Date(),
+                by: ctx.user?._id,
+              },
+            ],
+            remarks: args.input.remarks || [],
+          });
+          createdPayments.push(splitPayment);
+        }
+
+        // Log the payment creation(s)
         if (userId) {
           try {
             const Log = logsModel;
-
             const entryNumbersList = existingEntries
               .map((e) => e.entryNumber)
               .join(", ");
             const payerName = args.input.payerName || "Anonymous";
             const paymentMethod = args.input.method || "Unknown";
 
-            await Log.create({
-              user: userId,
-              action: `Created payment ${payment.referenceNumber} for entries: ${entryNumbersList}`,
-              metadata: {
-                paymentId: payment._id,
-                referenceNumber: payment.referenceNumber,
-                amount: payment.amount,
-                method: paymentMethod,
-                payerName: payerName,
-                paymentDate: payment.paymentDate,
-                entries: entryNumbersList,
-                entryCount: existingEntries.length,
-                createdBy: {
-                  userId: userId,
-                  email: ctx.user?.email,
-                  name: ctx.user?.name,
+            for (const payment of createdPayments) {
+              await Log.create({
+                user: userId,
+                action: `Created payment ${payment.referenceNumber} for entries: ${entryNumbersList}`,
+                metadata: {
+                  paymentId: payment._id,
+                  referenceNumber: payment.referenceNumber,
+                  amount: payment.amount,
+                  method: paymentMethod,
+                  payerName: payerName,
+                  paymentDate: payment.paymentDate,
+                  entries: entryNumbersList,
+                  entryCount: existingEntries.length,
+                  createdBy: {
+                    userId: userId,
+                    email: ctx.user?.email,
+                    name: ctx.user?.name,
+                  },
+                  distribution: paymentDistribution.map((dist) => ({
+                    entryNumber: dist.entry.entryNumber,
+                    amountPaid: dist.amountPaid,
+                    isFullyPaid: dist.isFullyPaid,
+                    newPendingAmount: dist.newPendingAmount,
+                  })),
+                  totalPendingAmount: totalPendingAmount,
+                  totalPaymentAmount: totalPaymentAmount,
+                  overpayment: totalOverpayment,
                 },
-                distribution: paymentDistribution.map((dist) => ({
-                  entryNumber: dist.entry.entryNumber,
-                  amountPaid: dist.amountPaid,
-                  isFullyPaid: dist.isFullyPaid,
-                  newPendingAmount: dist.newPendingAmount,
-                })),
-                totalPendingAmount: totalPendingAmount,
-                totalPaymentAmount: totalPaymentAmount,
-                overpayment: totalOverpayment,
-              },
-            });
+              });
+            }
           } catch (logError) {
             console.error("Failed to create payment log:", logError);
           }
         } else {
-          console.error(
-            `Payment created anonymously: ${payment.referenceNumber}`,
-          );
+          console.error(`Payment created anonymously`);
         }
 
+        // Update entries with payment transactions (preserving original logic)
         await Promise.all(
-          paymentDistribution.map(async (dist) => {
+          paymentDistribution.map(async (dist, index) => {
             const thisEntry = dist.entry;
+            const payment = createdPayments[index];
 
-            // Determine new status based on pending amount
+            // Determine new status based on pending amount (ORIGINAL LOGIC)
             let newStatus: EntryStatus;
             if (dist.newPendingAmount < 0) {
               // Overpayment case - still considered paid but with excess
@@ -2361,7 +3139,7 @@ const paymentResolvers = {
 
             if (!updatedEntry) return;
 
-            // Calculate all the fields needed for the frontend
+            // Calculate all the fields needed for the frontend (ORIGINAL LOGIC)
             const lastTransaction =
               updatedEntry.transactions?.[updatedEntry.transactions.length - 1];
             const pendingAmount = lastTransaction?.pendingAmount ?? 0;
@@ -2436,7 +3214,7 @@ const paymentResolvers = {
               ? Math.abs(dist.newPendingAmount)
               : 0;
 
-            // Publish with all the fields needed for the frontend
+            // Publish with all the fields needed for the frontend (ORIGINAL LOGIC)
             pubsub.publish("ENTRY_CHANGED", {
               entryChanged: {
                 type: dist.isFullyPaid ? "PAID" : "PARTIALLY_PAID",
@@ -2452,8 +3230,8 @@ const paymentResolvers = {
                       updatedEntry.player1Entry.lastName,
                     player2Name: updatedEntry.player2Entry
                       ? updatedEntry.player2Entry.firstName +
-                      " " +
-                      updatedEntry.player2Entry.lastName
+                        " " +
+                        updatedEntry.player2Entry.lastName
                       : null,
                   },
                   eventName: (updatedEntry.event as any).name,
@@ -2476,19 +3254,22 @@ const paymentResolvers = {
           }),
         );
 
-        // Enrich payment data for subscription
-        const enrichedPayment = await enrichPaymentForSubscription(
-          payment,
-          existingEntries,
-        );
+        // Enrich payment data for subscription and publish
+        for (const payment of createdPayments) {
+          const enrichedPayment = await enrichPaymentForSubscription(
+            payment,
+            existingEntries,
+          );
 
-        pubsub.publish(SUB_TRIGGER, {
-          paymentChanged: {
-            type: "CREATE",
-            payment: enrichedPayment,
-          },
-        });
+          pubsub.publish(SUB_TRIGGER, {
+            paymentChanged: {
+              type: "CREATE",
+              payment: enrichedPayment,
+            },
+          });
+        }
 
+        // Send email notification
         const tournament = existingEntries[0]?.event?.tournament;
         const allPlayersEmails = existingEntries
           .flatMap((entry) => [
@@ -2499,24 +3280,51 @@ const paymentResolvers = {
             (email, index, self) => email && self.indexOf(email) === index,
           );
 
+        const splitPaymentsInfo = createdPayments.map((p) => {
+          const entryId = p.entryList[0]?.entry;
+          const entry = existingEntries.find(
+            (e) => e._id.toString() === entryId?.toString(),
+          );
+          return {
+            referenceNumber: p.referenceNumber || "N/A",
+            amount: p.amount,
+            entryNumber: entry?.entryNumber || "Unknown",
+          };
+        });
+
         await transporter.sendMail({
           from: `"${tournament?.name}" <${process.env.SMTP_USER}>`,
           to: allPlayersEmails.filter(Boolean).join(", "),
           replyTo: process.env.REPLY_TO,
           cc: process.env.CC,
-          subject: `${tournament?.name} | Payment Sent Under Review`,
+          subject:
+            createdPayments.length > 1
+              ? `${tournament?.name} | ${createdPayments.length} Payments Created`
+              : `${tournament?.name} | Payment Sent Under Review`,
           html: await render(
             createElement(PaymentSentEmail, {
-              payment,
+              payment: {
+                referenceNumber: args.input.referenceNumber || "NO-REF",
+                amount: totalPaymentAmount,
+                payerName: args.input.payerName,
+                method: args.input.method,
+                paymentDate: args.input.paymentDate,
+              },
               entries: existingEntries,
               tournament: tournament as ITournament,
+              isSplitPayment: createdPayments.length > 1,
+              splitCount: createdPayments.length,
+              splitPayments: splitPaymentsInfo,
             }),
           ),
         });
 
         return {
           ok: true,
-          message: "Payment successfully saved",
+          message:
+            createdPayments.length > 1
+              ? `Payment successfully split into ${createdPayments.length} separate payments for ${paymentDistribution.length} entr${paymentDistribution.length === 1 ? "y" : "ies"}.`
+              : "Payment successfully saved",
         };
       } catch (error) {
         if (ctx.user?._id) {
@@ -2547,15 +3355,460 @@ const paymentResolvers = {
       }
     }),
 
+    // Split na bulk payment
+    // createPaymentByAdmin: compose(
+    //   validateAuth({
+    //     allowedRoles: [
+    //       Role.ADMIN,
+    //       Role.ORGANIZER,
+    //       Role.SUPPORT,
+    //       Role.ACCOUNTING,
+    //     ],
+    //   }),
+    //   validateInput(CreatePaymentSchema),
+    // )(async (_: any, args: { input: IPaymentInput }, ctx: IContext) => {
+    //   try {
+    //     const entryNumbers = args.input.entryList.flatMap((e) => e.entry);
+    //     const userId = ctx.user?._id;
+
+    //     const existingEntries = await Entry.find({
+    //       entryNumber: { $in: entryNumbers },
+    //     }).populate([
+    //       {
+    //         path: "event",
+    //         populate: { path: "tournament" },
+    //       },
+    //     ]);
+
+    //     const existingEntryNumbers = existingEntries.map((e) => e.entryNumber);
+    //     const missingEntryNumbers = entryNumbers.filter(
+    //       (num) => !existingEntryNumbers.includes(num),
+    //     );
+
+    //     if (missingEntryNumbers.length > 0) {
+    //       throw new GraphQLError(
+    //         `Entries not found: ${missingEntryNumbers.join(", ")}`,
+    //         {
+    //           extensions: { code: "NOT_FOUND" },
+    //         },
+    //       );
+    //     }
+
+    //     const latestEntryStatuses = existingEntries.map(
+    //       (entry) => entry.statuses[entry.statuses.length - 1]?.status,
+    //     );
+
+    //     if (
+    //       latestEntryStatuses.some(
+    //         (status) =>
+    //           ![
+    //             EntryStatus.PAYMENT_PENDING,
+    //             EntryStatus.PAYMENT_PARTIALLY_PAID,
+    //             EntryStatus.PAYMENT_VERIFIED,
+    //           ].includes(status as EntryStatus),
+    //       )
+    //     ) {
+    //       throw new GraphQLError(
+    //         `The following entries cannot be paid due to their current entry status: [${existingEntries
+    //           .filter(
+    //             (_, i) =>
+    //               latestEntryStatuses[i] !== EntryStatus.PAYMENT_PENDING &&
+    //               latestEntryStatuses[i] !==
+    //                 EntryStatus.PAYMENT_PARTIALLY_PAID &&
+    //               latestEntryStatuses[i] !== EntryStatus.PAYMENT_VERIFIED,
+    //           )
+    //           .map((e) => e.entryNumber)
+    //           .join(", ")}]`,
+    //         {
+    //           extensions: { code: "INVALID_OPERATION" },
+    //         },
+    //       );
+    //     }
+
+    //     type PaymentDistributionItem = {
+    //       entryId: Types.ObjectId;
+    //       entry: IEntry;
+    //       amountPaid: number;
+    //       isFullyPaid: boolean;
+    //       newPendingAmount: number;
+    //     };
+
+    //     const entriesWithPending = existingEntries.map((entry) => {
+    //       const lastTransaction =
+    //         entry.transactions?.[entry.transactions?.length - 1];
+    //       const pendingAmount = lastTransaction?.pendingAmount || 0;
+
+    //       return {
+    //         entry,
+    //         pendingAmount,
+    //       };
+    //     });
+
+    //     const totalPendingAmount = entriesWithPending.reduce(
+    //       (sum, item) => sum + item.pendingAmount,
+    //       0,
+    //     );
+    //     const totalPaymentAmount = args.input.amount;
+
+    //     // Calculate distribution per entry
+    //     const sortedEntries = [...entriesWithPending].sort(
+    //       (a, b) => b.pendingAmount - a.pendingAmount,
+    //     );
+    //     const paymentDistribution: PaymentDistributionItem[] = [];
+    //     let remainingPayment = totalPaymentAmount;
+
+    //     for (const entryItem of args.input.entryList) {
+    //       const entryWithPending = entriesWithPending.find((item) =>
+    //         entryItem.entry.includes(item.entry.entryNumber),
+    //       );
+
+    //       if (!entryWithPending) continue;
+    //       if (remainingPayment <= 0) break;
+
+    //       const amountForThisEntry = Math.min(
+    //         remainingPayment,
+    //         entryWithPending.pendingAmount,
+    //       );
+    //       const isFullyPaid =
+    //         amountForThisEntry >= entryWithPending.pendingAmount;
+    //       const newPendingAmount =
+    //         entryWithPending.pendingAmount - amountForThisEntry;
+
+    //       paymentDistribution.push({
+    //         entryId: entryWithPending.entry._id,
+    //         entry: entryWithPending.entry,
+    //         amountPaid: amountForThisEntry,
+    //         isFullyPaid,
+    //         newPendingAmount: newPendingAmount,
+    //       });
+
+    //       remainingPayment -= amountForThisEntry;
+    //     }
+
+    //     const lastEntry = paymentDistribution[paymentDistribution.length - 1];
+    //     if (lastEntry) {
+    //       lastEntry.newPendingAmount -= remainingPayment;
+    //       lastEntry.amountPaid += remainingPayment;
+    //     }
+
+    //     const totalOverpayment = remainingPayment > 0 ? remainingPayment : 0;
+
+    //     // ============= SPLIT INTO SEPARATE PAYMENTS =============
+    //     const createdPayments: any[] = [];
+
+    //     for (const distribution of paymentDistribution) {
+    //       // Generate a unique reference number for each split payment
+    //       const splitReferenceNumber = args.input.referenceNumber
+    //         ? `${args.input.referenceNumber}-${distribution.entry.entryNumber}`
+    //         : `SPLIT-${Date.now()}-${distribution.entry.entryNumber}`;
+
+    //       // Calculate the amount for this specific entry payment
+    //       const entryAmount = distribution.amountPaid;
+
+    //       // Create a separate payment for this entry
+    //       const splitPayment = await Payment.create({
+    //         payerName: args.input.payerName,
+    //         referenceNumber: splitReferenceNumber,
+    //         amount: entryAmount,
+    //         method: args.input.method,
+    //         proofOfPaymentURL: args.input.proofOfPaymentURL,
+    //         paymentDate: args.input.paymentDate,
+    //         entryList: [
+    //           {
+    //             entry: distribution.entryId,
+    //             isFullyPaid: distribution.isFullyPaid,
+    //           },
+    //         ],
+    //         statuses: [
+    //           {
+    //             status: PaymentStatus.SENT,
+    //             date: new Date(),
+    //             by: ctx.user?._id,
+    //           },
+    //         ],
+    //         remarks: args.input.remarks || [],
+    //       });
+
+    //       createdPayments.push(splitPayment);
+
+    //       // Update the entry with the payment transaction
+    //       const thisEntry = distribution.entry;
+    //       const entryFee =
+    //         thisEntry.transactions?.find(
+    //           (t: any) => t.transactionType === TransactionType.INITIAL_FEE,
+    //         )?.pendingAmount || 0;
+
+    //       // Calculate total paid after this payment
+    //       const allPaymentsForEntry = await Payment.find({
+    //         "entryList.entry": thisEntry._id,
+    //         _id: { $ne: splitPayment._id },
+    //       });
+
+    //       let totalPaidForEntry = 0;
+    //       for (const p of allPaymentsForEntry) {
+    //         const latestStatus = p.statuses[p.statuses.length - 1]?.status;
+    //         if (
+    //           latestStatus !== PaymentStatus.REJECTED &&
+    //           latestStatus !== PaymentStatus.CANCELLED
+    //         ) {
+    //           totalPaidForEntry += p.amount;
+    //         }
+    //       }
+    //       totalPaidForEntry += entryAmount;
+
+    //       const newPendingAmount = Math.max(0, entryFee - totalPaidForEntry);
+    //       const isEntryNowFullyPaid = totalPaidForEntry >= entryFee;
+
+    //       let newStatus: EntryStatus;
+    //       if (newPendingAmount < 0) {
+    //         newStatus = EntryStatus.PAYMENT_PAID;
+    //       } else if (newPendingAmount === 0) {
+    //         newStatus = EntryStatus.PAYMENT_PAID;
+    //       } else if (totalPaidForEntry > 0) {
+    //         newStatus = EntryStatus.PAYMENT_PARTIALLY_PAID;
+    //       } else {
+    //         newStatus = EntryStatus.PAYMENT_PENDING;
+    //       }
+
+    //       const newTransaction = {
+    //         transactionId: splitPayment._id.toString(),
+    //         transactionType: TransactionType.BALANCE_PAYMENT,
+    //         pendingAmount: newPendingAmount,
+    //         amountChanged: entryAmount,
+    //         transactionDate: new Date(),
+    //       };
+
+    //       await Entry.findByIdAndUpdate(
+    //         thisEntry._id,
+    //         {
+    //           $push: {
+    //             statuses: {
+    //               status: newStatus,
+    //               date: new Date(),
+    //               by: ctx.user?._id || null,
+    //               reason: `Payment of ₱${entryAmount.toFixed(2)} - Payment Ref: ${splitReferenceNumber}${newPendingAmount < 0 ? ` (Excess: ₱${Math.abs(newPendingAmount).toFixed(2)})` : ""}`,
+    //             },
+    //             transactions: newTransaction,
+    //           },
+    //         },
+    //         {
+    //           new: true,
+    //           populate: {
+    //             path: "event",
+    //             populate: { path: "tournament" },
+    //           },
+    //         },
+    //       );
+
+    //       // Log individual payment creation
+    //       if (userId) {
+    //         try {
+    //           const Log = logsModel;
+    //           await Log.create({
+    //             user: userId,
+    //             action: `Created split payment ${splitReferenceNumber} for entry ${thisEntry.entryNumber}`,
+    //             metadata: {
+    //               paymentId: splitPayment._id,
+    //               referenceNumber: splitReferenceNumber,
+    //               amount: entryAmount,
+    //               entryNumber: thisEntry.entryNumber,
+    //               originalPaymentReference: args.input.referenceNumber,
+    //               originalAmount: totalPaymentAmount,
+    //               createdBy: {
+    //                 userId: userId,
+    //                 email: ctx.user?.email,
+    //                 name: ctx.user?.name,
+    //               },
+    //             },
+    //           });
+    //         } catch (logError) {
+    //           console.error("Failed to create split payment log:", logError);
+    //         }
+    //       }
+
+    //       // Publish entry changed event
+    //       const updatedEntry = await Entry.findById(thisEntry._id)
+    //         .populate({ path: "event", populate: { path: "tournament" } })
+    //         .populate("player1Entry")
+    //         .populate("player2Entry");
+
+    //       if (updatedEntry) {
+    //         pubsub.publish("ENTRY_CHANGED", {
+    //           entryChanged: {
+    //             type: distribution.isFullyPaid ? "PAID" : "PARTIALLY_PAID",
+    //             entry: {
+    //               _id: updatedEntry._id,
+    //               dateUpdated: new Date(),
+    //               entryNumber: updatedEntry.entryNumber,
+    //               entryKey: updatedEntry.entryKey,
+    //               playerList: {
+    //                 player1Name:
+    //                   updatedEntry.player1Entry.firstName +
+    //                   " " +
+    //                   updatedEntry.player1Entry.lastName,
+    //                 player2Name: updatedEntry.player2Entry
+    //                   ? updatedEntry.player2Entry.firstName +
+    //                     " " +
+    //                     updatedEntry.player2Entry.lastName
+    //                   : null,
+    //               },
+    //               eventName: (updatedEntry.event as any)?.name,
+    //               tournamentName: (updatedEntry.event as any)?.tournament?.name,
+    //               club: updatedEntry.club,
+    //               isInSoftware: updatedEntry.isInSoftware,
+    //               isEarlyBird: updatedEntry.isEarlyBird,
+    //               currentStatus: newStatus,
+    //               pendingAmount: newPendingAmount,
+    //               latestPaymentAmount: entryAmount,
+    //               totalPaid: totalPaidForEntry,
+    //               transactions: updatedEntry.transactions,
+    //             },
+    //           },
+    //         });
+    //       }
+
+    //       // Publish payment changed event for each split payment
+    //       const enrichedSplitPayment = await enrichPaymentForSubscription(
+    //         splitPayment,
+    //         [thisEntry],
+    //       );
+
+    //       pubsub.publish(SUB_TRIGGER, {
+    //         paymentChanged: {
+    //           type: "CREATE",
+    //           payment: enrichedSplitPayment,
+    //         },
+    //       });
+    //     }
+
+    //     // Send email notification (only once for the original bulk payment)
+    //     const tournament = existingEntries[0]?.event?.tournament;
+    //     const allPlayersEmails = existingEntries
+    //       .flatMap((entry) => [
+    //         entry.player1Entry.email,
+    //         entry.player2Entry?.email,
+    //       ])
+    //       .filter(
+    //         (email, index, self) => email && self.indexOf(email) === index,
+    //       );
+
+    //     const splitPaymentsInfo = createdPayments.map((p) => {
+    //       // Get the entry number from the payment's entryList
+    //       const entryId = p.entryList[0]?.entry;
+    //       const entry = existingEntries.find(
+    //         (e) => e._id.toString() === entryId?.toString(),
+    //       );
+    //       return {
+    //         referenceNumber: p.referenceNumber || "N/A",
+    //         amount: p.amount,
+    //         entryNumber: entry?.entryNumber || "Unknown",
+    //       };
+    //     });
+
+    //     // Send email asynchronously
+    //     Promise.resolve()
+    //       .then(async () => {
+    //         try {
+    //           if (!tournament) {
+    //             console.error("Tournament not found for email notification");
+    //             return;
+    //           }
+
+    //           if (allPlayersEmails.length === 0) {
+    //             console.error(
+    //               "No valid email addresses found for payment notification",
+    //             );
+    //             return;
+    //           }
+
+    //           // Ensure referenceNumber has a value
+    //           const referenceNumber =
+    //             args.input.referenceNumber || "NO-REF-NUMBER";
+
+    //           await transporter.sendMail({
+    //             from: `"${tournament?.name}" <${process.env.SMTP_USER}>`,
+    //             to: allPlayersEmails.join(", "),
+    //             replyTo: process.env.REPLY_TO,
+    //             cc: process.env.CC,
+    //             subject: `${tournament?.name} | Payment Confirmation - ${createdPayments.length} Payment${createdPayments.length > 1 ? "s" : ""} Created`,
+    //             html: await render(
+    //               createElement(PaymentSentEmail, {
+    //                 payment: {
+    //                   referenceNumber: referenceNumber,
+    //                   amount: totalPaymentAmount,
+    //                   payerName: args.input.payerName,
+    //                   method: args.input.method,
+    //                   paymentDate: args.input.paymentDate,
+    //                 },
+    //                 entries: existingEntries,
+    //                 tournament: tournament as ITournament,
+    //                 isSplitPayment: createdPayments.length > 1,
+    //                 splitCount: createdPayments.length,
+    //                 splitPayments: splitPaymentsInfo,
+    //               }),
+    //             ),
+    //           });
+
+    //           console.log(
+    //             `✓ Email sent for split payment (${createdPayments.length} payments)`,
+    //           );
+    //         } catch (emailError) {
+    //           console.error(
+    //             "Failed to send payment confirmation email:",
+    //             emailError,
+    //           );
+    //         }
+    //       })
+    //       .catch((error) => {
+    //         console.error("Unhandled error in email sending promise:", error);
+    //       });
+
+    //     return {
+    //       ok: true,
+    //       message: `Payment successfully split into ${createdPayments.length} separate payments for ${paymentDistribution.length} entr${paymentDistribution.length === 1 ? "y" : "ies"}. Each entry now has its own payment record that can be managed independently.`,
+    //     };
+    //   } catch (error) {
+    //     if (ctx.user?._id) {
+    //       try {
+    //         const Log = logsModel;
+    //         await Log.create({
+    //           user: ctx.user._id,
+    //           action: `Failed to create split payment`,
+    //           metadata: {
+    //             error: (error as any).message,
+    //             entryNumbers: args.input.entryList
+    //               .flatMap((e) => e.entry)
+    //               .join(", "),
+    //             amount: args.input.amount,
+    //             attemptedBy: {
+    //               userId: ctx.user._id,
+    //               email: ctx.user.email,
+    //               name: ctx.user.name,
+    //             },
+    //           },
+    //         });
+    //       } catch (logError) {
+    //         console.error("Failed to create error log:", logError);
+    //       }
+    //     }
+
+    //     throw error;
+    //   }
+    // }),
+
     createPaymentByAdmin: compose(
       validateAuth({
-        allowedRoles: [Role.ADMIN, Role.ORGANIZER, Role.SUPPORT, Role.ACCOUNTING],
+        allowedRoles: [
+          Role.ADMIN,
+          Role.ORGANIZER,
+          Role.SUPPORT,
+          Role.ACCOUNTING,
+        ],
       }),
       validateInput(CreatePaymentSchema),
     )(async (_: any, args: { input: IPaymentInput }, ctx: IContext) => {
       try {
         const entryNumbers = args.input.entryList.flatMap((e) => e.entry);
-
         const userId = ctx.user?._id;
 
         const existingEntries = await Entry.find({
@@ -2601,7 +3854,7 @@ const paymentResolvers = {
                 (_, i) =>
                   latestEntryStatuses[i] !== EntryStatus.PAYMENT_PENDING &&
                   latestEntryStatuses[i] !==
-                  EntryStatus.PAYMENT_PARTIALLY_PAID &&
+                    EntryStatus.PAYMENT_PARTIALLY_PAID &&
                   latestEntryStatuses[i] !== EntryStatus.PAYMENT_VERIFIED,
               )
               .map((e) => e.entryNumber)
@@ -2670,105 +3923,174 @@ const paymentResolvers = {
             entry: entryWithPending.entry,
             amountPaid: amountForThisEntry,
             isFullyPaid,
-            newPendingAmount: newPendingAmount, // This will be negative for overpayments
+            newPendingAmount: newPendingAmount,
           });
 
           remainingPayment -= amountForThisEntry;
         }
 
-        // Handle remaining payment (overpayment) by adding to the last entry as excess
         const lastEntry = paymentDistribution[paymentDistribution.length - 1];
         if (lastEntry) {
           lastEntry.newPendingAmount -= remainingPayment;
           lastEntry.amountPaid += remainingPayment;
         }
-        // Calculate if there's any overpayment for logging
+
         const totalOverpayment = remainingPayment > 0 ? remainingPayment : 0;
 
-        const payment = await Payment.create({
-          ...args.input,
-          entryList: paymentDistribution.map((item) => ({
-            entry: [item.entryId],
-            isFullyPaid: item.isFullyPaid,
-          })),
-          statuses: [
-            {
-              status: PaymentStatus.SENT,
-              date: new Date(),
-              by: ctx.user?._id,
-            },
-          ],
-        });
+        // ============= SPLIT INTO SEPARATE PAYMENTS =============
+        const createdPayments: any[] = [];
+
+        for (const distribution of paymentDistribution) {
+          // Generate a unique reference number for each split payment
+          const splitReferenceNumber = args.input.referenceNumber
+            ? `${args.input.referenceNumber}`
+            : `ADMIN-${Date.now()}-${distribution.entry.entryNumber}`;
+
+          // Calculate total refunds so far (for this entry)
+          const totalRefundsSoFar =
+            distribution.entry.transactions
+              ?.filter(
+                (t: any) =>
+                  t.transactionType === TransactionType.REFUND_PAYMENT,
+              )
+              .reduce(
+                (sum: number, t: any) => sum + Math.abs(t.amountChanged),
+                0,
+              ) || 0;
+
+          // Calculate total paid so far (including this payment)
+          const totalPaidSoFar =
+            (distribution.entry.transactions
+              ?.filter(
+                (t: any) =>
+                  t.transactionType === TransactionType.BALANCE_PAYMENT &&
+                  t.amountChanged > 0,
+              )
+              .reduce(
+                (sum: number, t: any) => sum + (t.amountChanged || 0),
+                0,
+              ) || 0) + distribution.amountPaid;
+
+          // Calculate net paid after this payment and all refunds
+          const netPaidAfterThisPayment = totalPaidSoFar - totalRefundsSoFar;
+
+          // Calculate entry fee
+          const eventPrice =
+            distribution.entry.event.type === "DOUBLES"
+              ? distribution.entry.isEarlyBird
+                ? (distribution.entry.event.earlyBirdPricePerPlayer || 0) * 2
+                : (distribution.entry.event.pricePerPlayer || 0) * 2
+              : distribution.entry.isEarlyBird
+                ? distribution.entry.event.earlyBirdPricePerPlayer || 0
+                : distribution.entry.event.pricePerPlayer || 0;
+
+          const isFullyPaidAfterThisPayment =
+            netPaidAfterThisPayment >= eventPrice;
+
+          // Create a separate payment for this entry
+          const splitPayment = await Payment.create({
+            payerName: args.input.payerName,
+            referenceNumber: splitReferenceNumber,
+            amount: distribution.amountPaid,
+            method: args.input.method,
+            proofOfPaymentURL: args.input.proofOfPaymentURL,
+            paymentDate: args.input.paymentDate,
+            entryList: [
+              {
+                entry: distribution.entryId,
+                isFullyPaid:
+                  distribution.isFullyPaid || isFullyPaidAfterThisPayment,
+              },
+            ],
+            statuses: [
+              {
+                status: PaymentStatus.SENT,
+                date: new Date(),
+                by: ctx.user?._id,
+              },
+            ],
+            remarks: args.input.remarks || [],
+          });
+
+          createdPayments.push(splitPayment);
+        }
 
         if (userId) {
           try {
             const Log = logsModel;
-
             const entryNumbersList = existingEntries
               .map((e) => e.entryNumber)
               .join(", ");
             const payerName = args.input.payerName || "Anonymous";
             const paymentMethod = args.input.method || "Unknown";
 
-            await Log.create({
-              user: userId,
-              action: `Created payment ${payment.referenceNumber} for entries: ${entryNumbersList}`,
-              metadata: {
-                paymentId: payment._id,
-                referenceNumber: payment.referenceNumber,
-                amount: payment.amount,
-                method: paymentMethod,
-                payerName: payerName,
-                paymentDate: payment.paymentDate,
-                entries: entryNumbersList,
-                entryCount: existingEntries.length,
-                createdBy: {
-                  userId: userId,
-                  email: ctx.user?.email,
-                  name: ctx.user?.name,
+            for (const payment of createdPayments) {
+              await Log.create({
+                user: userId,
+                action: `Created payment ${payment.referenceNumber} for entries: ${entryNumbersList}`,
+                metadata: {
+                  paymentId: payment._id,
+                  referenceNumber: payment.referenceNumber,
+                  amount: payment.amount,
+                  method: paymentMethod,
+                  payerName: payerName,
+                  paymentDate: payment.paymentDate,
+                  entries: entryNumbersList,
+                  entryCount: existingEntries.length,
+                  createdBy: {
+                    userId: userId,
+                    email: ctx.user?.email,
+                    name: ctx.user?.name,
+                  },
+                  distribution: paymentDistribution.map((dist) => ({
+                    entryNumber: dist.entry.entryNumber,
+                    amountPaid: dist.amountPaid,
+                    isFullyPaid: dist.isFullyPaid,
+                    newPendingAmount: dist.newPendingAmount,
+                  })),
+                  totalPendingAmount: totalPendingAmount,
+                  totalPaymentAmount: totalPaymentAmount,
+                  overpayment: totalOverpayment,
                 },
-                distribution: paymentDistribution.map((dist) => ({
-                  entryNumber: dist.entry.entryNumber,
-                  amountPaid: dist.amountPaid,
-                  isFullyPaid: dist.isFullyPaid,
-                  newPendingAmount: dist.newPendingAmount,
-                })),
-                totalPendingAmount: totalPendingAmount,
-                totalPaymentAmount: totalPaymentAmount,
-                overpayment: totalOverpayment,
-              },
-            });
+              });
+            }
           } catch (logError) {
             console.error("Failed to create payment log:", logError);
           }
         } else {
-          console.error(
-            `Payment created anonymously: ${payment.referenceNumber}`,
-          );
+          console.error(`Payment created anonymously`);
         }
 
+        // Update entries with payment transactions (preserving original logic)
         await Promise.all(
-          paymentDistribution.map(async (dist) => {
+          paymentDistribution.map(async (dist, index) => {
             const thisEntry = dist.entry;
+            const payment = createdPayments[index];
 
-            // Calculate total refunds so far
+            // Calculate total refunds so far (for entry status determination)
             const totalRefundsSoFar =
               thisEntry.transactions
                 ?.filter(
-                  (t) => t.transactionType === TransactionType.REFUND_PAYMENT,
+                  (t: any) =>
+                    t.transactionType === TransactionType.REFUND_PAYMENT,
                 )
-                .reduce((sum, t) => sum + Math.abs(t.amountChanged), 0) || 0;
+                .reduce(
+                  (sum: number, t: any) => sum + Math.abs(t.amountChanged),
+                  0,
+                ) || 0;
 
             // Calculate total paid so far (including this payment)
             const totalPaidSoFar =
               (thisEntry.transactions
                 ?.filter(
-                  (t) =>
+                  (t: any) =>
                     t.transactionType === TransactionType.BALANCE_PAYMENT &&
                     t.amountChanged > 0,
                 )
-                .reduce((sum, t) => sum + (t.amountChanged || 0), 0) || 0) +
-              dist.amountPaid;
+                .reduce(
+                  (sum: number, t: any) => sum + (t.amountChanged || 0),
+                  0,
+                ) || 0) + dist.amountPaid;
 
             // Calculate net paid after this payment and all refunds
             const netPaidAfterThisPayment = totalPaidSoFar - totalRefundsSoFar;
@@ -2786,8 +4108,10 @@ const paymentResolvers = {
             const isFullyPaidAfterThisPayment =
               netPaidAfterThisPayment >= eventPrice;
 
+            // Determine new status based on pending amount and payment status (ORIGINAL LOGIC)
             let newStatus: EntryStatus;
             if (dist.newPendingAmount < 0) {
+              // Overpayment case - still considered paid but with excess
               newStatus = EntryStatus.PAYMENT_PAID;
             } else if (isFullyPaidAfterThisPayment) {
               newStatus = EntryStatus.PAYMENT_PAID;
@@ -2829,7 +4153,7 @@ const paymentResolvers = {
 
             if (!updatedEntry) return;
 
-            // Calculate all the fields needed for the frontend
+            // Calculate all the fields needed for the frontend (ORIGINAL LOGIC)
             const lastTransaction =
               updatedEntry.transactions?.[updatedEntry.transactions.length - 1];
             const pendingAmount = lastTransaction?.pendingAmount ?? 0;
@@ -2904,7 +4228,7 @@ const paymentResolvers = {
               ? Math.abs(dist.newPendingAmount)
               : 0;
 
-            // Publish with all the fields needed for the frontend
+            // Publish with all the fields needed for the frontend (ORIGINAL LOGIC)
             pubsub.publish("ENTRY_CHANGED", {
               entryChanged: {
                 type: dist.isFullyPaid ? "PAID" : "PARTIALLY_PAID",
@@ -2920,8 +4244,8 @@ const paymentResolvers = {
                       updatedEntry.player1Entry.lastName,
                     player2Name: updatedEntry.player2Entry
                       ? updatedEntry.player2Entry.firstName +
-                      " " +
-                      updatedEntry.player2Entry.lastName
+                        " " +
+                        updatedEntry.player2Entry.lastName
                       : null,
                   },
                   eventName: (updatedEntry.event as any).name,
@@ -2944,38 +4268,52 @@ const paymentResolvers = {
           }),
         );
 
-        // Enrich payment data for subscription
-        const enrichedPayment = await enrichPaymentForSubscription(
-          payment,
-          existingEntries,
-        );
+        // Enrich payment data for subscription and publish
+        for (const payment of createdPayments) {
+          const enrichedPayment = await enrichPaymentForSubscription(
+            payment,
+            existingEntries,
+          );
 
-        pubsub.publish(SUB_TRIGGER, {
-          paymentChanged: {
-            type: "CREATE",
-            payment: enrichedPayment,
-          },
+          pubsub.publish(SUB_TRIGGER, {
+            paymentChanged: {
+              type: "CREATE",
+              payment: enrichedPayment,
+            },
+          });
+        }
+
+        // Send email notification
+        const tournament = existingEntries[0]?.event?.tournament;
+        const allPlayersEmails = existingEntries
+          .flatMap((entry) => [
+            entry.player1Entry.email,
+            entry.player2Entry?.email,
+          ])
+          .filter(
+            (email, index, self) => email && self.indexOf(email) === index,
+          );
+
+        const splitPaymentsInfo = createdPayments.map((p) => {
+          const entryId = p.entryList[0]?.entry;
+          const entry = existingEntries.find(
+            (e) => e._id.toString() === entryId?.toString(),
+          );
+          return {
+            referenceNumber: p.referenceNumber || "N/A",
+            amount: p.amount,
+            entryNumber: entry?.entryNumber || "Unknown",
+          };
         });
 
         // Send email asynchronously
         Promise.resolve()
           .then(async () => {
             try {
-              const tournament = existingEntries[0]?.event?.tournament;
               if (!tournament) {
                 console.error("Tournament not found for email notification");
                 return;
               }
-
-              const allPlayersEmails = existingEntries
-                .flatMap((entry) => [
-                  entry.player1Entry.email,
-                  entry.player2Entry?.email,
-                ])
-                .filter(
-                  (email, index, self) =>
-                    email && self.indexOf(email) === index,
-                );
 
               if (allPlayersEmails.length === 0) {
                 console.error(
@@ -2984,46 +4322,44 @@ const paymentResolvers = {
                 return;
               }
 
+              const referenceNumber =
+                args.input.referenceNumber || "NO-REF-NUMBER";
+
               await transporter.sendMail({
                 from: `"${tournament?.name}" <${process.env.SMTP_USER}>`,
                 to: allPlayersEmails.join(", "),
                 replyTo: process.env.REPLY_TO,
                 cc: process.env.CC,
-                subject: `${tournament?.name} | Payment Sent Under Review`,
+                subject:
+                  createdPayments.length > 1
+                    ? `${tournament?.name} | ${createdPayments.length} Payments Created`
+                    : `${tournament?.name} | Payment Sent Under Review`,
                 html: await render(
                   createElement(PaymentSentEmail, {
-                    payment,
+                    payment: {
+                      referenceNumber: referenceNumber,
+                      amount: totalPaymentAmount,
+                      payerName: args.input.payerName,
+                      method: args.input.method,
+                      paymentDate: args.input.paymentDate,
+                    },
                     entries: existingEntries,
                     tournament: tournament as ITournament,
+                    isSplitPayment: createdPayments.length > 1,
+                    splitCount: createdPayments.length,
+                    splitPayments: splitPaymentsInfo,
                   }),
                 ),
               });
+
+              console.log(
+                `✓ Email sent for ${createdPayments.length} payment(s)`,
+              );
             } catch (emailError) {
               console.error(
                 "Failed to send payment confirmation email:",
                 emailError,
               );
-
-              try {
-                const Log = logsModel;
-                await Log.create({
-                  user: userId,
-                  action: `Failed to send email for payment ${payment.referenceNumber}`,
-                  metadata: {
-                    paymentId: payment._id,
-                    paymentReference: payment.referenceNumber,
-                    error:
-                      emailError instanceof Error
-                        ? emailError.message
-                        : String(emailError),
-                    entries: existingEntries
-                      .map((e) => e.entryNumber)
-                      .join(", "),
-                  },
-                });
-              } catch (logError) {
-                console.error("Failed to log email error:", logError);
-              }
             }
           })
           .catch((error) => {
@@ -3032,7 +4368,10 @@ const paymentResolvers = {
 
         return {
           ok: true,
-          message: "Payment successfully saved",
+          message:
+            createdPayments.length > 1
+              ? `Payment successfully split into ${createdPayments.length} separate payments for ${paymentDistribution.length} entr${paymentDistribution.length === 1 ? "y" : "ies"}. Each entry now has its own payment record that can be managed independently.`
+              : "Payment successfully saved",
         };
       } catch (error) {
         if (ctx.user?._id) {
@@ -3353,15 +4692,15 @@ const paymentResolvers = {
 
               const hasPaymentVerifiedForThisPayment = payment.referenceNumber
                 ? entry.statuses.some(
-                  (s) =>
-                    s.status === EntryStatus.PAYMENT_VERIFIED &&
-                    s.reason?.includes(payment.referenceNumber as string),
-                )
+                    (s) =>
+                      s.status === EntryStatus.PAYMENT_VERIFIED &&
+                      s.reason?.includes(payment.referenceNumber as string),
+                  )
                 : entry.statuses.some(
-                  (s) =>
-                    s.status === EntryStatus.PAYMENT_VERIFIED &&
-                    s.reason?.includes(payment._id.toString()),
-                );
+                    (s) =>
+                      s.status === EntryStatus.PAYMENT_VERIFIED &&
+                      s.reason?.includes(payment._id.toString()),
+                  );
 
               let reasonMessage = "";
 
@@ -3678,8 +5017,8 @@ const paymentResolvers = {
                         entry.player1Entry.lastName,
                       player2Name: entry.player2Entry
                         ? entry.player2Entry.firstName +
-                        " " +
-                        entry.player2Entry.lastName
+                          " " +
+                          entry.player2Entry.lastName
                         : null,
                     },
                     eventName: entry.event.name,
@@ -3778,7 +5117,8 @@ const paymentResolvers = {
         }
 
         // Get the current status
-        const currentStatus = payment.statuses[payment.statuses.length - 1]?.status;
+        const currentStatus =
+          payment.statuses[payment.statuses.length - 1]?.status;
 
         // Find the previous status (before it was verified or rejected)
         let previousStatus: PaymentStatus = PaymentStatus.SENT;
@@ -3817,7 +5157,9 @@ const paymentResolvers = {
           .join(", ");
 
         // Check if this is a rejected payment (has REFUND_PAYMENT transaction)
-        const isRejectedPayment = currentStatus === PaymentStatus.REJECTED || currentStatus === PaymentStatus.DUPLICATE;
+        const isRejectedPayment =
+          currentStatus === PaymentStatus.REJECTED ||
+          currentStatus === PaymentStatus.DUPLICATE;
 
         // Process each entry
         await Promise.all(
@@ -3841,7 +5183,10 @@ const paymentResolvers = {
               );
 
               // Remove the REFUND_PAYMENT transaction
-              if (refundTransactionIndex !== undefined && refundTransactionIndex !== -1) {
+              if (
+                refundTransactionIndex !== undefined &&
+                refundTransactionIndex !== -1
+              ) {
                 entry.transactions.splice(refundTransactionIndex, 1);
                 entry.markModified("transactions");
               }
@@ -3852,7 +5197,8 @@ const paymentResolvers = {
               // Calculate how much of this payment was applied to this entry
               let appliedAmount = 0;
               const paymentEntry = payment.entryList.find(
-                (item: any) => item.entry._id.toString() === entry._id.toString()
+                (item: any) =>
+                  item.entry._id.toString() === entry._id.toString(),
               );
 
               if (paymentEntry && paymentEntry.isFullyPaid) {
@@ -3872,8 +5218,13 @@ const paymentResolvers = {
 
               let otherPaymentsAmount = 0;
               for (const otherPayment of otherPayments) {
-                const otherStatus = otherPayment.statuses[otherPayment.statuses.length - 1]?.status;
-                if (otherStatus !== PaymentStatus.REJECTED && otherStatus !== PaymentStatus.CANCELLED) {
+                const otherStatus =
+                  otherPayment.statuses[otherPayment.statuses.length - 1]
+                    ?.status;
+                if (
+                  otherStatus !== PaymentStatus.REJECTED &&
+                  otherStatus !== PaymentStatus.CANCELLED
+                ) {
                   const otherTransaction = entry.transactions?.find(
                     (t: any) =>
                       t.transactionId === otherPayment._id.toString() &&
@@ -3885,8 +5236,12 @@ const paymentResolvers = {
                 }
               }
 
-              const totalPaymentsAfterRestore = otherPaymentsAmount + appliedAmount;
-              const newPendingAmount = Math.max(0, entryFee - totalPaymentsAfterRestore);
+              const totalPaymentsAfterRestore =
+                otherPaymentsAmount + appliedAmount;
+              const newPendingAmount = Math.max(
+                0,
+                entryFee - totalPaymentsAfterRestore,
+              );
 
               // Add the BALANCE_PAYMENT transaction back
               entry.transactions.push({
@@ -3909,7 +5264,10 @@ const paymentResolvers = {
 
               // Remove the REJECTED status and add the restored status
               // Find and remove statuses related to rejection
-              const rejectionDate = payment.statuses.find(s => s.status === PaymentStatus.REJECTED)?.date || payment.paymentDate;
+              const rejectionDate =
+                payment.statuses.find(
+                  (s) => s.status === PaymentStatus.REJECTED,
+                )?.date || payment.paymentDate;
               const statusesToRemove: number[] = [];
 
               if (entry.statuses && entry.statuses.length > 0) {
@@ -3971,17 +5329,32 @@ const paymentResolvers = {
                     pendingAmount: newPendingAmount,
                     transactions: updatedEntry.transactions,
                     totalPaid: totalPaymentsAfterRestore,
-                    totalRefundAmount: updatedEntry.transactions
-                      ?.filter((t: any) => t.transactionType === TransactionType.REFUND_PAYMENT)
-                      .reduce((sum: number, t: any) => sum + Math.abs(t.amountChanged), 0) || 0,
-                    hasRefunds: updatedEntry.transactions?.some((t: any) => t.transactionType === TransactionType.REFUND_PAYMENT) || false,
+                    totalRefundAmount:
+                      updatedEntry.transactions
+                        ?.filter(
+                          (t: any) =>
+                            t.transactionType ===
+                            TransactionType.REFUND_PAYMENT,
+                        )
+                        .reduce(
+                          (sum: number, t: any) =>
+                            sum + Math.abs(t.amountChanged),
+                          0,
+                        ) || 0,
+                    hasRefunds:
+                      updatedEntry.transactions?.some(
+                        (t: any) =>
+                          t.transactionType === TransactionType.REFUND_PAYMENT,
+                      ) || false,
                     hasOverpayment: totalPaymentsAfterRestore > entryFee,
-                    totalExcess: totalPaymentsAfterRestore > entryFee ? totalPaymentsAfterRestore - entryFee : 0,
+                    totalExcess:
+                      totalPaymentsAfterRestore > entryFee
+                        ? totalPaymentsAfterRestore - entryFee
+                        : 0,
                     latestPaymentAmount: appliedAmount,
                   },
                 },
               });
-
             } else {
               // ============= HANDLE REVERTING A VERIFIED PAYMENT (existing logic) =============
               // Find the payment transaction
@@ -3991,15 +5364,23 @@ const paymentResolvers = {
                   t.transactionType === TransactionType.BALANCE_PAYMENT,
               );
 
-              if (paymentTransactionIndex === undefined || paymentTransactionIndex === -1) {
-                console.log(`No payment transaction found for entry ${entry.entryNumber}`);
+              if (
+                paymentTransactionIndex === undefined ||
+                paymentTransactionIndex === -1
+              ) {
+                console.log(
+                  `No payment transaction found for entry ${entry.entryNumber}`,
+                );
                 return;
               }
 
-              const paymentTransaction = entry.transactions?.[paymentTransactionIndex];
+              const paymentTransaction =
+                entry.transactions?.[paymentTransactionIndex];
               if (!paymentTransaction) return;
 
-              const amountPaid = paymentTransaction.amountChanged || 0;
+              const amountPaid = paymentTransaction
+                ? paymentTransaction.amountChanged || 0
+                : 0;
 
               // Calculate total from ALL OTHER payments (excluding this one)
               const allOtherPayments = await Payment.find({
@@ -4009,15 +5390,21 @@ const paymentResolvers = {
 
               let totalOtherPaymentsAmount = 0;
               for (const otherPayment of allOtherPayments) {
-                const latestStatus = otherPayment.statuses[otherPayment.statuses.length - 1]?.status;
-                if (latestStatus !== PaymentStatus.REJECTED && latestStatus !== PaymentStatus.CANCELLED) {
+                const latestStatus =
+                  otherPayment.statuses[otherPayment.statuses.length - 1]
+                    ?.status;
+                if (
+                  latestStatus !== PaymentStatus.REJECTED &&
+                  latestStatus !== PaymentStatus.CANCELLED
+                ) {
                   const otherPaymentTransaction = entry.transactions?.find(
                     (t: any) =>
                       t.transactionId === otherPayment._id.toString() &&
                       t.transactionType === TransactionType.BALANCE_PAYMENT,
                   );
                   if (otherPaymentTransaction) {
-                    totalOtherPaymentsAmount += otherPaymentTransaction.amountChanged || 0;
+                    totalOtherPaymentsAmount +=
+                      otherPaymentTransaction.amountChanged || 0;
                   }
                 }
               }
@@ -4037,15 +5424,20 @@ const paymentResolvers = {
               }
 
               // Remove ONLY the VERIFIED and PAYMENT_VERIFIED statuses
-              const verificationDate = payment.statuses.find((s) => s.status === PaymentStatus.VERIFIED)?.date || payment.paymentDate;
+              const verificationDate =
+                payment.statuses.find(
+                  (s) => s.status === PaymentStatus.VERIFIED,
+                )?.date || payment.paymentDate;
               const statusesToRemove: number[] = [];
 
               if (entry.statuses && entry.statuses.length > 0) {
                 for (let i = 0; i < entry.statuses.length; i++) {
                   const statusEntry = entry.statuses[i];
                   if (statusEntry && statusEntry.date >= verificationDate) {
-                    if (statusEntry.status === EntryStatus.VERIFIED ||
-                      statusEntry.status === EntryStatus.PAYMENT_VERIFIED) {
+                    if (
+                      statusEntry.status === EntryStatus.VERIFIED ||
+                      statusEntry.status === EntryStatus.PAYMENT_VERIFIED
+                    ) {
                       statusesToRemove.push(i);
                     }
                   }
@@ -4056,7 +5448,8 @@ const paymentResolvers = {
                 entry.statuses.splice(statusesToRemove[i], 1);
               }
 
-              const lastStatus = entry.statuses[entry.statuses.length - 1]?.status;
+              const lastStatus =
+                entry.statuses[entry.statuses.length - 1]?.status;
               if (lastStatus !== newEntryStatus) {
                 entry.statuses.push({
                   status: newEntryStatus,
@@ -4100,12 +5493,28 @@ const paymentResolvers = {
                     pendingAmount: Math.max(0, entryFee - totalAllPayments),
                     transactions: updatedEntry.transactions,
                     totalPaid: totalAllPayments,
-                    totalRefundAmount: updatedEntry.transactions
-                      ?.filter((t: any) => t.transactionType === TransactionType.REFUND_PAYMENT)
-                      .reduce((sum: number, t: any) => sum + Math.abs(t.amountChanged), 0) || 0,
-                    hasRefunds: updatedEntry.transactions?.some((t: any) => t.transactionType === TransactionType.REFUND_PAYMENT) || false,
+                    totalRefundAmount:
+                      updatedEntry.transactions
+                        ?.filter(
+                          (t: any) =>
+                            t.transactionType ===
+                            TransactionType.REFUND_PAYMENT,
+                        )
+                        .reduce(
+                          (sum: number, t: any) =>
+                            sum + Math.abs(t.amountChanged),
+                          0,
+                        ) || 0,
+                    hasRefunds:
+                      updatedEntry.transactions?.some(
+                        (t: any) =>
+                          t.transactionType === TransactionType.REFUND_PAYMENT,
+                      ) || false,
                     hasOverpayment: totalAllPayments > entryFee,
-                    totalExcess: totalAllPayments > entryFee ? totalAllPayments - entryFee : 0,
+                    totalExcess:
+                      totalAllPayments > entryFee
+                        ? totalAllPayments - entryFee
+                        : 0,
                     latestPaymentAmount: amountPaid,
                   },
                 },
@@ -4132,7 +5541,10 @@ const paymentResolvers = {
                 },
               });
             } catch (logError) {
-              console.error(`Failed to create log for entry ${entry.entryNumber}:`, logError);
+              console.error(
+                `Failed to create log for entry ${entry.entryNumber}:`,
+                logError,
+              );
             }
           }),
         );
@@ -4190,7 +5602,10 @@ const paymentResolvers = {
           "entryList.entry",
         );
 
-        const enrichedPayment = await enrichPaymentForSubscription(freshPayment, []);
+        const enrichedPayment = await enrichPaymentForSubscription(
+          freshPayment,
+          [],
+        );
 
         pubsub.publish("PAYMENT_CHANGED", {
           paymentChanged: {
@@ -4528,8 +5943,8 @@ const paymentResolvers = {
                         entry.player1Entry.lastName,
                       player2Name: entry.player2Entry
                         ? entry.player2Entry.firstName +
-                        " " +
-                        entry.player2Entry.lastName
+                          " " +
+                          entry.player2Entry.lastName
                         : null,
                     },
                     eventName: (entry.event as any).name,
@@ -4567,7 +5982,7 @@ const paymentResolvers = {
                         ?.filter(
                           (t) =>
                             t.transactionType ===
-                            TransactionType.BALANCE_PAYMENT &&
+                              TransactionType.BALANCE_PAYMENT &&
                             t.amountChanged > 0,
                         )
                         .reduce((sum, t) => sum + (t.amountChanged || 0), 0) ||
@@ -4822,8 +6237,8 @@ const paymentResolvers = {
                       updatedEntry.player1Entry.lastName,
                     player2Name: updatedEntry.player2Entry
                       ? updatedEntry.player2Entry.firstName +
-                      " " +
-                      updatedEntry.player2Entry.lastName
+                        " " +
+                        updatedEntry.player2Entry.lastName
                       : null,
                   },
                   eventName: (updatedEntry.event as any).name,
@@ -4868,11 +6283,11 @@ const paymentResolvers = {
               },
               ...(args.input.remarks &&
                 args.input.remarks.length > 0 && {
-                remarks: args.input.remarks.map((remark) => ({
-                  ...remark,
-                  by: ctx.user,
-                })),
-              }),
+                  remarks: args.input.remarks.map((remark) => ({
+                    ...remark,
+                    by: ctx.user,
+                  })),
+                }),
             },
           },
           { new: true },
@@ -5003,10 +6418,10 @@ const paymentResolvers = {
               },
               transferredBy: ctx.user
                 ? {
-                  userId: ctx.user._id,
-                  email: ctx.user.email,
-                  name: ctx.user.name,
-                }
+                    userId: ctx.user._id,
+                    email: ctx.user.email,
+                    name: ctx.user.name,
+                  }
                 : null,
               notes: "Payment transfer process failed",
             },
@@ -5464,7 +6879,7 @@ const paymentResolvers = {
             reason: isPartialRefund
               ? `Partial refund of ₱${refundAmount.toFixed(2)} processed. ₱${keptAmount.toFixed(2)} kept as valid payment. | Payment Ref: ${payment.referenceNumber}`
               : args.reason ||
-              `Payment rejected. | Payment Ref: ${payment.referenceNumber}`,
+                `Payment rejected. | Payment Ref: ${payment.referenceNumber}`,
           });
           await payment.save();
 
@@ -5621,7 +7036,6 @@ const paymentResolvers = {
                 newEntryStatus = EntryStatus.PAYMENT_PENDING;
               }
 
-              // Add statuses
               const statusUpdates = [
                 {
                   status: EntryStatus.PAYMENT_REJECTED,
@@ -5659,7 +7073,7 @@ const paymentResolvers = {
               // Calculate financial fields for publishing
               const lastTransaction =
                 updatedEntry.transactions?.[
-                updatedEntry.transactions.length - 1
+                  updatedEntry.transactions.length - 1
                 ];
               const finalPendingAmount = lastTransaction?.pendingAmount ?? 0;
               const hasOverpayment = finalPendingAmount < 0;
@@ -5706,8 +7120,8 @@ const paymentResolvers = {
                         updatedEntry.player1Entry.lastName,
                       player2Name: updatedEntry.player2Entry
                         ? updatedEntry.player2Entry.firstName +
-                        " " +
-                        updatedEntry.player2Entry.lastName
+                          " " +
+                          updatedEntry.player2Entry.lastName
                         : null,
                     },
                     eventName: updatedEntry.event.name,
@@ -5754,6 +7168,905 @@ const paymentResolvers = {
         }
       },
     ),
+
+    verifyPaymentEntry: compose(
+      validateAuth({
+        allowedRoles: [Role.ACCOUNTING, Role.ADMIN],
+      }),
+    )(async (_: any, args: { _id: string; entryId: string }, ctx: IContext) => {
+      try {
+        if (!ctx.user) {
+          throw new GraphQLError("Unauthorized", {
+            extensions: { code: "UNAUTHORIZED" },
+          });
+        }
+
+        // Find the payment with populated entries
+        const payment = await Payment.findById(args._id).populate(
+          "entryList.entry",
+        );
+        if (!payment) {
+          throw new GraphQLError("Payment not found", {
+            extensions: { code: "NOT_FOUND" },
+          });
+        }
+
+        // Find the specific entry in the payment
+        const entryItem = payment.entryList.find(
+          (item: any) => item.entry._id.toString() === args.entryId,
+        );
+
+        if (!entryItem) {
+          throw new GraphQLError("Entry not found in this payment", {
+            extensions: { code: "NOT_FOUND" },
+          });
+        }
+
+        // Get the full entry with populated data
+        const entry = await Entry.findById(args.entryId).populate([
+          { path: "event", populate: { path: "tournament" } },
+          { path: "player1Entry" },
+          { path: "player2Entry" },
+        ]);
+
+        if (!entry) {
+          throw new GraphQLError("Entry not found", {
+            extensions: { code: "NOT_FOUND" },
+          });
+        }
+
+        // Find the payment transaction for this specific entry
+        const paymentTransaction = entry.transactions?.find(
+          (t: any) =>
+            t.transactionId === payment._id.toString() &&
+            t.transactionType === TransactionType.BALANCE_PAYMENT,
+        );
+
+        if (!paymentTransaction) {
+          throw new GraphQLError(
+            "No payment transaction found for this entry",
+            {
+              extensions: { code: "NOT_FOUND" },
+            },
+          );
+        }
+
+        const amountPaid = paymentTransaction
+          ? paymentTransaction.amountChanged || 0
+          : 0;
+
+        // Calculate total verified payments for this entry
+        const allPaymentsForEntry = await Payment.find({
+          "entryList.entry": entry._id,
+        });
+
+        let totalVerifiedAmount = 0;
+        let verifiedPaymentCount = 0;
+
+        for (const p of allPaymentsForEntry) {
+          const latestStatus = p.statuses[p.statuses.length - 1]?.status;
+          if (latestStatus === PaymentStatus.VERIFIED) {
+            const transaction = entry.transactions?.find(
+              (t: any) =>
+                t.transactionId === p._id.toString() &&
+                t.transactionType === TransactionType.BALANCE_PAYMENT,
+            );
+            if (transaction) {
+              totalVerifiedAmount += transaction.amountChanged || 0;
+              verifiedPaymentCount++;
+            }
+          }
+        }
+
+        // Add current payment if not already counted
+        const isPaymentAlreadyVerified = payment.statuses.some(
+          (s: any) => s.status === PaymentStatus.VERIFIED,
+        );
+
+        if (!isPaymentAlreadyVerified) {
+          totalVerifiedAmount += amountPaid;
+          verifiedPaymentCount++;
+        }
+
+        // Get entry fee
+        const initialFeeTransaction = entry.transactions?.find(
+          (t: any) => t.transactionType === TransactionType.INITIAL_FEE,
+        );
+        const entryFee = initialFeeTransaction?.pendingAmount || 0;
+        const isEntryFullyPaid = totalVerifiedAmount >= entryFee;
+        const remainingBalance = Math.max(0, entryFee - totalVerifiedAmount);
+
+        // Check if this entry already has a verification status
+        const hasVerifiedStatus = entry.statuses.some(
+          (s: any) =>
+            s.status === EntryStatus.VERIFIED ||
+            s.status === EntryStatus.PAYMENT_VERIFIED,
+        );
+
+        let reasonMessage = "";
+        if (isEntryFullyPaid) {
+          if (verifiedPaymentCount > 1) {
+            reasonMessage =
+              `Entry fully paid after ${verifiedPaymentCount} verified payments. ` +
+              `This payment of ₱${amountPaid.toFixed(2)} (Ref: ${payment.referenceNumber}) ` +
+              `completed the payment. Total paid: ₱${totalVerifiedAmount.toFixed(2)}.`;
+          } else {
+            reasonMessage =
+              `Payment verified and entry fully paid. ` +
+              `Amount: ₱${amountPaid.toFixed(2)} (Ref: ${payment.referenceNumber})`;
+          }
+        } else {
+          if (verifiedPaymentCount > 1) {
+            reasonMessage =
+              `Payment of ₱${amountPaid.toFixed(2)} (Ref: ${payment.referenceNumber}) verified. ` +
+              `Entry still has remaining balance of ₱${remainingBalance.toFixed(2)}. ` +
+              `Total paid so far: ₱${totalVerifiedAmount.toFixed(2)} out of ₱${entryFee.toFixed(2)}.`;
+          } else {
+            reasonMessage =
+              `Payment of ₱${amountPaid.toFixed(2)} (Ref: ${payment.referenceNumber}) verified. ` +
+              `Entry still has remaining balance of ₱${remainingBalance.toFixed(2)}.`;
+          }
+        }
+
+        // Add verification status to the entry if not already present
+        if (!hasVerifiedStatus) {
+          entry.statuses.push({
+            status: isEntryFullyPaid
+              ? EntryStatus.VERIFIED
+              : EntryStatus.PAYMENT_VERIFIED,
+            date: new Date(),
+            by: ctx.user,
+            reason: reasonMessage,
+          });
+        }
+
+        await entry.save();
+
+        // Update the payment's entryList to mark this entry as fully paid if applicable
+        if (isEntryFullyPaid) {
+          const paymentEntryIndex = payment.entryList.findIndex(
+            (item: any) => item.entry._id.toString() === args.entryId,
+          );
+          if (
+            paymentEntryIndex !== -1 &&
+            payment.entryList[paymentEntryIndex] &&
+            !payment.entryList[paymentEntryIndex].isFullyPaid
+          ) {
+            payment.entryList[paymentEntryIndex].isFullyPaid = true;
+            await payment.save();
+          }
+        }
+
+        // Check if ALL entries in this payment are now fully paid
+        const allEntriesFullyPaid = payment.entryList.every((item: any) => {
+          if (item.entry._id.toString() === args.entryId) {
+            return isEntryFullyPaid;
+          }
+          return item.isFullyPaid;
+        });
+
+        // If all entries are fully paid, mark the payment as VERIFIED
+        if (allEntriesFullyPaid && !isPaymentAlreadyVerified) {
+          payment.statuses.push({
+            status: PaymentStatus.VERIFIED,
+            date: new Date(),
+            by: ctx.user,
+            reason: `All entries fully paid and verified - Payment Ref: ${payment.referenceNumber}`,
+          });
+          await payment.save();
+        }
+
+        // Log the verification
+        try {
+          const Log = logsModel;
+          await Log.create({
+            user: ctx.user._id,
+            action: `Verified entry ${entry.entryNumber} payment of ₱${amountPaid.toFixed(2)} (Payment Ref: ${payment.referenceNumber})`,
+            metadata: {
+              paymentId: payment._id,
+              paymentReference: payment.referenceNumber,
+              entryId: entry._id,
+              entryNumber: entry.entryNumber,
+              amountPaid: amountPaid,
+              isEntryFullyPaid: isEntryFullyPaid,
+              totalVerifiedAmount: totalVerifiedAmount,
+              entryFee: entryFee,
+              remainingBalance: remainingBalance,
+              verifiedBy: {
+                userId: ctx.user._id,
+                email: ctx.user.email,
+                name: ctx.user.name,
+              },
+            },
+          });
+        } catch (logError) {
+          console.error(
+            "Failed to create log for entry verification:",
+            logError,
+          );
+        }
+
+        // Publish updates
+        const enrichedPayment = await enrichPaymentForSubscription(payment, []);
+        pubsub.publish(SUB_TRIGGER, {
+          paymentChanged: {
+            type: "UPDATE",
+            payment: enrichedPayment,
+          },
+        });
+
+        // Get fresh entry data for publishing
+        const freshEntry = await Entry.findById(entry._id)
+          .populate({ path: "event", populate: { path: "tournament" } })
+          .populate("player1Entry")
+          .populate("player2Entry");
+
+        if (freshEntry) {
+          pubsub.publish("ENTRY_CHANGED", {
+            entryChanged: {
+              type: isEntryFullyPaid ? "VERIFIED" : "PARTIALLY_PAID",
+              entry: {
+                _id: freshEntry._id,
+                dateUpdated: new Date(),
+                entryNumber: freshEntry.entryNumber,
+                entryKey: freshEntry.entryKey,
+                playerList: {
+                  player1Name: `${freshEntry.player1Entry.firstName} ${freshEntry.player1Entry.lastName}`,
+                  player2Name: freshEntry.player2Entry
+                    ? `${freshEntry.player2Entry.firstName} ${freshEntry.player2Entry.lastName}`
+                    : null,
+                },
+                eventName: freshEntry.event?.name || "",
+                tournamentName: freshEntry.event?.tournament?.name || "",
+                club: freshEntry.club,
+                isInSoftware: freshEntry.isInSoftware,
+                isEarlyBird: freshEntry.isEarlyBird,
+                currentStatus: isEntryFullyPaid
+                  ? EntryStatus.VERIFIED
+                  : EntryStatus.PAYMENT_VERIFIED,
+                pendingAmount: remainingBalance,
+                totalPaid: totalVerifiedAmount,
+                totalRefundAmount:
+                  entry.transactions
+                    ?.filter(
+                      (t: any) =>
+                        t.transactionType === TransactionType.REFUND_PAYMENT,
+                    )
+                    .reduce(
+                      (sum: number, t: any) => sum + Math.abs(t.amountChanged),
+                      0,
+                    ) || 0,
+                hasRefunds:
+                  entry.transactions?.some(
+                    (t: any) =>
+                      t.transactionType === TransactionType.REFUND_PAYMENT,
+                  ) || false,
+                hasOverpayment: totalVerifiedAmount > entryFee,
+                totalExcess:
+                  totalVerifiedAmount > entryFee
+                    ? totalVerifiedAmount - entryFee
+                    : 0,
+                latestPaymentAmount: amountPaid,
+              },
+            },
+          });
+        }
+
+        return {
+          ok: true,
+          message: `Entry ${entry.entryNumber} payment verified successfully.`,
+        };
+      } catch (error) {
+        console.error("Error verifying payment entry:", error);
+
+        // Log error
+        try {
+          const Log = logsModel;
+          await Log.create({
+            user: ctx.user?._id || null,
+            action: `Failed to verify payment entry`,
+            metadata: {
+              paymentId: args._id,
+              entryId: args.entryId,
+              error: error instanceof Error ? error.message : String(error),
+            },
+          });
+        } catch (logError) {
+          console.error("Failed to create error log:", logError);
+        }
+
+        throw error;
+      }
+    }),
+
+    rejectPaymentEntry: compose(
+      validateAuth({
+        allowedRoles: [Role.ACCOUNTING, Role.ADMIN],
+      }),
+    )(
+      async (
+        _: any,
+        args: { _id: string; entryId: string; reason?: string },
+        ctx: IContext,
+      ) => {
+        try {
+          if (!ctx.user) {
+            throw new GraphQLError("Unauthorized", {
+              extensions: { code: "UNAUTHORIZED" },
+            });
+          }
+
+          // Find the payment
+          const payment = await Payment.findById(args._id).populate(
+            "entryList.entry",
+          );
+          if (!payment) {
+            throw new GraphQLError("Payment not found", {
+              extensions: { code: "NOT_FOUND" },
+            });
+          }
+
+          // Verify entry exists in this payment
+          const entryItem = payment.entryList.find(
+            (item: any) => item.entry._id.toString() === args.entryId,
+          );
+
+          if (!entryItem) {
+            throw new GraphQLError("Entry not found in this payment", {
+              extensions: { code: "NOT_FOUND" },
+            });
+          }
+
+          // Get the full entry
+          const entry = await Entry.findById(args.entryId).populate([
+            { path: "event", populate: { path: "tournament" } },
+            { path: "player1Entry" },
+            { path: "player2Entry" },
+          ]);
+
+          if (!entry) {
+            throw new GraphQLError("Entry not found", {
+              extensions: { code: "NOT_FOUND" },
+            });
+          }
+
+          // Find the payment transaction for this specific entry
+          const paymentTransactionIndex = entry.transactions?.findIndex(
+            (t: any) =>
+              t.transactionId === payment._id.toString() &&
+              t.transactionType === TransactionType.BALANCE_PAYMENT,
+          );
+
+          if (
+            paymentTransactionIndex === undefined ||
+            paymentTransactionIndex === -1
+          ) {
+            throw new GraphQLError(
+              "No payment transaction found for this entry",
+              {
+                extensions: { code: "NOT_FOUND" },
+              },
+            );
+          }
+
+          const paymentTransaction =
+            entry.transactions && entry.transactions[paymentTransactionIndex];
+          const amountPaid = paymentTransaction
+            ? paymentTransaction.amountChanged || 0
+            : 0;
+
+          // Calculate total verified payments for this entry (excluding this one)
+          const allPaymentsForEntry = await Payment.find({
+            "entryList.entry": entry._id,
+            _id: { $ne: payment._id },
+          });
+
+          let totalValidPayments = 0;
+          for (const p of allPaymentsForEntry) {
+            const latestStatus = p.statuses[p.statuses.length - 1]?.status;
+            if (
+              latestStatus !== PaymentStatus.REJECTED &&
+              latestStatus !== PaymentStatus.CANCELLED
+            ) {
+              const transaction = entry.transactions?.find(
+                (t: any) =>
+                  t.transactionId === p._id.toString() &&
+                  t.transactionType === TransactionType.BALANCE_PAYMENT,
+              );
+              if (transaction) {
+                totalValidPayments += transaction.amountChanged || 0;
+              }
+            }
+          }
+
+          // Get entry fee
+          const initialFeeTransaction = entry.transactions?.find(
+            (t: any) => t.transactionType === TransactionType.INITIAL_FEE,
+          );
+          const entryFee = initialFeeTransaction?.pendingAmount || 0;
+          const newPendingAmount = Math.max(0, entryFee - totalValidPayments);
+
+          // Remove the payment transaction
+          if (entry.transactions) {
+            entry.transactions.splice(paymentTransactionIndex, 1);
+          }
+
+          // Add a refund transaction
+          if (!entry.transactions) {
+            entry.transactions = [];
+          }
+          entry.transactions.push({
+            transactionId: payment._id.toString(),
+            transactionType: TransactionType.REFUND_PAYMENT,
+            pendingAmount: newPendingAmount,
+            amountChanged: -amountPaid,
+            transactionDate: new Date(),
+          });
+
+          // Determine new entry status after rejection
+          let newEntryStatus: EntryStatus;
+          if (totalValidPayments >= entryFee) {
+            newEntryStatus = EntryStatus.PAYMENT_PAID;
+          } else if (totalValidPayments > 0) {
+            newEntryStatus = EntryStatus.PAYMENT_PARTIALLY_PAID;
+          } else {
+            newEntryStatus = EntryStatus.PAYMENT_PENDING;
+          }
+
+          // Add rejection status to entry
+          entry.statuses.push({
+            status: EntryStatus.PAYMENT_REJECTED,
+            date: new Date(),
+            by: ctx.user,
+            reason:
+              args.reason ||
+              `Payment of ₱${amountPaid.toFixed(2)} rejected for this entry - Ref: ${payment.referenceNumber}`,
+          });
+
+          // Add the new status
+          entry.statuses.push({
+            status: newEntryStatus,
+            date: new Date(Date.now() + 1000),
+            by: ctx.user,
+            reason: `Payment rejected - entry status updated to ${newEntryStatus}. Ref: ${payment.referenceNumber}`,
+          });
+
+          await entry.save();
+
+          // Update payment's entryList to mark this entry as not fully paid
+          const paymentEntryIndex = payment.entryList.findIndex(
+            (item: any) => item.entry._id.toString() === args.entryId,
+          );
+          if (
+            paymentEntryIndex !== -1 &&
+            payment.entryList[paymentEntryIndex]
+          ) {
+            payment.entryList[paymentEntryIndex].isFullyPaid = false;
+            await payment.save();
+          }
+
+          // Log the rejection
+          try {
+            const Log = logsModel;
+            await Log.create({
+              user: ctx.user._id,
+              action: `Rejected entry ${entry.entryNumber} payment of ₱${amountPaid.toFixed(2)} (Payment Ref: ${payment.referenceNumber})`,
+              metadata: {
+                paymentId: payment._id,
+                paymentReference: payment.referenceNumber,
+                entryId: entry._id,
+                entryNumber: entry.entryNumber,
+                amountRejected: amountPaid,
+                reason: args.reason || "No reason provided",
+                rejectedBy: {
+                  userId: ctx.user._id,
+                  email: ctx.user.email,
+                  name: ctx.user.name,
+                },
+              },
+            });
+          } catch (logError) {
+            console.error(
+              "Failed to create log for entry rejection:",
+              logError,
+            );
+          }
+
+          // Publish updates
+          const enrichedPayment = await enrichPaymentForSubscription(
+            payment,
+            [],
+          );
+          pubsub.publish(SUB_TRIGGER, {
+            paymentChanged: {
+              type: "UPDATE",
+              payment: enrichedPayment,
+            },
+          });
+
+          // Get fresh entry data for publishing
+          const freshEntry = await Entry.findById(entry._id)
+            .populate({ path: "event", populate: { path: "tournament" } })
+            .populate("player1Entry")
+            .populate("player2Entry");
+
+          if (freshEntry) {
+            pubsub.publish("ENTRY_CHANGED", {
+              entryChanged: {
+                type: "REJECTED",
+                entry: {
+                  _id: freshEntry._id,
+                  dateUpdated: new Date(),
+                  entryNumber: freshEntry.entryNumber,
+                  entryKey: freshEntry.entryKey,
+                  playerList: {
+                    player1Name: `${freshEntry.player1Entry.firstName} ${freshEntry.player1Entry.lastName}`,
+                    player2Name: freshEntry.player2Entry
+                      ? `${freshEntry.player2Entry.firstName} ${freshEntry.player2Entry.lastName}`
+                      : null,
+                  },
+                  eventName: freshEntry.event?.name || "",
+                  tournamentName: freshEntry.event?.tournament?.name || "",
+                  club: freshEntry.club,
+                  isInSoftware: freshEntry.isInSoftware,
+                  isEarlyBird: freshEntry.isEarlyBird,
+                  currentStatus: newEntryStatus,
+                  pendingAmount: newPendingAmount,
+                  totalPaid: totalValidPayments,
+                  totalRefundAmount:
+                    entry.transactions
+                      ?.filter(
+                        (t: any) =>
+                          t.transactionType === TransactionType.REFUND_PAYMENT,
+                      )
+                      .reduce(
+                        (sum: number, t: any) =>
+                          sum + Math.abs(t.amountChanged),
+                        0,
+                      ) || 0,
+                  hasRefunds: true,
+                  hasOverpayment: totalValidPayments > entryFee,
+                  totalExcess:
+                    totalValidPayments > entryFee
+                      ? totalValidPayments - entryFee
+                      : 0,
+                  latestPaymentAmount: 0,
+                },
+              },
+            });
+          }
+
+          return {
+            ok: true,
+            message: `Entry ${entry.entryNumber} payment rejected successfully. Refund of ₱${amountPaid.toLocaleString()} has been created.`,
+          };
+        } catch (error) {
+          console.error("Error rejecting payment entry:", error);
+
+          // Log error
+          try {
+            const Log = logsModel;
+            await Log.create({
+              user: ctx.user?._id || null,
+              action: `Failed to reject payment entry`,
+              metadata: {
+                paymentId: args._id,
+                entryId: args.entryId,
+                error: error instanceof Error ? error.message : String(error),
+              },
+            });
+          } catch (logError) {
+            console.error("Failed to create error log:", logError);
+          }
+
+          throw error;
+        }
+      },
+    ),
+
+    revertPaymentEntry: compose(
+      validateAuth({
+        allowedRoles: [Role.ACCOUNTING, Role.ADMIN],
+      }),
+    )(async (_: any, args: { _id: string; entryId: string }, ctx: IContext) => {
+      try {
+        if (!ctx.user) {
+          throw new GraphQLError("Unauthorized", {
+            extensions: { code: "UNAUTHORIZED" },
+          });
+        }
+
+        // Find the payment
+        const payment = await Payment.findById(args._id).populate(
+          "entryList.entry",
+        );
+        if (!payment) {
+          throw new GraphQLError("Payment not found", {
+            extensions: { code: "NOT_FOUND" },
+          });
+        }
+
+        // Verify entry exists in this payment
+        const entryItem = payment.entryList.find(
+          (item: any) => item.entry._id.toString() === args.entryId,
+        );
+
+        if (!entryItem) {
+          throw new GraphQLError("Entry not found in this payment", {
+            extensions: { code: "NOT_FOUND" },
+          });
+        }
+
+        // Get the full entry
+        const entry = await Entry.findById(args.entryId).populate([
+          { path: "event", populate: { path: "tournament" } },
+          { path: "player1Entry" },
+          { path: "player2Entry" },
+        ]);
+
+        if (!entry) {
+          throw new GraphQLError("Entry not found", {
+            extensions: { code: "NOT_FOUND" },
+          });
+        }
+
+        // Check if this entry has a refund transaction (was rejected)
+        const refundTransactionIndex = entry.transactions?.findIndex(
+          (t: any) =>
+            t.transactionId === payment._id.toString() &&
+            t.transactionType === TransactionType.REFUND_PAYMENT,
+        );
+
+        let amountToRestore = 0;
+        let wasRejected = false;
+
+        if (
+          refundTransactionIndex !== undefined &&
+          refundTransactionIndex !== -1 &&
+          entry.transactions
+        ) {
+          // This was a rejected payment - remove refund and restore payment
+          const refundTransaction = entry.transactions[refundTransactionIndex];
+          if (refundTransaction) {
+            amountToRestore = Math.abs(refundTransaction.amountChanged || 0);
+            wasRejected = true;
+
+            // Remove the refund transaction
+            entry.transactions.splice(refundTransactionIndex, 1);
+
+            // Restore the original payment transaction
+            entry.transactions.push({
+              transactionId: payment._id.toString(),
+              transactionType: TransactionType.BALANCE_PAYMENT,
+              pendingAmount: refundTransaction.pendingAmount || 0,
+              amountChanged: amountToRestore,
+              transactionDate: new Date(),
+            });
+          }
+        }
+
+        // Calculate total valid payments after restoration
+        const allPaymentsForEntry = await Payment.find({
+          "entryList.entry": entry._id,
+        });
+
+        let totalValidPayments = 0;
+        for (const p of allPaymentsForEntry) {
+          const latestStatus = p.statuses[p.statuses.length - 1]?.status;
+          if (
+            latestStatus !== PaymentStatus.REJECTED &&
+            latestStatus !== PaymentStatus.CANCELLED
+          ) {
+            const transaction = entry.transactions?.find(
+              (t: any) =>
+                t.transactionId === p._id.toString() &&
+                t.transactionType === TransactionType.BALANCE_PAYMENT,
+            );
+            if (transaction) {
+              totalValidPayments += transaction.amountChanged || 0;
+            }
+          }
+        }
+
+        // Get entry fee
+        const initialFeeTransaction = entry.transactions?.find(
+          (t: any) => t.transactionType === TransactionType.INITIAL_FEE,
+        );
+        const entryFee = initialFeeTransaction?.pendingAmount || 0;
+
+        // Determine new entry status
+        let newEntryStatus: EntryStatus;
+        if (totalValidPayments >= entryFee) {
+          newEntryStatus = EntryStatus.PAYMENT_PAID;
+        } else if (totalValidPayments > 0) {
+          newEntryStatus = EntryStatus.PAYMENT_PARTIALLY_PAID;
+        } else {
+          newEntryStatus = EntryStatus.PAYMENT_PENDING;
+        }
+
+        // Remove verification/rejection statuses related to this payment
+        const paymentDate = payment.paymentDate;
+        const statusesToRemove: number[] = [];
+
+        entry.statuses.forEach((status: any, index: number) => {
+          if (status.date >= paymentDate) {
+            if (wasRejected && status.status === EntryStatus.PAYMENT_REJECTED) {
+              statusesToRemove.push(index);
+            } else if (
+              !wasRejected &&
+              (status.status === EntryStatus.VERIFIED ||
+                status.status === EntryStatus.PAYMENT_VERIFIED)
+            ) {
+              statusesToRemove.push(index);
+            }
+          }
+        });
+
+        // Remove statuses from highest index to lowest
+        for (let i = statusesToRemove.length - 1; i >= 0; i--) {
+          const indexToRemove = statusesToRemove[i];
+          if (indexToRemove !== undefined) {
+            entry.statuses.splice(indexToRemove, 1);
+          }
+        }
+
+        // Add the restored status if needed
+        const lastStatus = entry.statuses[entry.statuses.length - 1]?.status;
+        if (lastStatus !== newEntryStatus) {
+          entry.statuses.push({
+            status: newEntryStatus,
+            date: new Date(),
+            by: ctx.user,
+            reason: wasRejected
+              ? `Payment restored from rejected state - ₱${amountToRestore.toFixed(2)} (Ref: ${payment.referenceNumber}). Entry status: ${newEntryStatus}.`
+              : `Payment verification reverted - ₱${amountToRestore.toFixed(2)} (Ref: ${payment.referenceNumber}). Entry status: ${newEntryStatus}.`,
+          });
+        }
+
+        await entry.save();
+
+        // Update payment's entryList
+        const paymentEntryIndex = payment.entryList.findIndex(
+          (item: any) => item.entry._id.toString() === args.entryId,
+        );
+        if (paymentEntryIndex !== -1 && payment.entryList[paymentEntryIndex]) {
+          const isFullyPaid = totalValidPayments >= entryFee;
+          payment.entryList[paymentEntryIndex].isFullyPaid = isFullyPaid;
+          await payment.save();
+        }
+
+        // If payment was fully verified and we reverted an entry, update payment status
+        const allEntriesFullyPaid = payment.entryList.every(
+          (item: any) => item.isFullyPaid,
+        );
+        const paymentVerifiedIndex = payment.statuses.findIndex(
+          (s: any) => s.status === PaymentStatus.VERIFIED,
+        );
+
+        if (!allEntriesFullyPaid && paymentVerifiedIndex !== -1) {
+          // Remove the verified status if not all entries are fully paid
+          payment.statuses.splice(paymentVerifiedIndex, 1);
+          await payment.save();
+        }
+
+        // Log the revert
+        try {
+          const Log = logsModel;
+          await Log.create({
+            user: ctx.user._id,
+            action: wasRejected
+              ? `Restored rejected payment of ₱${amountToRestore.toFixed(2)} for entry ${entry.entryNumber} (Payment Ref: ${payment.referenceNumber})`
+              : `Reverted payment verification of ₱${amountToRestore.toFixed(2)} for entry ${entry.entryNumber} (Payment Ref: ${payment.referenceNumber})`,
+            metadata: {
+              paymentId: payment._id,
+              paymentReference: payment.referenceNumber,
+              entryId: entry._id,
+              entryNumber: entry.entryNumber,
+              amountRestored: amountToRestore,
+              wasRejected: wasRejected,
+              newEntryStatus: newEntryStatus,
+              revertedBy: {
+                userId: ctx.user._id,
+                email: ctx.user.email,
+                name: ctx.user.name,
+              },
+            },
+          });
+        } catch (logError) {
+          console.error("Failed to create log for entry revert:", logError);
+        }
+
+        // Publish updates
+        const enrichedPayment = await enrichPaymentForSubscription(payment, []);
+        pubsub.publish(SUB_TRIGGER, {
+          paymentChanged: {
+            type: "UPDATE",
+            payment: enrichedPayment,
+          },
+        });
+
+        // Get fresh entry data for publishing
+        const freshEntry = await Entry.findById(entry._id)
+          .populate({ path: "event", populate: { path: "tournament" } })
+          .populate("player1Entry")
+          .populate("player2Entry");
+
+        if (freshEntry) {
+          pubsub.publish("ENTRY_CHANGED", {
+            entryChanged: {
+              type: "UPDATE",
+              entry: {
+                _id: freshEntry._id,
+                dateUpdated: new Date(),
+                entryNumber: freshEntry.entryNumber,
+                entryKey: freshEntry.entryKey,
+                playerList: {
+                  player1Name: `${freshEntry.player1Entry.firstName} ${freshEntry.player1Entry.lastName}`,
+                  player2Name: freshEntry.player2Entry
+                    ? `${freshEntry.player2Entry.firstName} ${freshEntry.player2Entry.lastName}`
+                    : null,
+                },
+                eventName: freshEntry.event?.name || "",
+                tournamentName: freshEntry.event?.tournament?.name || "",
+                club: freshEntry.club,
+                isInSoftware: freshEntry.isInSoftware,
+                isEarlyBird: freshEntry.isEarlyBird,
+                currentStatus: newEntryStatus,
+                pendingAmount: Math.max(0, entryFee - totalValidPayments),
+                totalPaid: totalValidPayments,
+                totalRefundAmount:
+                  entry.transactions
+                    ?.filter(
+                      (t: any) =>
+                        t.transactionType === TransactionType.REFUND_PAYMENT,
+                    )
+                    .reduce(
+                      (sum: number, t: any) => sum + Math.abs(t.amountChanged),
+                      0,
+                    ) || 0,
+                hasRefunds:
+                  entry.transactions?.some(
+                    (t: any) =>
+                      t.transactionType === TransactionType.REFUND_PAYMENT,
+                  ) || false,
+                hasOverpayment: totalValidPayments > entryFee,
+                totalExcess:
+                  totalValidPayments > entryFee
+                    ? totalValidPayments - entryFee
+                    : 0,
+                latestPaymentAmount: amountToRestore,
+              },
+            },
+          });
+        }
+        return {
+          ok: true,
+          message: wasRejected
+            ? `Payment of ₱${amountToRestore.toLocaleString()} has been successfully restored for entry ${entry.entryNumber}.`
+            : `Payment verification for entry ${entry.entryNumber} has been successfully reverted.`,
+        };
+      } catch (error) {
+        console.error("Error reverting payment entry:", error);
+
+        // Log error
+        try {
+          const Log = logsModel;
+          await Log.create({
+            user: ctx.user?._id || null,
+            action: `Failed to revert payment entry`,
+            metadata: {
+              paymentId: args._id,
+              entryId: args.entryId,
+              error: error instanceof Error ? error.message : String(error),
+            },
+          });
+        } catch (logError) {
+          console.error("Failed to create error log:", logError);
+        }
+
+        throw error;
+      }
+    }),
   },
   Subscription: {
     paymentChanged: {

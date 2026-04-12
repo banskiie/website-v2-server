@@ -1,12 +1,19 @@
-import { addDays, endOfDay, format, startOfDay } from "date-fns"
-import { GraphQLError } from "graphql"
-import { Types, type PipelineStage } from "mongoose"
-import { pubsub } from "../../conf/pubsub.js"
-import { fromCursor, toCursor } from "../../helpers/testCursor.js"
-import { compose, validateAuth, validateInput } from "../../helpers/validate.js"
-import Entry from "../../models/entry.model.js"
-import type { IContext, IDataTableInput } from "../../types/shared.interface.js"
-import { Role, type IUser } from "../../types/user.interface.js"
+import { addDays, endOfDay, format, startOfDay } from "date-fns";
+import { GraphQLError } from "graphql";
+import { Types, type PipelineStage } from "mongoose";
+import { pubsub } from "../../conf/pubsub.js";
+import { fromCursor, toCursor } from "../../helpers/testCursor.js";
+import {
+  compose,
+  validateAuth,
+  validateInput,
+} from "../../helpers/validate.js";
+import Entry from "../../models/entry.model.js";
+import type {
+  IContext,
+  IDataTableInput,
+} from "../../types/shared.interface.js";
+import { Role, type IUser } from "../../types/user.interface.js";
 import {
   AssignPlayersSchema,
   CreateEntrySchema,
@@ -41,10 +48,10 @@ import logsModel from "../../models/logs.model.js";
 import type { IEvent } from "../../types/event.interface.js";
 import JerseyEmail from "../../../emails/jersey-email.js";
 import paymentModel from "../../models/payment.model.js";
-import { enrichPaymentForSubscription } from "./payment.resolver.js"
+import { enrichPaymentForSubscription } from "./payment.resolver.js";
 
-const SUB_TRIGGER = "ENTRY_CHANGED"
-const CURSOR_TYPE = "entry"
+const SUB_TRIGGER = "ENTRY_CHANGED";
+const CURSOR_TYPE = "entry";
 
 const replacePlayerDocumentsInDB = async (
   playerId: Types.ObjectId | string,
@@ -387,13 +394,7 @@ const entryResolvers = {
     )(
       async (
         _: any,
-        {
-          first,
-          after,
-          search,
-          filter,
-          sort,
-        }: IDataTableInput,
+        { first, after, search, filter, sort }: IDataTableInput,
         ctx: IContext,
       ) => {
         try {
@@ -402,18 +403,17 @@ const entryResolvers = {
           let effectiveFilter = filter ? [...filter] : [];
 
           if (ctx.user?.role === Role.LEVELLER) {
-
             matchStage.currentStatus = "LEVEL_PENDING";
 
             const existingStatusFilterIndex = effectiveFilter.findIndex(
-              f => f.key === "currentStatus"
+              (f) => f.key === "currentStatus",
             );
 
-            if (!effectiveFilter.some(f => f.key === "currentStatus")) {
+            if (!effectiveFilter.some((f) => f.key === "currentStatus")) {
               effectiveFilter.push({
                 key: "currentStatus",
                 value: "LEVEL_PENDING",
-                type: "SELECT"
+                type: "SELECT",
               });
             }
           }
@@ -544,16 +544,17 @@ const entryResolvers = {
               }
             });
 
-          const sortKey = sort?.key || "_id"
-          const sortOrder = sort?.order === "ASC" ? 1 : -1
+          const sortKey = sort?.key || "_id";
+          const sortOrder = sort?.order === "ASC" ? 1 : -1;
 
-          console.log(sortKey, sortOrder)
+          console.log(sortKey, sortOrder);
 
           if (after) {
-            const { id, type, value } = fromCursor(after)
-            if (type !== CURSOR_TYPE) throw new Error("Invalid cursor")
-            const cursorId = new Types.ObjectId(id)
-            const cursorValue = sortKey === "dateUpdated" ? new Date(value) : value
+            const { id, type, value } = fromCursor(after);
+            if (type !== CURSOR_TYPE) throw new Error("Invalid cursor");
+            const cursorId = new Types.ObjectId(id);
+            const cursorValue =
+              sortKey === "dateUpdated" ? new Date(value) : value;
 
             matchStage.$and = [
               ...(matchStage.$and || []),
@@ -572,7 +573,7 @@ const entryResolvers = {
                   },
                 ],
               },
-            ]
+            ];
           }
 
           // Aggregation Pipeline
@@ -817,7 +818,7 @@ const entryResolvers = {
 
           let data = await Entry.aggregate(pipeline);
 
-          const sliced = data.slice(0, first)
+          const sliced = data.slice(0, first);
 
           const edges = sliced.map((edge) => ({
             node: edge,
@@ -826,7 +827,7 @@ const entryResolvers = {
               id: edge._id.toString(),
               value: edge[sortKey],
             }),
-          }))
+          }));
 
           const total = await Entry.aggregate([
             ...pipeline.filter(
@@ -836,7 +837,7 @@ const entryResolvers = {
                 !("$project" in stage),
             ),
             { $count: "total" },
-          ]).then((res) => (res[0] ? res[0].total : 0))
+          ]).then((res) => (res[0] ? res[0].total : 0));
 
           return {
             total,
@@ -845,10 +846,10 @@ const entryResolvers = {
             pageInfo: {
               endCursor: data.slice(0, first).length
                 ? toCursor({
-                  type: CURSOR_TYPE,
-                  id: sliced[sliced.length - 1]._id.toString(),
-                  value: sliced[sliced.length - 1][sortKey],
-                })
+                    type: CURSOR_TYPE,
+                    id: sliced[sliced.length - 1]._id.toString(),
+                    value: sliced[sliced.length - 1][sortKey],
+                  })
                 : null,
               hasNextPage: data.length > first,
             },
@@ -924,7 +925,12 @@ const entryResolvers = {
     }),
     paymentRemarksByEntryId: compose(
       validateAuth({
-        allowedRoles: [Role.ADMIN, Role.SUPPORT, Role.ACCOUNTING, Role.LEVELLER],
+        allowedRoles: [
+          Role.ADMIN,
+          Role.SUPPORT,
+          Role.ACCOUNTING,
+          Role.LEVELLER,
+        ],
       }),
     )(async (_: any, args: { entryId: string }) => {
       try {
@@ -989,17 +995,17 @@ const entryResolvers = {
 
         const paymentStatuses = payments.length
           ? payments.reduce((acc: any[], p: IPayment) => {
-            p.statuses.forEach(({ status, date, by }) => {
-              acc.push({
-                status: status == "SENT" ? "PAYMENT_SENT" : status,
-                date: date,
-                by: by || null,
-                reason: `Payment of ₱${p.amount} for [${p.entryList.map((e) => e.entry.entryNumber).join(", ")}] (Ref: ${p.referenceNumber})`,
-              })
-            })
-            return acc
-          }, [])
-          : []
+              p.statuses.forEach(({ status, date, by }) => {
+                acc.push({
+                  status: status == "SENT" ? "PAYMENT_SENT" : status,
+                  date: date,
+                  by: by || null,
+                  reason: `Payment of ₱${p.amount} for [${p.entryList.map((e) => e.entry.entryNumber).join(", ")}] (Ref: ${p.referenceNumber})`,
+                });
+              });
+              return acc;
+            }, [])
+          : [];
 
         const mergedStatuses = [...entry.statuses, ...paymentStatuses].sort(
           (a, b) => a.date.getTime() - b.date.getTime(),
@@ -1070,11 +1076,11 @@ const entryResolvers = {
             },
             ...(entry.player2Entry
               ? [
-                {
-                  firstName: entry.player2Entry.firstName,
-                  lastName: entry.player2Entry.lastName,
-                },
-              ]
+                  {
+                    firstName: entry.player2Entry.firstName,
+                    lastName: entry.player2Entry.lastName,
+                  },
+                ]
               : []),
           ],
           currentStatus: entry.statuses[entry.statuses.length - 1]?.status,
@@ -1085,6 +1091,190 @@ const entryResolvers = {
         throw error;
       }
     }),
+    // activeRefundEntryOptions: compose(
+    //   validateAuth({
+    //     requireSignIn: false,
+    //   }),
+    // )(async () => {
+    //   try {
+    //     const activeEntries = await Entry.find({
+    //       $and: [
+    //         {
+    //           statuses: {
+    //             $elemMatch: {
+    //               status: {
+    //                 $in: ["VERIFIED", "PAYMENT_VERIFIED", "CANCELLED"],
+    //               },
+    //             },
+    //           },
+    //         },
+    //         {
+    //           transactions: {
+    //             $elemMatch: {
+    //               amountChanged: { $ne: 0 },
+    //             },
+    //           },
+    //         },
+    //       ],
+    //     })
+    //       .populate({
+    //         path: "event",
+    //         populate: {
+    //           path: "tournament",
+    //         },
+    //       })
+    //       .sort({ createdAt: -1 })
+    //       .lean();
+
+    //     const filteredEntries = activeEntries.filter(
+    //       (entry) => !!entry.event?.tournament?.isActive,
+    //     );
+
+    //     const entriesWithPaymentInfo = await Promise.all(
+    //       filteredEntries.map(async (entry) => {
+    //         const nonZeroTransactions =
+    //           entry.transactions?.filter((t) => t.amountChanged !== 0) || [];
+
+    //         const latestTransaction =
+    //           entry.transactions?.[entry.transactions.length - 1];
+    //         const currentPendingAmount = latestTransaction?.pendingAmount || 0;
+
+    //         const payments = await paymentModel.find({
+    //           "entryList.entry": entry._id,
+    //           statuses: {
+    //             $elemMatch: {
+    //               status: { $in: ["VERIFIED", "SENT"] },
+    //             },
+    //           },
+    //         });
+
+    //         const totalPaid = payments.reduce((sum, p) => sum + p.amount, 0);
+    //         const isCancelled = entry.statuses?.some(
+    //           (s) => s.status === "CANCELLED",
+    //         );
+
+    //         const totalRefunded =
+    //           entry.transactions
+    //             ?.filter(
+    //               (t) => t.transactionType === TransactionType.REFUND_PAYMENT,
+    //             )
+    //             .reduce((sum, t) => sum + Math.abs(t.amountChanged), 0) || 0;
+
+    //         let refundableAmount = 0;
+
+    //         if (isCancelled) {
+    //           refundableAmount = totalPaid - totalRefunded;
+    //           console.log(
+    //             `Cancelled entry ${entry.entryNumber}: totalPaid=${totalPaid}, totalRefunded=${totalRefunded}, refundableAmount=${refundableAmount}`,
+    //           );
+    //         } else {
+    //           if (currentPendingAmount < 0) {
+    //             refundableAmount = Math.abs(currentPendingAmount);
+    //           } else {
+    //             refundableAmount = 0;
+    //           }
+    //           console.log(
+    //             `Active entry ${entry.entryNumber}: currentPendingAmount=${currentPendingAmount}, refundableAmount=${refundableAmount}, totalPaid=${totalPaid}`,
+    //           );
+    //         }
+
+    //         const eventPrice =
+    //           entry.event.type === "DOUBLES"
+    //             ? entry.isEarlyBird
+    //               ? (entry.event.earlyBirdPricePerPlayer || 0) * 2
+    //               : (entry.event.pricePerPlayer || 0) * 2
+    //             : entry.isEarlyBird
+    //               ? entry.event.earlyBirdPricePerPlayer || 0
+    //               : entry.event.pricePerPlayer || 0;
+
+    //         const overpaymentAmount =
+    //           totalPaid > eventPrice ? totalPaid - eventPrice : 0;
+    //         const hasOverpayment = overpaymentAmount > 0;
+
+    //         const latestPayment =
+    //           payments.length > 0
+    //             ? payments.sort(
+    //               (a, b) =>
+    //                 new Date(b.paymentDate).getTime() -
+    //                 new Date(a.paymentDate).getTime(),
+    //             )[0]
+    //             : null
+
+    //         const currentStatus =
+    //           entry.statuses?.[entry.statuses.length - 1]?.status || null;
+
+    //         return {
+    //           entryNumber: entry.entryNumber,
+    //           eventName: entry.event.name,
+    //           players: [
+    //             {
+    //               firstName: entry.player1Entry.firstName,
+    //               lastName: entry.player1Entry.lastName,
+    //             },
+    //             ...(entry.player2Entry
+    //               ? [
+    //                 {
+    //                   firstName: entry.player2Entry.firstName,
+    //                   lastName: entry.player2Entry.lastName,
+    //                 },
+    //               ]
+    //               : []),
+    //           ],
+    //           currentStatus: currentStatus,
+    //           remainingFee: currentPendingAmount,
+    //           createdAt:
+    //             entry._id.getTimestamp() ||
+    //             entry.statuses?.[0]?.date ||
+    //             new Date(),
+    //           transactionCount: nonZeroTransactions.length,
+    //           hasNonZeroTransactions: nonZeroTransactions.length > 0,
+    //           paymentInfo: {
+    //             totalPaid,
+    //             currentPendingAmount,
+    //             refundableAmount,
+    //             totalRefunded,
+    //             overpayment: {
+    //               hasOverpayment,
+    //               amount: overpaymentAmount,
+    //               percentage:
+    //                 eventPrice > 0
+    //                   ? ((overpaymentAmount / eventPrice) * 100).toFixed(1)
+    //                   : 0,
+    //             },
+    //             eventPrice,
+    //             latestPayment: latestPayment
+    //               ? {
+    //                 amount: latestPayment.amount,
+    //                 referenceNumber: latestPayment.referenceNumber,
+    //                 method: latestPayment.method,
+    //                 date: latestPayment.paymentDate,
+    //               }
+    //               : null,
+    //             payments: payments.map((p) => ({
+    //               amount: p.amount,
+    //               referenceNumber: p.referenceNumber,
+    //               method: p.method,
+    //               date: p.paymentDate,
+    //             })),
+    //           },
+    //         };
+    //       }),
+    //     );
+
+    //     const filteredResults = entriesWithPaymentInfo.filter((entry) => {
+    //       if (entry.currentStatus === "CANCELLED") {
+    //         return true;
+    //       }
+    //       return entry.paymentInfo.refundableAmount > 0;
+    //     });
+
+    //     return filteredResults;
+    //   } catch (error) {
+    //     console.error("Error in activeRefundEntryOptions:", error);
+    //     throw error;
+    //   }
+    // }),
+
     activeRefundEntryOptions: compose(
       validateAuth({
         requireSignIn: false,
@@ -1133,20 +1323,15 @@ const entryResolvers = {
               entry.transactions?.[entry.transactions.length - 1];
             const currentPendingAmount = latestTransaction?.pendingAmount || 0;
 
-            const payments = await paymentModel.find({
+            // Get ALL payments for this entry (not just verified/sent)
+            const allPayments = await paymentModel.find({
               "entryList.entry": entry._id,
-              statuses: {
-                $elemMatch: {
-                  status: { $in: ["VERIFIED", "SENT"] },
-                },
-              },
             });
 
-            const totalPaid = payments.reduce((sum, p) => sum + p.amount, 0);
-            const isCancelled = entry.statuses?.some(
-              (s) => s.status === "CANCELLED",
-            );
+            // Calculate total paid from ALL payments (sum of amounts)
+            const totalPaid = allPayments.reduce((sum, p) => sum + p.amount, 0);
 
+            // Calculate total refunded from ALL REFUND_PAYMENT transactions
             const totalRefunded =
               entry.transactions
                 ?.filter(
@@ -1154,14 +1339,21 @@ const entryResolvers = {
                 )
                 .reduce((sum, t) => sum + Math.abs(t.amountChanged), 0) || 0;
 
+            const isCancelled = entry.statuses?.some(
+              (s) => s.status === "CANCELLED",
+            );
+
+            // Calculate refundable amount correctly
             let refundableAmount = 0;
 
             if (isCancelled) {
+              // For cancelled entries, refundable amount = total paid - total already refunded
               refundableAmount = totalPaid - totalRefunded;
               console.log(
                 `Cancelled entry ${entry.entryNumber}: totalPaid=${totalPaid}, totalRefunded=${totalRefunded}, refundableAmount=${refundableAmount}`,
               );
             } else {
+              // For non-cancelled entries, refundable amount is the excess (negative pending amount)
               if (currentPendingAmount < 0) {
                 refundableAmount = Math.abs(currentPendingAmount);
               } else {
@@ -1186,16 +1378,20 @@ const entryResolvers = {
             const hasOverpayment = overpaymentAmount > 0;
 
             const latestPayment =
-              payments.length > 0
-                ? payments.sort(
-                  (a, b) =>
-                    new Date(b.paymentDate).getTime() -
-                    new Date(a.paymentDate).getTime(),
-                )[0]
-                : null
+              allPayments.length > 0
+                ? allPayments.sort(
+                    (a, b) =>
+                      new Date(b.paymentDate).getTime() -
+                      new Date(a.paymentDate).getTime(),
+                  )[0]
+                : null;
 
             const currentStatus =
               entry.statuses?.[entry.statuses.length - 1]?.status || null;
+
+            // Calculate if entry is fully refunded
+            const isFullyRefunded =
+              isCancelled && totalRefunded >= totalPaid && totalPaid > 0;
 
             return {
               entryNumber: entry.entryNumber,
@@ -1207,11 +1403,11 @@ const entryResolvers = {
                 },
                 ...(entry.player2Entry
                   ? [
-                    {
-                      firstName: entry.player2Entry.firstName,
-                      lastName: entry.player2Entry.lastName,
-                    },
-                  ]
+                      {
+                        firstName: entry.player2Entry.firstName,
+                        lastName: entry.player2Entry.lastName,
+                      },
+                    ]
                   : []),
               ],
               currentStatus: currentStatus,
@@ -1225,8 +1421,9 @@ const entryResolvers = {
               paymentInfo: {
                 totalPaid,
                 currentPendingAmount,
-                refundableAmount,
+                refundableAmount: Math.max(0, refundableAmount), // Ensure non-negative
                 totalRefunded,
+                isFullyRefunded, // Add this flag
                 overpayment: {
                   hasOverpayment,
                   amount: overpaymentAmount,
@@ -1238,27 +1435,34 @@ const entryResolvers = {
                 eventPrice,
                 latestPayment: latestPayment
                   ? {
-                    amount: latestPayment.amount,
-                    referenceNumber: latestPayment.referenceNumber,
-                    method: latestPayment.method,
-                    date: latestPayment.paymentDate,
-                  }
+                      amount: latestPayment.amount,
+                      referenceNumber: latestPayment.referenceNumber,
+                      method: latestPayment.method,
+                      date: latestPayment.paymentDate,
+                    }
                   : null,
-                payments: payments.map((p) => ({
+                payments: allPayments.map((p) => ({
                   amount: p.amount,
                   referenceNumber: p.referenceNumber,
                   method: p.method,
                   date: p.paymentDate,
+                  status: p.statuses[p.statuses.length - 1]?.status,
                 })),
               },
             };
           }),
         );
 
+        // Filter out entries with no refundable amount OR that are already fully refunded
         const filteredResults = entriesWithPaymentInfo.filter((entry) => {
           if (entry.currentStatus === "CANCELLED") {
-            return true;
+            // For cancelled entries, only show if there's a refundable amount AND not fully refunded
+            return (
+              entry.paymentInfo.refundableAmount > 0 &&
+              !entry.paymentInfo.isFullyRefunded
+            );
           }
+          // For non-cancelled entries, show if there's excess
           return entry.paymentInfo.refundableAmount > 0;
         });
 
@@ -1494,12 +1698,12 @@ const entryResolvers = {
             const validDocs = entry.player1Entry.validDocuments;
 
             let docIndex = validDocs.findIndex(
-              (doc: any) => doc?.documentURL === oldUrl
+              (doc: any) => doc?.documentURL === oldUrl,
             );
 
             if (docIndex === -1) {
               docIndex = validDocs.findIndex(
-                (doc: any) => doc?.documentType === documentType
+                (doc: any) => doc?.documentType === documentType,
               );
             }
 
@@ -1520,12 +1724,12 @@ const entryResolvers = {
             const validDocs = entry.player2Entry.validDocuments;
 
             let docIndex = validDocs.findIndex(
-              (doc: any) => doc?.documentURL === oldUrl
+              (doc: any) => doc?.documentURL === oldUrl,
             );
 
             if (docIndex === -1) {
               docIndex = validDocs.findIndex(
-                (doc: any) => doc?.documentType === documentType
+                (doc: any) => doc?.documentType === documentType,
               );
             }
 
@@ -1554,16 +1758,19 @@ const entryResolvers = {
                 const { documentType, oldUrl, newUrl } = update;
 
                 let docIndex = player1.validDocuments.findIndex(
-                  (doc) => doc?.documentURL === oldUrl
+                  (doc) => doc?.documentURL === oldUrl,
                 );
 
                 if (docIndex === -1) {
                   docIndex = player1.validDocuments.findIndex(
-                    (doc) => doc?.documentType === documentType
+                    (doc) => doc?.documentType === documentType,
                   );
                 }
 
-                const doc = docIndex !== -1 ? player1.validDocuments[docIndex] : undefined;
+                const doc =
+                  docIndex !== -1
+                    ? player1.validDocuments[docIndex]
+                    : undefined;
 
                 if (doc) {
                   doc.documentURL = newUrl; // ✅ TypeScript now knows doc exists
@@ -1589,16 +1796,19 @@ const entryResolvers = {
                 const { documentType, oldUrl, newUrl } = update;
 
                 let docIndex = player2.validDocuments.findIndex(
-                  (doc) => doc?.documentURL === oldUrl
+                  (doc) => doc?.documentURL === oldUrl,
                 );
 
                 if (docIndex === -1) {
                   docIndex = player2.validDocuments.findIndex(
-                    (doc) => doc?.documentType === documentType
+                    (doc) => doc?.documentType === documentType,
                   );
                 }
 
-                const doc = docIndex !== -1 ? player2.validDocuments[docIndex] : undefined;
+                const doc =
+                  docIndex !== -1
+                    ? player2.validDocuments[docIndex]
+                    : undefined;
 
                 if (doc) {
                   doc.documentURL = newUrl; // ✅ Safe
@@ -1741,8 +1951,8 @@ const entryResolvers = {
                   entry.player1Entry.lastName,
                 player2Name: entry.player2Entry
                   ? entry.player2Entry.firstName +
-                  " " +
-                  entry.player2Entry.lastName
+                    " " +
+                    entry.player2Entry.lastName
                   : null,
               },
               eventName: event.name,
@@ -1771,8 +1981,8 @@ const entryResolvers = {
             : "Entry registered successfully",
         };
       } catch (error) {
-        console.error("Register entry error:", error)
-        throw error
+        console.error("Register entry error:", error);
+        throw error;
       }
     }),
     createEntry: compose(
@@ -1823,20 +2033,20 @@ const entryResolvers = {
         const player1Documents: IValidDocument[] = formattedInput.player1Entry
           .validDocuments
           ? formattedInput.player1Entry.validDocuments.map((doc) => ({
-            documentURL: doc.documentURL,
-            documentType: doc.documentType,
-            dateUploaded: doc.dateUploaded || new Date(),
-          }))
-          : []
+              documentURL: doc.documentURL,
+              documentType: doc.documentType,
+              dateUploaded: doc.dateUploaded || new Date(),
+            }))
+          : [];
 
         const player2Documents: IValidDocument[] = formattedInput.player2Entry
           ?.validDocuments
           ? formattedInput.player2Entry.validDocuments.map((doc) => ({
-            documentURL: doc.documentURL,
-            documentType: doc.documentType,
-            dateUploaded: doc.dateUploaded || new Date(),
-          }))
-          : []
+              documentURL: doc.documentURL,
+              documentType: doc.documentType,
+              dateUploaded: doc.dateUploaded || new Date(),
+            }))
+          : [];
 
         let connectedPlayer1Id = formattedInput.connectedPlayer1;
         let connectedPlayer2Id = formattedInput.connectedPlayer2;
@@ -1868,8 +2078,8 @@ const entryResolvers = {
                 if (value && key in formattedInput.player1Entry) {
                   updateData[key] =
                     formattedInput.player1Entry[
-                    key as keyof typeof formattedInput.player1Entry
-                    ]
+                      key as keyof typeof formattedInput.player1Entry
+                    ];
                 }
               },
             );
@@ -1937,8 +2147,8 @@ const entryResolvers = {
                   ) {
                     updateData[key] =
                       formattedInput.player2Entry[
-                      key as keyof typeof formattedInput.player2Entry
-                      ]
+                        key as keyof typeof formattedInput.player2Entry
+                      ];
                   }
                 },
               );
@@ -2008,17 +2218,17 @@ const entryResolvers = {
             },
             ...(shouldHaveAssignedStatus
               ? [
-                {
-                  status: "ASSIGNED",
-                  date: new Date(),
-                  by: ctx.user,
-                },
-                {
-                  status: "LEVEL_PENDING",
-                  date: new Date(),
-                  by: ctx.user,
-                },
-              ]
+                  {
+                    status: "ASSIGNED",
+                    date: new Date(),
+                    by: ctx.user,
+                  },
+                  {
+                    status: "LEVEL_PENDING",
+                    date: new Date(),
+                    by: ctx.user,
+                  },
+                ]
               : []),
           ],
           transactions: [
@@ -2130,8 +2340,8 @@ const entryResolvers = {
                   entry.player1Entry.lastName,
                 player2Name: entry.player2Entry
                   ? entry.player2Entry.firstName +
-                  " " +
-                  entry.player2Entry.lastName
+                    " " +
+                    entry.player2Entry.lastName
                   : null,
               },
               eventName: event.name,
@@ -3409,28 +3619,30 @@ const entryResolvers = {
         // Update the pending amount in the INITIAL_FEE transaction
         // Only update if the amount has changed
         const currentTransaction = entry.transactions?.find(
-          (t: any) => t.transactionType === TransactionType.INITIAL_FEE
+          (t: any) => t.transactionType === TransactionType.INITIAL_FEE,
         );
 
-        if (currentTransaction && currentTransaction.pendingAmount !== newPendingAmount) {
+        if (
+          currentTransaction &&
+          currentTransaction.pendingAmount !== newPendingAmount
+        ) {
           await Entry.updateOne(
             {
               _id: args.input._id,
-              "transactions.transactionType": TransactionType.INITIAL_FEE
+              "transactions.transactionType": TransactionType.INITIAL_FEE,
             },
             {
               $set: {
-                "transactions.$.pendingAmount": newPendingAmount
-              }
-            }
+                "transactions.$.pendingAmount": newPendingAmount,
+              },
+            },
           );
 
           // Refresh the entry to get the updated transaction
-          const refreshedEntry = await Entry.findById(args.input._id)
-            .populate({
-              path: "event",
-              populate: { path: "tournament" },
-            });
+          const refreshedEntry = await Entry.findById(args.input._id).populate({
+            path: "event",
+            populate: { path: "tournament" },
+          });
 
           if (refreshedEntry) {
             Object.assign(entry, refreshedEntry);
@@ -3513,7 +3725,8 @@ const entryResolvers = {
         }
 
         // Get the latest transaction to include the updated pendingAmount
-        const latestTransaction = entry.transactions?.[entry.transactions.length - 1];
+        const latestTransaction =
+          entry.transactions?.[entry.transactions.length - 1];
 
         pubsub.publish(SUB_TRIGGER, {
           entryChanged: {
@@ -3530,8 +3743,8 @@ const entryResolvers = {
                   entry.player1Entry.lastName,
                 player2Name: entry.player2Entry
                   ? entry.player2Entry.firstName +
-                  " " +
-                  entry.player2Entry.lastName
+                    " " +
+                    entry.player2Entry.lastName
                   : null,
               },
               eventName: (entry.event as any).name,
@@ -3542,7 +3755,8 @@ const entryResolvers = {
               currentStatus:
                 entry?.statuses[entry?.statuses?.length - 1]?.status ||
                 "PENDING",
-              pendingAmount: latestTransaction?.pendingAmount || newPendingAmount,
+              pendingAmount:
+                latestTransaction?.pendingAmount || newPendingAmount,
             },
           },
         });
@@ -3612,161 +3826,161 @@ const entryResolvers = {
           ...existingEntry,
           ...(args.input.isPlayer1New
             ? await (async () => {
-              if (!existingEntry.player1Entry) {
-                throw new GraphQLError("Player 1 entry data not found", {
-                  extensions: { code: "BAD_USER_INPUT" },
-                })
-              }
-              const { player1Entry } = existingEntry
-              const newPlayer1 = await Player.create({
-                firstName: player1Entry.firstName,
-                middleName: player1Entry.middleName || "",
-                lastName: player1Entry.lastName,
-                suffix: player1Entry.suffix || "",
-                gender: player1Entry.gender,
-                birthDate: player1Entry.birthDate,
-                email: player1Entry.email,
-                phoneNumber: player1Entry.phoneNumber,
-                validDocuments: player1Documents,
-              })
-              newlyCreatedPlayer1Id = newPlayer1._id
-              return { connectedPlayer1: newPlayer1._id }
-            })()
+                if (!existingEntry.player1Entry) {
+                  throw new GraphQLError("Player 1 entry data not found", {
+                    extensions: { code: "BAD_USER_INPUT" },
+                  });
+                }
+                const { player1Entry } = existingEntry;
+                const newPlayer1 = await Player.create({
+                  firstName: player1Entry.firstName,
+                  middleName: player1Entry.middleName || "",
+                  lastName: player1Entry.lastName,
+                  suffix: player1Entry.suffix || "",
+                  gender: player1Entry.gender,
+                  birthDate: player1Entry.birthDate,
+                  email: player1Entry.email,
+                  phoneNumber: player1Entry.phoneNumber,
+                  validDocuments: player1Documents,
+                });
+                newlyCreatedPlayer1Id = newPlayer1._id;
+                return { connectedPlayer1: newPlayer1._id };
+              })()
             : await (async () => {
-              if (!existingEntry.player1Entry) {
-                throw new GraphQLError("Player 1 entry data not found", {
-                  extensions: { code: "BAD_USER_INPUT" },
-                })
-              }
-              const { connectedPlayer1, migratePlayer1Data } = args.input
-              if (connectedPlayer1) {
-                const player1 = await Player.findById(connectedPlayer1)
-                if (!player1)
-                  throw new GraphQLError("Player 1 not found", {
-                    extensions: { code: "NOT_FOUND" },
-                  })
+                if (!existingEntry.player1Entry) {
+                  throw new GraphQLError("Player 1 entry data not found", {
+                    extensions: { code: "BAD_USER_INPUT" },
+                  });
+                }
+                const { connectedPlayer1, migratePlayer1Data } = args.input;
+                if (connectedPlayer1) {
+                  const player1 = await Player.findById(connectedPlayer1);
+                  if (!player1)
+                    throw new GraphQLError("Player 1 not found", {
+                      extensions: { code: "NOT_FOUND" },
+                    });
 
-                const migrationPlayer1Data: any = {}
-                if (migratePlayer1Data) {
-                  Object.entries(migratePlayer1Data).forEach(
-                    ([key, value]) => {
-                      if (value) {
-                        migrationPlayer1Data[key] =
-                          existingEntry.player1Entry[
-                          key as keyof typeof existingEntry.player1Entry
-                          ]
-                      }
-                    },
-                  )
+                  const migrationPlayer1Data: any = {};
+                  if (migratePlayer1Data) {
+                    Object.entries(migratePlayer1Data).forEach(
+                      ([key, value]) => {
+                        if (value) {
+                          migrationPlayer1Data[key] =
+                            existingEntry.player1Entry[
+                              key as keyof typeof existingEntry.player1Entry
+                            ];
+                        }
+                      },
+                    );
 
-                  if (
-                    migratePlayer1Data.validDocuments &&
-                    player1Documents.length > 0
-                  ) {
-                    migrationPlayer1Data.validDocuments = player1Documents
-                  } else if (player1Documents.length > 0) {
-                    const existingDocumentURLs = new Set(
-                      player1.validDocuments.map((doc) => doc.documentURL),
-                    )
-                    const newDocuments = player1Documents.filter(
-                      (doc) => !existingDocumentURLs.has(doc.documentURL),
-                    )
+                    if (
+                      migratePlayer1Data.validDocuments &&
+                      player1Documents.length > 0
+                    ) {
+                      migrationPlayer1Data.validDocuments = player1Documents;
+                    } else if (player1Documents.length > 0) {
+                      const existingDocumentURLs = new Set(
+                        player1.validDocuments.map((doc) => doc.documentURL),
+                      );
+                      const newDocuments = player1Documents.filter(
+                        (doc) => !existingDocumentURLs.has(doc.documentURL),
+                      );
 
-                    if (newDocuments.length > 0) {
-                      migrationPlayer1Data.$push = {
-                        validDocuments: { $each: newDocuments },
+                      if (newDocuments.length > 0) {
+                        migrationPlayer1Data.$push = {
+                          validDocuments: { $each: newDocuments },
+                        };
                       }
                     }
                   }
-                }
 
-                await Player.findByIdAndUpdate(
-                  player1._id,
-                  migrationPlayer1Data,
-                  { new: true },
-                )
+                  await Player.findByIdAndUpdate(
+                    player1._id,
+                    migrationPlayer1Data,
+                    { new: true },
+                  );
 
-                return {
-                  connectedPlayer1: player1._id,
+                  return {
+                    connectedPlayer1: player1._id,
+                  };
                 }
-              }
-              return {}
-            })()),
+                return {};
+              })()),
           ...(args.input.isPlayer2New
             ? await (async () => {
-              if (!existingEntry.player2Entry) {
-                throw new GraphQLError("Player 2 entry data not found", {
-                  extensions: { code: "BAD_USER_INPUT" },
-                })
-              }
-              const { player2Entry } = existingEntry
-              const newPlayer2 = await Player.create({
-                firstName: player2Entry.firstName,
-                middleName: player2Entry.middleName || "",
-                lastName: player2Entry.lastName,
-                suffix: player2Entry.suffix || "",
-                gender: player2Entry.gender,
-                birthDate: player2Entry.birthDate,
-                email: player2Entry.email,
-                phoneNumber: player2Entry.phoneNumber,
-                validDocuments: player2Documents,
-              })
-              newlyCreatedPlayer2Id = newPlayer2._id
-              return { connectedPlayer2: newPlayer2._id }
-            })()
+                if (!existingEntry.player2Entry) {
+                  throw new GraphQLError("Player 2 entry data not found", {
+                    extensions: { code: "BAD_USER_INPUT" },
+                  });
+                }
+                const { player2Entry } = existingEntry;
+                const newPlayer2 = await Player.create({
+                  firstName: player2Entry.firstName,
+                  middleName: player2Entry.middleName || "",
+                  lastName: player2Entry.lastName,
+                  suffix: player2Entry.suffix || "",
+                  gender: player2Entry.gender,
+                  birthDate: player2Entry.birthDate,
+                  email: player2Entry.email,
+                  phoneNumber: player2Entry.phoneNumber,
+                  validDocuments: player2Documents,
+                });
+                newlyCreatedPlayer2Id = newPlayer2._id;
+                return { connectedPlayer2: newPlayer2._id };
+              })()
             : await (async () => {
-              const { connectedPlayer2, migratePlayer2Data } = args.input
-              if (connectedPlayer2 && existingEntry?.player2Entry) {
-                const player2 = await Player.findById(connectedPlayer2)
-                if (!player2)
-                  throw new GraphQLError("Player 2 not found", {
-                    extensions: { code: "NOT_FOUND" },
-                  })
+                const { connectedPlayer2, migratePlayer2Data } = args.input;
+                if (connectedPlayer2 && existingEntry?.player2Entry) {
+                  const player2 = await Player.findById(connectedPlayer2);
+                  if (!player2)
+                    throw new GraphQLError("Player 2 not found", {
+                      extensions: { code: "NOT_FOUND" },
+                    });
 
-                const migrationPlayer2Data: any = {}
-                if (migratePlayer2Data) {
-                  Object.entries(migratePlayer2Data).forEach(
-                    ([key, value]) => {
-                      if (value && existingEntry.player2Entry) {
-                        migrationPlayer2Data[key] =
-                          existingEntry.player2Entry[
-                          key as keyof typeof existingEntry.player2Entry
-                          ]
-                      }
-                    },
-                  )
+                  const migrationPlayer2Data: any = {};
+                  if (migratePlayer2Data) {
+                    Object.entries(migratePlayer2Data).forEach(
+                      ([key, value]) => {
+                        if (value && existingEntry.player2Entry) {
+                          migrationPlayer2Data[key] =
+                            existingEntry.player2Entry[
+                              key as keyof typeof existingEntry.player2Entry
+                            ];
+                        }
+                      },
+                    );
 
-                  if (
-                    migratePlayer2Data.validDocuments &&
-                    player2Documents.length > 0
-                  ) {
-                    migrationPlayer2Data.validDocuments = player2Documents
-                  } else if (player2Documents.length > 0) {
-                    const existingDocumentURLs = new Set(
-                      player2.validDocuments.map((doc) => doc.documentURL),
-                    )
-                    const newDocuments = player2Documents.filter(
-                      (doc) => !existingDocumentURLs.has(doc.documentURL),
-                    )
+                    if (
+                      migratePlayer2Data.validDocuments &&
+                      player2Documents.length > 0
+                    ) {
+                      migrationPlayer2Data.validDocuments = player2Documents;
+                    } else if (player2Documents.length > 0) {
+                      const existingDocumentURLs = new Set(
+                        player2.validDocuments.map((doc) => doc.documentURL),
+                      );
+                      const newDocuments = player2Documents.filter(
+                        (doc) => !existingDocumentURLs.has(doc.documentURL),
+                      );
 
-                    if (newDocuments.length > 0) {
-                      migrationPlayer2Data.$push = {
-                        validDocuments: { $each: newDocuments },
+                      if (newDocuments.length > 0) {
+                        migrationPlayer2Data.$push = {
+                          validDocuments: { $each: newDocuments },
+                        };
                       }
                     }
                   }
-                }
 
-                await Player.findByIdAndUpdate(
-                  player2._id,
-                  migrationPlayer2Data,
-                )
-                return {
-                  connectedPlayer2: player2._id,
+                  await Player.findByIdAndUpdate(
+                    player2._id,
+                    migrationPlayer2Data,
+                  );
+                  return {
+                    connectedPlayer2: player2._id,
+                  };
                 }
-              }
-              return {}
-            })()),
+                return {};
+              })()),
           statuses: [
             ...(existingEntry?.statuses || []),
             ...(() => {
@@ -3824,8 +4038,8 @@ const entryResolvers = {
                   updatedEntry?.player1Entry.lastName,
                 player2Name: updatedEntry?.player2Entry
                   ? updatedEntry?.player2Entry.firstName +
-                  " " +
-                  updatedEntry?.player2Entry.lastName
+                    " " +
+                    updatedEntry?.player2Entry.lastName
                   : null,
               },
               eventName: updatedEntry?.event?.name,
@@ -3894,9 +4108,9 @@ const entryResolvers = {
         const pendingAmount =
           event.type === "DOUBLES"
             ? 2 *
-            (existingEntry.isEarlyBird
-              ? event.earlyBirdPricePerPlayer
-              : event.pricePerPlayer)
+              (existingEntry.isEarlyBird
+                ? event.earlyBirdPricePerPlayer
+                : event.pricePerPlayer)
             : existingEntry.isEarlyBird
               ? event.earlyBirdPricePerPlayer
               : event.pricePerPlayer;
@@ -4210,9 +4424,9 @@ const entryResolvers = {
               .trim();
           const player2FullName = updatedEntry.player2Entry
             ? `${updatedEntry.player2Entry.firstName} ${updatedEntry.player2Entry.lastName}`
-              .toLowerCase()
-              .trim()
-            : null
+                .toLowerCase()
+                .trim()
+            : null;
 
           const allJerseys = await jerseyModel
             .find({
@@ -4310,8 +4524,8 @@ const entryResolvers = {
                     updatedEntry?.player1Entry.lastName,
                   player2Name: updatedEntry?.player2Entry
                     ? updatedEntry?.player2Entry.firstName +
-                    " " +
-                    updatedEntry?.player2Entry.lastName
+                      " " +
+                      updatedEntry?.player2Entry.lastName
                     : null,
                 },
                 eventName: updatedEntry?.event?.name,
@@ -4391,24 +4605,35 @@ const entryResolvers = {
           const previousStatus =
             entry.statuses[entry.statuses.length - 1]?.status || "PENDING";
 
-          const totalPaidBeforeCancel = entry.transactions
-            ?.filter(
-              (t: any) =>
-                t.transactionType === "BALANCE_PAYMENT" && t.amountChanged > 0,
-            )
-            .reduce((sum: number, t: any) => sum + (t.amountChanged || 0), 0) || 0;
+          const totalPaidBeforeCancel =
+            entry.transactions
+              ?.filter(
+                (t: any) =>
+                  t.transactionType === "BALANCE_PAYMENT" &&
+                  t.amountChanged > 0,
+              )
+              .reduce(
+                (sum: number, t: any) => sum + (t.amountChanged || 0),
+                0,
+              ) || 0;
 
-          const totalRefundedBeforeCancel = entry.transactions
-            ?.filter((t: any) => t.transactionType === "REFUND_PAYMENT")
-            .reduce((sum: number, t: any) => sum + Math.abs(t.amountChanged), 0) || 0;
+          const totalRefundedBeforeCancel =
+            entry.transactions
+              ?.filter((t: any) => t.transactionType === "REFUND_PAYMENT")
+              .reduce(
+                (sum: number, t: any) => sum + Math.abs(t.amountChanged),
+                0,
+              ) || 0;
 
-          const refundableAmount = totalPaidBeforeCancel - totalRefundedBeforeCancel;
+          const refundableAmount =
+            totalPaidBeforeCancel - totalRefundedBeforeCancel;
 
           if (entry.transactions && entry.transactions.length > 0) {
-            const lastTransaction = entry.transactions[entry.transactions.length - 1];
+            const lastTransaction =
+              entry.transactions[entry.transactions.length - 1];
             if (lastTransaction) {
               lastTransaction.pendingAmount = refundableAmount;
-              entry.markModified('transactions');
+              entry.markModified("transactions");
             }
           }
 
@@ -4417,7 +4642,8 @@ const entryResolvers = {
           });
 
           for (const payment of associatedPayments) {
-            const currentPaymentStatus = payment.statuses[payment.statuses.length - 1]?.status;
+            const currentPaymentStatus =
+              payment.statuses[payment.statuses.length - 1]?.status;
 
             if (currentPaymentStatus !== PaymentStatus.CANCELLED) {
               payment.statuses.push({
@@ -4428,10 +4654,15 @@ const entryResolvers = {
               });
               await payment.save();
 
-              const freshPayment = await Payment.findById(payment._id).populate("entryList.entry");
+              const freshPayment = await Payment.findById(payment._id).populate(
+                "entryList.entry",
+              );
 
               if (freshPayment) {
-                const enrichedPayment = await enrichPaymentForSubscription(freshPayment, []);
+                const enrichedPayment = await enrichPaymentForSubscription(
+                  freshPayment,
+                  [],
+                );
 
                 pubsub.publish("PAYMENT_CHANGED", {
                   paymentChanged: {
@@ -4501,10 +4732,12 @@ const entryResolvers = {
           }
 
           // Calculate final values for subscription
-          const lastTransaction = entry.transactions?.[entry.transactions.length - 1];
+          const lastTransaction =
+            entry.transactions?.[entry.transactions.length - 1];
           // FIX: For cancelled entries, pendingAmount should be the refundable amount (positive)
           // or 0 if nothing to refund
-          const finalPendingAmount = refundableAmount > 0 ? refundableAmount : 0;
+          const finalPendingAmount =
+            refundableAmount > 0 ? refundableAmount : 0;
           const hasOverpayment = false; // Cancelled entries don't have "excess" - they have refundable amount
           const totalExcess = 0; // No excess for cancelled entries
 
@@ -4527,8 +4760,8 @@ const entryResolvers = {
                     entry.player1Entry.lastName,
                   player2Name: entry.player2Entry
                     ? entry.player2Entry.firstName +
-                    " " +
-                    entry.player2Entry.lastName
+                      " " +
+                      entry.player2Entry.lastName
                     : null,
                 },
                 eventName: event.name,
@@ -4650,6 +4883,335 @@ const entryResolvers = {
         }
       },
     ),
+   
+    // Bago pero gibalik sa karaan
+//     cancelEntry: compose(
+//   validateAuth({
+//     allowedRoles: [Role.ADMIN, Role.ORGANIZER, Role.SUPPORT, Role.LEVELLER],
+//   }),
+// )(
+//   async (
+//     _: any,
+//     args: { input: { _id: string; reason: string } },
+//     ctx: IContext,
+//   ) => {
+//     try {
+//       const entry = await Entry.findById(args.input._id).populate({
+//         path: "event",
+//         populate: { path: "tournament" },
+//       });
+
+//       if (!entry)
+//         throw new GraphQLError("Entry not found", {
+//           extensions: { code: "NOT_FOUND" },
+//         });
+
+//       const event = await Event.findById(entry.event._id);
+//       if (!event)
+//         throw new GraphQLError("Event not found", {
+//           extensions: { code: "NOT_FOUND" },
+//         });
+
+//       const tournament = await Tournament.findById(event.tournament);
+//       if (!tournament)
+//         throw new GraphQLError("Tournament not found", {
+//           extensions: { code: "NOT_FOUND" },
+//         });
+
+//       const previousStatus =
+//         entry.statuses[entry.statuses.length - 1]?.status || "PENDING";
+
+//       const totalPaidBeforeCancel =
+//         entry.transactions
+//           ?.filter(
+//             (t: any) =>
+//               t.transactionType === "BALANCE_PAYMENT" &&
+//               t.amountChanged > 0,
+//           )
+//           .reduce(
+//             (sum: number, t: any) => sum + (t.amountChanged || 0),
+//             0,
+//           ) || 0;
+
+//       const totalRefundedBeforeCancel =
+//         entry.transactions
+//           ?.filter((t: any) => t.transactionType === "REFUND_PAYMENT")
+//           .reduce(
+//             (sum: number, t: any) => sum + Math.abs(t.amountChanged),
+//             0,
+//           ) || 0;
+
+//       const refundableAmount =
+//         totalPaidBeforeCancel - totalRefundedBeforeCancel;
+
+//       if (entry.transactions && entry.transactions.length > 0) {
+//         const lastTransaction =
+//           entry.transactions[entry.transactions.length - 1];
+//         if (lastTransaction) {
+//           lastTransaction.pendingAmount = refundableAmount;
+//           entry.markModified("transactions");
+//         }
+//       }
+
+//       const associatedPayments = await Payment.find({
+//         "entryList.entry": entry._id,
+//       });
+
+//       // Update each associated payment
+//       for (const payment of associatedPayments) {
+//         const currentPaymentStatus =
+//           payment.statuses[payment.statuses.length - 1]?.status;
+
+//         if (currentPaymentStatus !== PaymentStatus.CANCELLED) {
+//           payment.statuses.push({
+//             status: PaymentStatus.CANCELLED,
+//             date: new Date(),
+//             by: ctx.user,
+//             reason: `Payment cancelled because entry ${entry.entryNumber} was cancelled. Reason: ${args.input.reason}`,
+//           });
+          
+//           // CRITICAL FIX: Update the isFullyPaid flag for this entry in the payment's entryList
+//           const entryIndex = payment.entryList.findIndex(
+//             (item: any) => item.entry.toString() === entry._id.toString()
+//           );
+          
+//           if (entryIndex !== -1 && payment.entryList[entryIndex]) {
+//             // Set isFullyPaid to false since the entry is now cancelled
+//             payment.entryList[entryIndex].isFullyPaid = false;
+//           }
+          
+//           await payment.save();
+
+//           // Get fresh payment data with populated entries
+//           const freshPayment = await Payment.findById(payment._id).populate(
+//             "entryList.entry",
+//           );
+
+//           if (freshPayment) {
+//             const enrichedPayment = await enrichPaymentForSubscription(
+//               freshPayment,
+//               [],
+//             );
+
+//             // Publish payment changed event for real-time update
+//             pubsub.publish("PAYMENT_CHANGED", {
+//               paymentChanged: {
+//                 type: "UPDATE",
+//                 payment: enrichedPayment,
+//               },
+//             });
+//           }
+//         }
+//       }
+
+//       entry?.set("statuses", [
+//         ...entry.statuses,
+//         {
+//           status: "CANCELLED",
+//           date: new Date(),
+//           by: ctx.user ? ctx.user._id : null,
+//           reason: args.input.reason,
+//         },
+//       ]);
+//       await entry?.save();
+
+//       try {
+//         const Log = logsModel;
+
+//         const player1Name = `${entry.player1Entry.firstName} ${entry.player1Entry.lastName}`;
+//         const player2Name = entry.player2Entry
+//           ? `${entry.player2Entry.firstName} ${entry.player2Entry.lastName}`
+//           : null;
+
+//         const eventTypeDisplay =
+//           event.type === "SINGLES" ? "Singles" : "Doubles";
+//         const players = player2Name
+//           ? `${player1Name} & ${player2Name}`
+//           : player1Name;
+
+//         await Log.create({
+//           user: ctx.user._id,
+//           action: `Cancelled ${eventTypeDisplay} entry ${entry.entryNumber} (${players}) for ${tournament.name} - ${event.name}`,
+//           metadata: {
+//             entryNumber: entry.entryNumber,
+//             tournamentName: tournament.name,
+//             eventName: event.name,
+//             eventType: event.type,
+//             player1: player1Name,
+//             player2: player2Name,
+//             previousStatus: previousStatus,
+//             newStatus: "CANCELLED",
+//             cancelledBy: {
+//               userId: ctx.user._id,
+//               email: ctx.user.email,
+//               name: ctx.user.name,
+//             },
+//             cancellationReason: args.input.reason,
+//             notes: "Entry cancelled by user",
+//             associatedPaymentsUpdated: associatedPayments.length,
+//             refundableAmount: refundableAmount,
+//             totalPaidBeforeCancel: totalPaidBeforeCancel,
+//             totalRefundedBeforeCancel: totalRefundedBeforeCancel,
+//           },
+//         });
+//       } catch (logError) {
+//         console.error(
+//           "Failed to create log entry for cancellation:",
+//           logError,
+//         );
+//       }
+
+//       // Calculate final values for subscription
+//       const lastTransaction =
+//         entry.transactions?.[entry.transactions.length - 1];
+//       const finalPendingAmount =
+//         refundableAmount > 0 ? refundableAmount : 0;
+//       const hasOverpayment = false;
+//       const totalExcess = 0;
+
+//       const totalPaid = totalPaidBeforeCancel;
+//       const totalRefundAmount = totalRefundedBeforeCancel;
+//       const hasRefunds = totalRefundAmount > 0;
+
+//       pubsub.publish(SUB_TRIGGER, {
+//         entryChanged: {
+//           type: "CANCEL",
+//           entry: {
+//             _id: entry._id,
+//             dateUpdated: new Date(),
+//             entryNumber: entry.entryNumber,
+//             entryKey: entry.entryKey,
+//             playerList: {
+//               player1Name:
+//                 entry.player1Entry.firstName +
+//                 " " +
+//                 entry.player1Entry.lastName,
+//               player2Name: entry.player2Entry
+//                 ? entry.player2Entry.firstName +
+//                   " " +
+//                   entry.player2Entry.lastName
+//                 : null,
+//             },
+//             eventName: event.name,
+//             tournamentName: tournament.name,
+//             club: entry.club,
+//             isInSoftware: entry.isInSoftware,
+//             isEarlyBird: entry.isEarlyBird,
+//             currentStatus: "CANCELLED",
+//             hasOverpayment: hasOverpayment,
+//             totalExcess: totalExcess,
+//             pendingAmount: finalPendingAmount,
+//             totalPaid: totalPaid,
+//             totalRefundAmount: totalRefundAmount,
+//             hasRefunds: hasRefunds,
+//             latestPaymentAmount: 0,
+//             transactions: entry.transactions,
+//           },
+//         },
+//       });
+
+//       const playerIds = [
+//         entry.connectedPlayer1,
+//         entry.connectedPlayer2,
+//       ].filter(Boolean);
+
+//       if (playerIds.length > 0) {
+//         const jerseys = await jerseyModel
+//           .find({
+//             player: { $in: playerIds },
+//             tournament: entry.event.tournament._id,
+//           })
+//           .populate("player")
+//           .populate("tournament");
+
+//         for (const jersey of jerseys) {
+//           jersey.statuses.push({
+//             status: JerseyStatus.CANCELLED,
+//             dateUpdated: new Date(),
+//           });
+//           await jersey.save();
+
+//           try {
+//             const Log = logsModel;
+//             await Log.create({
+//               user: ctx.user._id,
+//               action: `Cancelled jersey for cancelled entry ${entry.entryNumber} (${jersey.player.firstName} ${jersey.player.lastName})`,
+//               metadata: {
+//                 entryNumber: entry.entryNumber,
+//                 jerseyId: jersey._id,
+//                 playerName: `${jersey.player.firstName} ${jersey.player.lastName}`,
+//                 jerseySize: jersey.size,
+//                 cancelledBy: {
+//                   userId: ctx.user._id,
+//                   email: ctx.user.email,
+//                   name: ctx.user.name,
+//                 },
+//                 cancellationReason: "Entry cancelled",
+//                 relatedEntry: entry.entryNumber,
+//               },
+//             });
+//           } catch (jerseyLogError) {
+//             console.error(
+//               "Failed to create jersey cancellation log:",
+//               jerseyLogError,
+//             );
+//           }
+
+//           const populatedJersey = await jerseyModel
+//             .findById(jersey._id)
+//             .populate("player")
+//             .populate("tournament")
+//             .lean();
+
+//           if (populatedJersey) {
+//             const jerseyForSubscription = {
+//               ...populatedJersey,
+//               _id: populatedJersey._id.toString(),
+//               playerName: populatedJersey.player
+//                 ? `${populatedJersey.player.firstName || ""} ${populatedJersey.player.lastName || ""}`.trim()
+//                 : "Unknown Player",
+//               tournamentName:
+//                 populatedJersey.tournament?.name || "Unknown Tournament",
+//               currentStatus: JerseyStatus.CANCELLED,
+//               size: populatedJersey.size,
+//             };
+
+//             pubsub.publish("JERSEY_CHANGED", {
+//               jerseyChanged: {
+//                 type: "UPDATE",
+//                 jersey: jerseyForSubscription,
+//               },
+//             });
+//           }
+//         }
+//       }
+
+//       await transporter.sendMail({
+//         from: `"${tournament.name}" <${process.env.SMTP_USER}>`,
+//         to: [entry.player1Entry.email, entry.player2Entry?.email]
+//           .filter(Boolean)
+//           .join(", "),
+//         replyTo: process.env.REPLY_TO,
+//         cc: process.env.CC,
+//         subject: `Entry Cancelled | ${tournament.name}`,
+//         html: await render(
+//           createElement(CancelledEmail, {
+//             entry,
+//             event,
+//             tournament,
+//           }),
+//         ),
+//       });
+
+//       return {
+//         ok: true,
+//         message: `Entry cancelled successfully. ${associatedPayments.length} payment(s) have been marked as CANCELLED. ${refundableAmount > 0 ? `Refundable amount: ₱${refundableAmount.toLocaleString()}` : ""}`,
+//       };
+//     } catch (error) {
+//       throw error;
+//     }
+//   },
+// ),
   },
   Subscription: {
     entryChanged: {
