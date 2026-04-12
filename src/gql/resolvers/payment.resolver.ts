@@ -497,11 +497,38 @@ const paymentResolvers = {
 
       // Handle filters
       if (filter && filter.length)
-        matchStage.$and = filter.map(({ key, value, type }) => {
-          // ... your existing filter logic
-        });
+            matchStage.$and = filter.map(({ key, value, type }) => {
+              switch (type) {
+                case "TEXT":
+                  return { [key]: { $regex: value, $options: "i" } }
+                case "NUMBER":
+                  return { [key]: Number(value) }
+                case "NUMBER_RANGE":
+                  const [min, max] = value.split(",").map(Number)
+                  return { [key]: { $gte: min, $lte: max } }
+                case "DATE":
+                  const date = new Date(value)
+                  const startDate = startOfDay(date)
+                  const endDate = endOfDay(date)
+                  return { [key]: { $gte: startDate, $lte: endDate } }
+                case "DATE_RANGE":
+                  const [start, end] = value
+                    .split(",")
+                    .map((date) => new Date(date))
+                  if (!start || !end) return
+                  return {
+                    [key]: {
+                      $gte: startOfDay(start),
+                      $lte: endOfDay(end),
+                    },
+                  }
+                case "BOOLEAN":
+                  return { [key]: value === "true" }
+                default:
+                  return
+              }
+            })
 
-      // Handle Cursor Pagination
       if (after) {
         const { type, id } = fromCursor(after);
         if (type !== "payment") throw new Error("Invalid cursor");
