@@ -429,7 +429,7 @@ export default {
         await transporter.sendMail({
           from: `"${tournament?.name || "Tournament"}" <${process.env.SMTP_USER}>`,
           to: player.email,
-          replyTo: process.env.REPLY_TO,
+          replyTo: [process.env.REPLY_TO, "badmintonchallenge@c-one.ph"].filter(Boolean).join(", "),
 cc: process.env.CC,
           subject: `${tournament?.name} | Jersey Order Created - Pending Payment`,
           html: await render(

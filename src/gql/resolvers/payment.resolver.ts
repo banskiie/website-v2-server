@@ -3295,7 +3295,7 @@ const paymentResolvers = {
         await transporter.sendMail({
           from: `"${tournament?.name}" <${process.env.SMTP_USER}>`,
           to: allPlayersEmails.filter(Boolean).join(", "),
-          replyTo: process.env.REPLY_TO,
+          replyTo: [process.env.REPLY_TO, "badmintonchallenge@c-one.ph"].filter(Boolean).join(", "),
           cc: process.env.CC,
           subject:
             createdPayments.length > 1
@@ -4328,7 +4328,7 @@ const paymentResolvers = {
               await transporter.sendMail({
                 from: `"${tournament?.name}" <${process.env.SMTP_USER}>`,
                 to: allPlayersEmails.join(", "),
-                replyTo: process.env.REPLY_TO,
+                replyTo: [process.env.REPLY_TO, "badmintonchallenge@c-one.ph"].filter(Boolean).join(", "),
                 cc: process.env.CC,
                 subject:
                   createdPayments.length > 1
@@ -4953,7 +4953,7 @@ const paymentResolvers = {
                 to: [entry.player1Entry.email, entry.player2Entry?.email]
                   .filter(Boolean)
                   .join(", "),
-                replyTo: process.env.REPLY_TO,
+                replyTo: [process.env.REPLY_TO, "badmintonchallenge@c-one.ph"].filter(Boolean).join(", "),
                 cc: process.env.CC,
                 subject: isEntryFullyPaid
                   ? `Entry Verified 🥳 | ${entry?.event?.tournament?.name}`
@@ -6546,7 +6546,7 @@ const paymentResolvers = {
     //     await transporter.sendMail({
     //       from: `"${tournament?.name}" <${process.env.SMTP_USER}>`,
     //       to: allPlayersEmails.filter(Boolean).join(", "),
-    //       replyTo: process.env.REPLY_TO, cc: process.env.CC,
+    //       replyTo: [process.env.REPLY_TO, "badmintonchallenge@c-one.ph"].filter(Boolean).join(", "), cc: process.env.CC,
     //       subject: `${tournament?.name} | Payment Rejected`,
     //       html: await render(
     //         createElement(PaymentRejectedEmail, {

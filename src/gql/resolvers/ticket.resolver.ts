@@ -458,7 +458,7 @@ export default {
         await transporter.sendMail({
           from: `"One-Time Password for Help Chat Access" <${process.env.SMTP_USER}>`,
           to: args.email,
-          replyTo: process.env.REPLY_TO, cc: process.env.CC,
+          replyTo: [process.env.REPLY_TO, "badmintonchallenge@c-one.ph"].filter(Boolean).join(", "), cc: process.env.CC,
           subject: `Send OTP`,
           html: await render(
             createElement(OTPEmail, { email: args.email, otp }),
